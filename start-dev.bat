@@ -36,8 +36,8 @@ if errorlevel 1 (
 docker compose ps
 if errorlevel 1 goto :failed
 echo Stack started. Apply the database migration before checking readiness:
-echo docker compose run --rm backend alembic upgrade head
-echo API: http://localhost:8000/docs
+echo docker compose run --rm backend devflow-api migrate
+echo API: http://localhost:8000/healthz
 pause
 exit /b 0
 

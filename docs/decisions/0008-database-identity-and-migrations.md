@@ -1,5 +1,7 @@
 # 0008. Database identity strategy and migration tooling
 
+> **Amended 2026-12-18:** Alembic is replaced by SQLx migrations per [0012](0012-rust-backend-and-tauri-clients.md). The identity rules still apply. The record below is kept as written.
+
 - **Status:** **Accepted** — approved by the project owner on 2026-10-13
 - **Date:** 2026-10-12 (proposed); 2026-10-13 (accepted)
 - **Deciders:** project owner

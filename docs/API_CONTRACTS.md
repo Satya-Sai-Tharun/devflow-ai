@@ -4,7 +4,7 @@
 
 **This document specifies the product API and transport conventions; most contracts below remain planned.** The initial API foundation exists under `backend/`; `/healthz` and `/readyz` are implemented. It does not implement the task, authentication, authorization, workflow, or SSE contracts below.
 
-The repository has a Python 3.12 FastAPI application, typed Pydantic Settings configuration, asynchronous SQLAlchemy PostgreSQL connectivity, and an explicit Alembic `0001_initial` baseline. `/healthz` is database-independent; `/readyz` checks database connectivity and migration state and returns a generic degraded 503 when readiness fails. Startup does not apply migrations. Local unit, PostgreSQL integration/acceptance, Pyright, Ruff, documentation-validator, and diff checks have been reported passing; these are local results, not CI results. See [`../.agent-state/ACTIVE-TASK.md`](../.agent-state/ACTIVE-TASK.md) and [`REQUIREMENTS_TRACEABILITY.md`](REQUIREMENTS_TRACEABILITY.md) for evidence scope.
+The repository has a Rust (Axum, SQLx) service with an embedded `0001_initial` baseline migration ([ADR 0012](decisions/0012-rust-backend-and-tauri-clients.md)). `/healthz` is database-independent; `/readyz` checks database connectivity and migration state and returns a generic degraded 503 when readiness fails. Startup does not apply migrations. Evidence is local only; see [`REQUIREMENTS_TRACEABILITY.md`](REQUIREMENTS_TRACEABILITY.md).
 
 Where a choice is not owner-approved, it is labelled **Proposed** or **Unresolved decision**. A
 proposal recorded here is not a decision; it must not be quoted elsewhere as one.
@@ -80,10 +80,10 @@ Justification:
 1. **Consistency with the one already-published example.** Mixing `camelCase` and `snake_case`
    across endpoints forces every client to carry two naming rules, and guarantees at least one
    mapping bug.
-2. **Python-first server.** FastAPI/Pydantic models are `snake_case` by default. Using `snake_case`
+2. **Rust server.** Serde serializes Rust field names as `snake_case` by default. Using `snake_case`
    on the wire removes an alias/serialization layer that would otherwise be an easy place to
    silently drop or rename a field.
-3. **Two first-class clients.** The Python CLI maps directly; the TypeScript dashboard maps once,
+3. **Two first-class clients.** The Rust CLI maps directly; the TypeScript dashboard maps once,
    in one generated-contract boundary (see §8.4), rather than per-component.
 
 Consequences to accept explicitly:
@@ -376,7 +376,7 @@ renaming or removing one is breaking.
 | `upstream_model_error` | 502 | Model provider failed or returned an unusable response | true | Typically surfaces on the task, not a synchronous read |
 | `upstream_tool_error` | 502 | Tool/MCP invocation failed or violated its contract | true | Sanitized; no vendor payload |
 | `upstream_timeout` | 504 | Upstream dependency exceeded its deadline | true | Task outcome is governed by `SPEC.md` timeout rules |
-| `dispatch_unavailable` | 503 | Durable acceptance succeeded but the work could not be durably dispatched | true | Must never be reported as success (`SPEC.md`, `PR-001`) |
+| `dispatch_unavailable` | 503 | The task and its dispatch intent could not be committed; nothing was accepted | true | Must never be reported as success (`SPEC.md`, `PR-001`) |
 | `service_unavailable` | 503 | Temporary dependency outage (database, queue, stream backend) | true | `Retry-After` when known |
 | `internal_error` | 500 | Unclassified server fault | true | Correlation ID only; no internal detail |
 
@@ -492,7 +492,7 @@ request schema, idempotency, and error table.
 | Request `Content-Type` | `application/json` |
 | Headers | `Idempotency-Key` (see §1.8), `X-Request-ID` (optional) |
 | Success | `202 Accepted` |
-| Side effects | Validate → authorize → persist task **and** durable dispatch intent in one transaction → return. **Must not** run the LangGraph workflow or wait for a model (see `ARCHITECTURE.md` §6, `PR-005`) |
+| Side effects | Validate → authorize → persist task **and** durable dispatch intent in one transaction → return. **Must not** run the agent workflow or wait for a model (see `ARCHITECTURE.md` §6, `PR-005`) |
 | Idem | `Idempotency-Key` required per §1.8 recommendation; replay returns the same `task_id` |
 
 Request body — **Proposed** fields; the implementation must publish the final schema before clients
@@ -549,7 +549,7 @@ only thing `202` asserts.
 | `413 payload_too_large` | Body over the maximum |
 | `415 unsupported_media_type` | Wrong or missing `Content-Type` |
 | `429 rate_limited` | Submission limit exceeded |
-| `503 dispatch_unavailable` | Task persisted but dispatch could not be durably recorded — **never** return `202` here |
+| `503 dispatch_unavailable` | The task and dispatch intent could not be committed (one transaction, so nothing persisted) — **never** return `202` here |
 | `503 service_unavailable` / `500 internal_error` | Dependency failure or unclassified fault |
 
 ### 4.2 `GET /api/v1/tasks/{task_id}` — authoritative snapshot
@@ -575,7 +575,7 @@ Response — the snapshot is the **authoritative record**; the SSE stream is not
   "started_at": "2026-01-31T14:05:11.900Z",
   "finished_at": null,
   "attempt": 1,
-  "allowed_transitions": ["running", "cancelled", "blocked"],
+  "allowed_transitions": ["running", "failed", "cancelled", "blocked"],
   "cancellation": {
     "requested": false,
     "requested_at": null,
@@ -585,7 +585,7 @@ Response — the snapshot is the **authoritative record**; the SSE stream is not
   "pending_approval": {
     "approval_id": "appr_01JQ8ZB3QK7Y2M6P4T9V1W5D8N",
     "requested_at": "2026-01-31T14:07:22.004Z",
-    "expires_at": "2026-01-31T14:37:22.004Z",
+    "expires_at": "2026-02-01T14:07:22.004Z",
     "scope": "tool:repository.write",
     "summary": "Apply patch to 3 files and run the test suite."
   },
@@ -1105,7 +1105,7 @@ data: {"schema_version":1,"event":"task.status_changed","task_id":"task_01JQ8Z2K
 
 id: 42
 event: approval.requested
-data: {"schema_version":1,"event":"approval.requested","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":42,"seq":42,"occurred_at":"2026-01-31T14:07:22.010Z","approval_id":"appr_01JQ8ZB3QK7Y2M6P4T9V1W5D8N","scope":"tool:repository.write","requested_at":"2026-01-31T14:07:22.004Z","expires_at":"2026-01-31T14:37:22.004Z","summary":"Apply patch to 3 files and run the test suite."}
+data: {"schema_version":1,"event":"approval.requested","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":42,"seq":42,"occurred_at":"2026-01-31T14:07:22.010Z","approval_id":"appr_01JQ8ZB3QK7Y2M6P4T9V1W5D8N","scope":"tool:repository.write","requested_at":"2026-01-31T14:07:22.004Z","expires_at":"2026-02-01T14:07:22.004Z","summary":"Apply patch to 3 files and run the test suite."}
                                   <- gate identity; the client must send this approval_id back
 
 : keepalive 2026-01-31T14:07:37Z
@@ -1189,14 +1189,14 @@ No deprecation timeline has been agreed; the above is a proposal, not policy.
 
 ### 8.4 How the CLI and dashboard consume contracts
 
-- **OpenAPI is the single machine-readable contract** — **Proposed**. FastAPI generates it from
-  Pydantic schemas; the generated document is the source for both generated clients and contract tests.
-- **Python must not be imported by TypeScript** (`ARCHITECTURE.md` §3): the dashboard must never reach
-  into the Python package. Contracts cross the boundary as schema, not as code.
+- **OpenAPI is the single machine-readable contract** — **Proposed**. The Rust service generates it from
+  its request and response types (`utoipa` is the candidate); the generated document is the source for both generated clients and contract tests.
+- **Server code is never shared into TypeScript** (`ARCHITECTURE.md` §3): the UI must never depend
+  on backend internals. Contracts cross the boundary as schema, not as code.
 - TypeScript types are **generated from the OpenAPI document** into `packages/shared-types/`
   (**Proposed layout**; the directory does not exist yet). Hand-written duplicate interfaces are
   prohibited because they drift silently.
-- The Python CLI consumes the same HTTP API and the same generated/shared schema; it must not
+- The Rust CLI consumes the same HTTP API and the same generated/shared schema; it must not
   re-implement business logic or maintain a private contract (`PR-004`, `PR-014`).
 - Generated artifacts must not be silently hand-edited. Either fix the schema or record the divergence.
 - Contract tests should assert the error envelope, status codes, and SSE framing
@@ -1280,8 +1280,8 @@ before the affected endpoints are implemented. Nothing here is approved by being
 
 | # | Decision | Why it cannot be defaulted silently |
 |---|---|---|
-| 1 | **Authentication mechanism** (§2.3) | Determines the CLI credential store, the browser/SSE flow, CSRF obligations, and revocation. Security-relevant; `ARCHITECTURE.md` §12 lists it as open. |
-| 2 | **Tenancy model** (§2.4) | Determines every authorization query and whether cross-tenant leakage is structurally possible. A wrong default here is a data-disclosure defect. |
+| ~~1~~ | **Authentication mechanism — RESOLVED 2026-10-13** | Server-side sessions for the web; scoped personal access tokens for the CLI (ADR 0003). |
+| ~~2~~ | **Tenancy model — RESOLVED 2026-10-13** | A workspace with an owning user is the isolation boundary (ADR 0003). |
 | 3 | **Pagination strategy** (§1.6) | Cursor vs offset changes the list contract and what clients must persist; changing later is breaking. |
 | 4 | **Event-history retention** (§7.2) | Bounds replay, incident investigation, storage cost, and the privacy/retention policy for prompts, logs, and checkpoints. |
 | 5 | **Long-poll / polling fallback for SSE** (§7.7) | Required if proxies block SSE. Changes client architecture and adds load; must be decided deliberately, not discovered in production. |

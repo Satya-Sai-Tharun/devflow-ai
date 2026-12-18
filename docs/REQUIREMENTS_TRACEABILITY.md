@@ -33,7 +33,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | Field | Detail |
 |---|---|
 | **Requirement** | Authenticated clients can submit a task and receive `202 Accepted` plus a stable task identifier after durable acceptance. |
-| **Components** | FastAPI task router; task domain; PostgreSQL `tasks` + `outbox`; CLI submit command; dashboard create form |
+| **Components** | Axum task routes; task domain; PostgreSQL `tasks` + `outbox`; CLI submit command; dashboard create form |
 | **Authoritative spec** | `SPEC.md` § `POST /api/v1/tasks`; `docs/API_CONTRACTS.md` § 4.1 |
 | **Required tests** | Unit: task creation invariants. Integration: `202` + stable ID returned; malformed payload rejected; unauthenticated rejected; **durable acceptance** — task and outbox row committed in one transaction; crash between commit and dispatch still executes the task. |
 | **Evidence required** | Integration test output; the recorded commit→dispatch crash-recovery test result |
@@ -45,7 +45,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | Field | Detail |
 |---|---|
 | **Requirement** | Clients can retrieve the authoritative task state, timestamps, attempts, and permitted result details. |
-| **Components** | FastAPI task router; PostgreSQL `tasks`, `task_attempts`; dashboard detail view; CLI status command |
+| **Components** | Axum task routes; PostgreSQL `tasks`, `task_attempts`; dashboard detail view; CLI status command |
 | **Authoritative spec** | `SPEC.md` § `GET /api/v1/tasks/{task_id}`; `docs/API_CONTRACTS.md` § 4.2 |
 | **Required tests** | Integration: snapshot matches persisted state; authorization enforced; cross-tenant access denied identically to not-found; internal sequential key never exposed. |
 | **Evidence required** | Integration test output including the ID-exposure assertion |
@@ -80,9 +80,10 @@ The repository layout and local Compose workflow are developer infrastructure. T
 
 | Field | Detail |
 |---|---|
-| **Requirement** | Long-running LangGraph workflows execute in a worker, independent of HTTP request lifetime. |
-| **Components** | Worker process; dispatcher; LangGraph graph; agent adapters |
-| **Authoritative spec** | `ARCHITECTURE.md` § Worker and LangGraph; `docs/AGENT_RUNTIME.md` |
+| **Requirement** | Long-running agent workflows execute in a worker, independent of HTTP request lifetime. |
+| **Components** | Worker process; dispatcher; orchestrator; agent adapters |
+| **Local evidence** | 2026-12-18: the graph in `agent/` passes its local `uv run pytest` run; no worker process or dispatcher exists |
+| **Authoritative spec** | `ARCHITECTURE.md` § Worker and orchestrator; `docs/AGENT_RUNTIME.md` |
 | **Required tests** | Integration: submission returns before graph completion; worker consumes and completes the task; **API restart mid-task does not affect execution**; worker crash → lease expiry → reclaim → completion. |
 | **Evidence required** | Integration test output; recorded evidence that no HTTP handler awaits graph execution |
 | **Milestone** | 5 |
@@ -189,7 +190,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | Field | Detail |
 |---|---|
 | **Requirement** | CLI supports core task submission, status, event/progress viewing, cancellation, and approval actions as authorized. |
-| **Components** | Python CLI; shared HTTP client |
+| **Components** | Rust CLI; shared HTTP client |
 | **Authoritative spec** | `ARCHITECTURE.md` § CLI; `docs/API_CONTRACTS.md` |
 | **Required tests** | Integration: each core command works against the live API; authorization failures surfaced clearly; CLI performs no direct database access and embeds no lifecycle rules. |
 | **Evidence required** | Integration test output; review confirming no duplicated logic |
@@ -232,7 +233,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | Unit: redaction. Integration: error responses never contain internal paths, stack traces, or credentials. Review: `.gitignore` excludes environment files while permitting `.env.example`; a secret scan runs in CI. |
 | **Evidence required** | Secret-scan output; redaction test output |
 | **Milestone** | 1, continuous |
-| **Evidence status** | Partial - configuration error tests verify malformed/missing settings are rejected without exposing supplied credentials; broader secret hygiene is unverified |
+| **Evidence status** | Partial - a configuration test verifies a rejected database URL is not echoed, and a readiness test verifies no detail is returned; broader secret hygiene is unverified |
 
 ### NFR-03 — Bounded resource consumption
 
@@ -254,7 +255,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | CI: clean-clone install from lockfiles succeeds; lint, type-check, and unit tests pass from a clean checkout. |
 | **Evidence required** | Recorded CI run; documented setup commands that were actually executed |
 | **Milestone** | 1 |
-| **Evidence status** | Partial - locked install, unit checks, lint, formatting, type checking, and documented Windows commands were run; clean-clone CI evidence is absent |
+| **Evidence status** | Partial - on 2026-12-18 the Rust tests, Clippy, the PostgreSQL migration test and a Compose smoke test ran locally; clean-clone CI evidence is absent |
 
 ### NFR-05 — Security controls are tested, not asserted
 

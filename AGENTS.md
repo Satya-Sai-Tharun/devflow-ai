@@ -19,7 +19,7 @@ Read the subject documents relevant to your change; you are not expected to read
 For deployment work, also read `docs/DEPLOYMENT.md`; it records current limits and future operational requirements, not a production deployment specification.
 
 ## Verified starting conditions
-At baseline commit `e82ba8f`, this repository contained documentation and specifications only. The initial Python API foundation was merged into `dev` by PR #2 at `f373ebc`; `.agent-state/CURRENT.md` records verified current facts. Product requirements remain planned unless evidence is linked (see `docs/REQUIREMENTS_TRACEABILITY.md`).
+At baseline commit `e82ba8f`, this repository contained documentation and specifications only. The initial Python API foundation was merged into `dev` by PR #2 at `f373ebc`; The backend was ported to Rust on 2026-12-18 (ADR 0012). `.agent-state/CURRENT.md` records verified current facts. Product requirements remain planned unless evidence is linked (see `docs/REQUIREMENTS_TRACEABILITY.md`).
 
 Also follow existing tool-specific instructions (`CLAUDE.md`, `.github/copilot-instructions.md`, `.codex`, `.opencode`, `.agents`, and other agent configs). If instructions conflict, stop and report the conflict rather than silently deleting or weakening a rule.
 
@@ -55,7 +55,7 @@ Rules for adapter files:
 - **Portability rule:** tracked files must never contain a machine-specific absolute path. In particular, gitignored `.codex/hooks.json` and `.claude/settings.json` in this checkout reference `C:/Users/<user>/.local/bin/...`. That is acceptable *only* because they are untracked and machine-local; never copy such a path into a tracked file. `tools/validate-docs.ps1` fails the build if one appears in documentation.
 
 ## Product direction
-MVP: Next.js App Router + shadcn/ui dashboard; Python FastAPI API; LangGraph worker; Python CLI using the same API; PostgreSQL for durable state; Redis only when justified. Task submission must remain independent of full agent execution.
+MVP: Next.js (static export) + shadcn/ui UI for web and, through Tauri 2, Windows 11, macOS, Android, and iOS; Rust (Axum, SQLx) API; Python LangGraph agent worker (`agent/`, ADR 0013); Rust CLI using the same API; PostgreSQL for durable state; Redis only when justified. Task submission must remain independent of full agent execution.
 
 ## Working protocol
 - Use one coding agent at a time by default. Codex is the primary coding agent unless the user explicitly selects another.

@@ -1,15 +1,10 @@
 .git
 .env
 .env.*
+**/target
 **/.venv
-**/venv
 **/__pycache__
-**/*.py[cod]
-**/.pytest_cache
-**/.mypy_cache
-**/.ruff_cache
-**/.coverage
-**/htmlcov
+agent
 **/node_modules
 **/.next
 **/dist
@@ -21,5 +16,4 @@ graphify-out
 .codex
 .opencode
 docs
-tests
 frontend

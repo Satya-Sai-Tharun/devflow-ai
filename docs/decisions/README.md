@@ -43,21 +43,23 @@ Each record uses this structure:
 
 ## Index
 
-**Approval status as of 2026-10-13.** Eight records are **Accepted** (binding); three remain **Proposed** (not binding — see rule 2 above).
+**Approval status as of 2026-12-18.** Ten records are **Accepted** (binding); three remain **Proposed** (not binding — see rule 2 above).
 
 | ADR | Title | Status |
 |---|---|---|
-| [0001](0001-mvp-stack-and-interface-boundaries.md) | MVP stack and interface boundaries | **Accepted** (owner-approved direction) |
+| [0001](0001-mvp-stack-and-interface-boundaries.md) | MVP stack and interface boundaries | **Accepted** (owner-approved direction), amended by 0012 |
 | [0002](0002-durable-job-dispatch.md) | Durable job dispatch and recovery strategy | **Accepted** (2026-10-13) |
 | [0003](0003-auth-and-tenancy.md) | Authentication and tenancy model | **Accepted** (2026-10-13) |
 | [0004](0004-deployment-topology.md) | Deployment topology and environments | **Accepted** (2026-10-13) |
 | [0005](0005-model-provider-strategy.md) | Model provider strategy and spend controls | **Proposed** — not binding |
 | [0006](0006-data-retention-and-privacy.md) | Data retention, privacy, and classification | **Proposed** — not binding |
-| [0007](0007-runtime-and-package-managers.md) | Runtime versions and package managers | **Accepted** (2026-10-13) |
-| [0008](0008-database-identity-and-migrations.md) | Database identity strategy and migration tooling | **Accepted** (2026-10-13) |
+| [0007](0007-runtime-and-package-managers.md) | Runtime versions and package managers | **Accepted** (2026-10-13), amended by 0012 and 0013 |
+| [0008](0008-database-identity-and-migrations.md) | Database identity strategy and migration tooling | **Accepted** (2026-10-13), amended by 0012 |
 | [0009](0009-tool-execution-sandbox.md) | Tool execution sandbox and permission model | **Proposed** — not binding |
 | [0010](0010-approval-outcome-transitions.md) | Approval outcome transitions (spec gap) | **Accepted** (2026-10-13) |
-| [0011](0011-data-access-layer.md) | Data access layer (ORM, driver, session conventions) | **Accepted** (2026-10-13) |
+| [0011](0011-data-access-layer.md) | Data access layer (ORM, driver, session conventions) | **Accepted** (2026-10-13), amended by 0012 |
+| [0012](0012-rust-backend-and-tauri-clients.md) | Rust backend and Tauri clients | **Accepted** (2026-12-18), amended by 0013 |
+| [0013](0013-python-langgraph-agent.md) | Agent orchestration in Python with LangGraph | **Accepted** (2026-12-18) |
 
 ### What remains Proposed, and what it blocks
 
@@ -79,7 +81,7 @@ These are **not** lifted by the accepted decisions and must be preserved in ever
 
 ## Reading order for a new agent
 
-1. `0001` — the approved boundary you are building inside.
+1. `0013`, `0012`, then `0001` — the current stack and the approved boundaries.
 2. `0002`, `0003`, `0007`, `0008`, `0011` — the accepted decisions that determine layout, schema, and data access.
 3. `0010` — the accepted lifecycle transition table, including approval outcomes.
 4. `0004` — the accepted local/CI topology.

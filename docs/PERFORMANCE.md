@@ -44,5 +44,12 @@ Capture:
 - Prefer transform/opacity animations and respect reduced motion.
 - Avoid expensive effects on frequently updated panels.
 
+## Server cost and native app measures
+Record these once the features exist; no targets are set and none has been load tested:
+- Resident memory and CPU of the API and worker, idle and under load.
+- Container image size.
+- App download size and cold start time on each platform.
+- Model tokens and cost per completed task.
+
 ## Benchmark protocol
 Record runtime, OS, hardware, dependency versions, workload, concurrency, warm/cold status, duration, percentiles, and command. Compare results before and after a change. Report p50/p95/p99 and error rates. Test a representative workload; do not use a single local request as proof of production performance.

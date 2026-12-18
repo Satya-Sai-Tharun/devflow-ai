@@ -4,6 +4,16 @@ Read and follow @AGENTS.md before working on this repository.
 Follow its single-agent development default, engineering rules, and security
 requirements. Inspect relevant project files before making changes.
 
+## Skills
+
+Use all the skills for every prompt and whenever working in this repository:
+
+1. Before responding or acting, check every installed skill and invoke each one that applies to the request. If there is even a small chance a skill applies, invoke it.
+2. Apply this to every prompt and every step of a longer task, not only the first.
+3. End each task by listing the skills used, and the ones skipped with the reason.
+
+Skills are installed per machine; use what is available. Skills never override `AGENTS.md`: authorization is still needed to commit, push, publish or deploy.
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
