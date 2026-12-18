@@ -41,10 +41,10 @@ The problem it addresses is not simply "how to generate code." Developers using 
 
 | Fact | Verified value |
 |---|---|
-| Branch | `feature/rust-backend`, uncommitted |
-| Application source code | Rust service under `backend/src/`; `frontend/` is reserved with a README only; no app, worker, or workflow code |
-| Dependency manifests / lockfiles | `backend/Cargo.toml`, `backend/Cargo.lock`; no frontend package manifest |
-| Test suites | `backend/tests/api.rs` and the ignored `backend/tests/migrations.rs` |
+| Branch | `dev`, after merging the Rust port and the agent graph |
+| Application source code | Rust service under `backend/src/`; `frontend/` is reserved with a README only; a LangGraph graph in `agent/` with a mock adapter and an in-memory checkpointer; no running worker or API connection; no app |
+| Dependency manifests / lockfiles | `backend/Cargo.toml`, `backend/Cargo.lock`, `agent/pyproject.toml`, `agent/uv.lock`; no frontend package manifest |
+| Test suites | `backend/tests/api.rs`, the ignored `backend/tests/migrations.rs` and `agent/tests/test_graph.py` |
 | CI/CD workflows | `.github/workflows/ci.yml` exists and has not yet run on GitHub |
 | Docker / deployment files | Root `compose.yaml` starts PostgreSQL and backend; migration is explicit. No production deployment is configured |
 | Executables | `devflow-api` (`serve`, `migrate`, `healthcheck`) and the documentation validator |
@@ -134,8 +134,8 @@ Its line-splitting defect was fixed on 2026-12-18. See [`docs/DOCUMENTATION_INDE
 These are **selected architecture directions**, not proof that dependencies are installed or features implemented.
 
 - **Apps:** one Next.js (static export), React, TypeScript, Tailwind CSS, and shadcn/ui interface for the web and, through Tauri 2, Windows 11, macOS, Android, and iOS.
-- **Backend API and worker:** Rust with Axum, Tokio, and SQLx.
-- **Workflow orchestration:** a checkpointed state machine in the worker.
+- **Backend API:** Rust with Axum, Tokio, and SQLx.
+- **Workflow orchestration:** a checkpointed LangGraph graph in a Python worker (ADR 0013).
 - **CLI:** Rust CLI using the same HTTP API.
 - **Durable persistence:** PostgreSQL.
 - **Redis:** optional and purpose-driven — queue coordination, caching, rate limiting, or ephemeral coordination where justified. Never the only durable store.
@@ -395,4 +395,4 @@ Record durable decisions as ADRs in `docs/decisions/NNNN-short-title.md` contain
 
 ## 13. Quick-start prompt for any coding agent
 
-> You are working on DevFlow AI. Read `PROJECT_CONTEXT.md`, then `AGENTS.md` and subject documents before editing. Verify Git status and `.agent-state/CURRENT.md`. The owner-approved MVP is a Next.js + shadcn/ui interface for web and Tauri (Windows 11, macOS, Android, iOS), a Rust API, worker and CLI, PostgreSQL durable state, optional Redis, and SSE progress. Keep task submission fast; preserve existing work and agent configuration. Do not claim tests or performance results without evidence. Do not commit or push unless explicitly requested.
+> You are working on DevFlow AI. Read `PROJECT_CONTEXT.md`, then `AGENTS.md` and subject documents before editing. Verify Git status and `.agent-state/CURRENT.md`. The owner-approved MVP is a Next.js + shadcn/ui interface for web and Tauri (Windows 11, macOS, Android, iOS), a Rust API and CLI, a Python LangGraph worker, PostgreSQL durable state, optional Redis, and SSE progress. Keep task submission fast; preserve existing work and agent configuration. Do not claim tests or performance results without evidence. Do not commit or push unless explicitly requested.

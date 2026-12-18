@@ -1,6 +1,6 @@
 # Development Plan
 
-**Current direction:** Owner-selected MVP: Next.js + shadcn/ui dashboard, Rust (Axum, SQLx) backend and worker, Rust CLI, Tauri 2 apps for Windows 11, macOS, Android and iOS, PostgreSQL, and Redis only where justified.
+**Current direction:** Owner-selected MVP: Next.js + shadcn/ui dashboard, Rust (Axum, SQLx) backend, Python LangGraph agent worker, Rust CLI, Tauri 2 apps for Windows 11, macOS, Android and iOS, PostgreSQL, and Redis only where justified.
 
 ## Working rules
 - `PRD.md` defines product scope and acceptance criteria.

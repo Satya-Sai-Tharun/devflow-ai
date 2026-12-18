@@ -2,6 +2,9 @@
 .env
 .env.*
 **/target
+**/.venv
+**/__pycache__
+agent
 **/node_modules
 **/.next
 **/dist

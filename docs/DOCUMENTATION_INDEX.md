@@ -38,7 +38,7 @@ approval-outcome gap in `SPEC.md` stayed invisible (see [`decisions/0010`](decis
 | Test levels, quality gates, performance measurement protocol | [`TESTING.md`](TESTING.md) | Current | |
 | Performance budgets and benchmark protocol | [`PERFORMANCE.md`](PERFORMANCE.md) | Current | **Authoritative for budgets**; other docs must link here |
 | Visual tokens, components, states, accessibility, motion | [`../Design-system.md`](../Design-system.md) | Current | Tokens are provisional until reviewed in the app |
-| Engineering conventions (Rust, TypeScript, API, Git) | [`../CODE_STYLE.md`](../CODE_STYLE.md) | Current | |
+| Engineering conventions (Rust, Python, TypeScript, API, Git) | [`../CODE_STYLE.md`](../CODE_STYLE.md) | Current | |
 | Universal agent rules and single-agent development workflow | [`../AGENTS.md`](../AGENTS.md) | Current | Read-first list is authoritative for agents |
 | Milestone sequence and exit criteria | [`../PLAN.md`](../PLAN.md) | Current | Milestone 0 reconciled by this audit |
 | Requirement to component to test to evidence mapping | [`REQUIREMENTS_TRACEABILITY.md`](REQUIREMENTS_TRACEABILITY.md) | Current | Product requirements remain not started; foundation requirements have partial evidence |
@@ -75,7 +75,7 @@ Two very different kinds of claim live in these files, and confusing them is the
 | **Proposal** | `decisions/0005`, `0006`, `0009`, and anything marked **Proposed** or **Unresolved decision** | **Not binding.** Do not cite as settled |
 | **Measured performance** | — | **None. Zero measurements exist** |
 | **Test results** | Local, 2026-12-18: 8 Rust tests and the PostgreSQL migration test pass, Clippy is clean, and a Docker Compose smoke test returned 200 from `/healthz` and `/readyz`. Not CI results; see [`../.agent-state/CURRENT.md`](../.agent-state/CURRENT.md). |
-| **Implemented feature** | Rust API foundation on `feature/rust-backend` (uncommitted); product workflows remain unimplemented |
+| **Implemented feature** | Rust API foundation and an unconnected LangGraph graph in `agent/`; product workflows remain unimplemented |
 
 **Rule:** before repeating any claim in a new document or a commit message, check which row it belongs to.
 Never promote a proposal to a decision, or a specification to an implementation, without evidence.

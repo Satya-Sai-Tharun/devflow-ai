@@ -2,7 +2,7 @@
 
 **Status:** Agent runtime design specification. Workflow execution and agent orchestration are not implemented.
 
-> **Repository reality:** A Rust (Axum, SQLx) foundation exists under `backend/` with health and readiness routes and an empty baseline migration. No worker, orchestrator, adapter, or tool gateway exists. The orchestrator is a Rust state machine with stored checkpoints ([ADR 0012](decisions/0012-rust-backend-and-tauri-clients.md)); "graph" below means that state machine and its stages.
+> **Repository reality:** A Rust (Axum, SQLx) foundation exists under `backend/` with health and readiness routes and an empty baseline migration. The orchestrator is a LangGraph graph in Python ([ADR 0013](decisions/0013-python-langgraph-agent.md)). Today there is only a LangGraph graph in `agent/` with a mock adapter and an in-memory checkpointer; no running worker or API connection, and no tool gateway. The Rust sketches below describe shapes, not the code in `agent/`.
 >
 > Numeric values and technology choices that the owner has not approved are explicitly marked **Proposed** or **Unresolved decision**. No performance benchmark is reported for this project.
 
@@ -72,7 +72,7 @@ Each role below is a **distinct responsibility with a distinct failure domain**.
 | **API process** | Authentication, authorization, validation, task creation, dispatch-intent persistence, task reads, approval and cancellation intake, SSE fan-out | Run a graph, call a model, execute a tool, hold a request open for agent work |
 | **Queue / dispatch layer** | Durable handoff of accepted tasks to workers, visibility/lease semantics, delivery attempts | Be the only durable record of a task |
 | **Worker process** | Claiming jobs, invoking the graph, heartbeating/lease renewal, persisting events, applying terminal transitions, graceful shutdown | Serve client HTTP traffic; assume exactly-once delivery |
-| **Orchestrator state machine** | Stage sequence, routing between stages, checkpointing, pause/resume decisions, budget accounting within a task | Perform I/O directly against providers, databases, or the host shell |
+| **Orchestrator graph** | Stage sequence, routing between stages, checkpointing, pause/resume decisions, budget accounting within a task | Perform I/O directly against providers, databases, or the host shell |
 | **Agent/model adapters** | Translating a provider-neutral request into a provider call and normalizing the result and errors | Make authorization decisions; enforce policy; decide approvals |
 | **Tool gateway** | Allowlist enforcement, schema validation, permission checks, sandbox routing, timeouts, output limits, audit events | Trust model output as authorization; let a tool result change its own permissions |
 | **Sandboxed execution** | Running shell/filesystem/repository operations under restricted filesystem and network scope | Grant unrestricted host access to an agent by default |

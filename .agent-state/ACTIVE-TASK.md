@@ -1,16 +1,15 @@
 # Active Task
 
-**Task ID:** RUST-PORT-001
-**Status:** Implemented and locally checked; uncommitted, awaiting owner review.
-**Branch/base:** `feature/rust-backend` from `dev` at `fa80f94`.
-**Objective:** Move the API foundation from Python to Rust, record the Tauri client direction, and update the documentation (ADR 0012).
-**Scope exclusions:** App scaffold, task domain, authentication, worker, production resources, deployment.
+**Task ID:** AGENT-GRAPH-001
+**Status:** Implemented and locally checked.
+**Branch/base:** `feature/langgraph-worker` from `192656a`, to be merged into `dev` at the owner's request.
+**Objective:** Build the LangGraph orchestration in Python (ADR 0013).
+**Scope exclusions:** Running worker, database checkpointer, API wiring, real model adapter, tools.
 
 ## Verification on 2026-12-18
-- `cargo test`: 8 passed. `cargo test --test migrations -- --ignored` against a temporary PostgreSQL 17 container: passed.
-- `cargo clippy --all-targets -- -D warnings`: clean.
-- Docker Compose image build, explicit migration, `/healthz` and `/readyz` returned 200; the stack and its volume were removed.
-- Not run: CI on GitHub, load test, any Tauri build.
+- In `agent/`: `uv run pytest` 16 passed; Ruff check and format check clean; Pyright 0 errors.
+- `backend/` is unchanged since `192656a`; its earlier local checks were not re-run.
+- Not run: CI on GitHub.
 
 ## Handoff
-Open owner decisions are in [`../docs/reviews/2026-12-18-architecture-gaps.md`](../docs/reviews/2026-12-18-architecture-gaps.md). Existing local databases migrated by Alembic keep an unused `alembic_version` table; the baseline was empty, so no data is affected. An existing `.env` needs `postgres://` in place of `postgresql+asyncpg://`.
+Unresolved decisions are listed in [`../docs/decisions/0013-python-langgraph-agent.md`](../docs/decisions/0013-python-langgraph-agent.md). Earlier open items are in [`../docs/reviews/2026-12-18-architecture-gaps.md`](../docs/reviews/2026-12-18-architecture-gaps.md). An existing `.env` needs `postgres://` in place of `postgresql+asyncpg://`.

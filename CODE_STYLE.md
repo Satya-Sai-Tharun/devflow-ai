@@ -18,6 +18,12 @@
 - Add a crate only when the standard library or an existing dependency does not cover the need.
 - Tests are deterministic and make no real provider or network calls by default.
 
+## Python (`agent/` only)
+- `ruff format`, `ruff check` and `pyright` must pass.
+- Type every function; treat model output and resume values as untrusted.
+- Log an exception's type, not its message, where it may carry secrets.
+- Tests use the mock adapter; no real provider or network calls by default.
+
 ## TypeScript and React
 - Use strict TypeScript and explicit types for API contracts.
 - Avoid `any`; prefer narrowing and schema validation for untrusted input.

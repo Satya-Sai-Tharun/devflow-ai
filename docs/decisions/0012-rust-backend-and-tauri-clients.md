@@ -1,6 +1,6 @@
 # 0012. Rust backend and Tauri clients
 
-- **Status:** **Accepted** — directed by the project owner on 2026-12-18
+- **Status:** **Accepted** — directed by the project owner on 2026-12-18; orchestration amended by [0013](0013-python-langgraph-agent.md)
 - **Date:** 2026-12-18
 - **Deciders:** project owner
 - **Related requirements:** PR-001 to PR-012

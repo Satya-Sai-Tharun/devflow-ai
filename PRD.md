@@ -14,7 +14,7 @@ Using multiple coding agents can create fragmented context, conflicting edits, i
 ## MVP interfaces and stack
 - Web dashboard: Next.js App Router, React, TypeScript, Tailwind CSS, shadcn/ui.
 - API: Rust (Axum, Tokio, SQLx).
-- Workflow orchestration: Rust worker with a checkpointed state machine.
+- Workflow orchestration: Python worker with a checkpointed LangGraph graph.
 - Platforms: web, Windows 11, macOS, Android, iOS (Tauri 2).
 - CLI: Rust client using the same HTTP API as the UI.
 - Durable data: PostgreSQL.

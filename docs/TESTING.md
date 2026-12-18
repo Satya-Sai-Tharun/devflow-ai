@@ -8,6 +8,8 @@
 
 The Cargo package and tests live in `backend/`. From that directory run `cargo test` for tests that need no database. The PostgreSQL migration test is ignored by default: set `DEVFLOW_DATABASE_URL` to a dedicated, empty, local database whose name ends in `_test`, then run `cargo test --test migrations -- --ignored`. It rejects non-local, production, wrong-suffix, and non-empty databases, and does not drop or recreate databases. Root Docker Compose commands and the explicit migration step are documented in [`../README.md`](../README.md).
 
+The agent graph lives in `agent/`. From that directory run `uv sync --locked`, `uv run pytest`, `uv run ruff format --check .`, `uv run ruff check .` and `uv run pyright`.
+
 ## Unit tests
 - Task lifecycle: valid and invalid transitions, terminal states, blocked tasks, cancellation, approval, retry/attempt semantics.
 - Domain and policy: authorization decisions, tool allowlists, argument validation, timeout mapping, output limits.

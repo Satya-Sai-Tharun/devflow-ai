@@ -1,9 +1,9 @@
 # Current Project State
 
-**Last verified base:** 2026-12-18, `dev` at `fa80f94` (PR #4 merged). The Rust port and documentation update are uncommitted on `feature/rust-backend`.
-**Product direction:** Owner-approved, including the 2026-12-18 move to Rust and Tauri (ADR 0012).
+**Last verified base:** 2026-12-18, commit `192656a` (Rust port). The agent graph was added on `feature/langgraph-worker` for merge into `dev`.
+**Product direction:** Owner-approved, including the 2026-12-18 move to Rust and Tauri (ADR 0012) and Python LangGraph orchestration (ADR 0013).
 **Active milestone:** Milestone 1. CI has been added and has not yet run on GitHub.
-**Implementation status:** Rust health and readiness service with an empty baseline migration. Authentication, workspace authorization, product domain, worker, and the web and native app are not implemented.
+**Implementation status:** Rust health and readiness service with an empty baseline migration. Authentication, workspace authorization, product domain, running worker, and the web and native app are not implemented. `agent/` holds a LangGraph graph with a mock adapter.
 
 ### How the verification commit is checked
 
@@ -17,16 +17,16 @@ When more than one commit has landed since the recorded commit, re-run `git rev-
 
 | Fact | Verified value |
 |---|---|
-| Branch | `feature/rust-backend`, uncommitted |
-| Verification commit | `fa80f94` (ancestor of current HEAD; checked by the documentation validator) |
-| Application source | `backend/src/` |
-| Dependency manifests | `backend/Cargo.toml`, `backend/Cargo.lock` |
-| Tests | 8 tests in `backend/tests/api.rs`; 1 PostgreSQL migration test, ignored by default |
-| Local checks, 2026-12-18 | Run locally on the uncommitted branch with `cargo test`, `cargo clippy`, the migration test on PostgreSQL 17, and a Compose smoke test; see `ACTIVE-TASK.md` for results |
+| Branch | `dev` |
+| Verification commit | `192656a` (ancestor of current HEAD; checked by the documentation validator) |
+| Application source | `backend/src/`, `agent/devflow_agent/` |
+| Dependency manifests | `backend/Cargo.toml`, `backend/Cargo.lock`, `agent/uv.lock` |
+| Tests | 8 tests in `backend/tests/api.rs`; 1 PostgreSQL migration test, ignored by default; 16 tests in `agent/tests/` |
+| Local checks, 2026-12-18 | Run locally on the branch before commit with `cargo test`, `cargo clippy`, the migration test on PostgreSQL 17, and a Compose smoke test; see `ACTIVE-TASK.md` for results |
 | CI/CD workflows | `.github/workflows/ci.yml`, not yet run |
 | Deployment | Planning guidance only; no production target |
 | Documentation validator | `tools/validate-docs.ps1`; run after documentation edits |
 
 ### ADR approval status at this commit
 
-Nine ADRs are **Accepted**: `0001`–`0004`, `0007`, `0008`, `0010`–`0012`. `0005`, `0006`, and `0009` remain **Proposed** and are not binding. See `docs/decisions/README.md`.
+Ten ADRs are **Accepted**: `0001`–`0004`, `0007`, `0008`, `0010`–`0013`. `0005`, `0006`, and `0009` remain **Proposed** and are not binding. See `docs/decisions/README.md`.

@@ -8,7 +8,7 @@ This specification records the agreed MVP direction. Detailed implementation cho
 - CLI: Rust CLI over the shared HTTP API.
 - Native apps: Tauri 2 for Windows 11, macOS, Android, and iOS, using the same UI as the web.
 - Backend: Rust with Axum and SQLx.
-- Orchestration: a Rust background worker with stored step checkpoints.
+- Orchestration: a Python background worker running LangGraph with stored step checkpoints.
 - Persistence: PostgreSQL.
 - Redis: optional and purpose-driven, not the durable source of truth.
 

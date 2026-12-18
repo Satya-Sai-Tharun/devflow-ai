@@ -55,7 +55,7 @@ Rules for adapter files:
 - **Portability rule:** tracked files must never contain a machine-specific absolute path. In particular, gitignored `.codex/hooks.json` and `.claude/settings.json` in this checkout reference `C:/Users/<user>/.local/bin/...`. That is acceptable *only* because they are untracked and machine-local; never copy such a path into a tracked file. `tools/validate-docs.ps1` fails the build if one appears in documentation.
 
 ## Product direction
-MVP: Next.js (static export) + shadcn/ui UI for web and, through Tauri 2, Windows 11, macOS, Android, and iOS; Rust (Axum, SQLx) API and worker; Rust CLI using the same API; PostgreSQL for durable state; Redis only when justified. Task submission must remain independent of full agent execution.
+MVP: Next.js (static export) + shadcn/ui UI for web and, through Tauri 2, Windows 11, macOS, Android, and iOS; Rust (Axum, SQLx) API; Python LangGraph agent worker (`agent/`, ADR 0013); Rust CLI using the same API; PostgreSQL for durable state; Redis only when justified. Task submission must remain independent of full agent execution.
 
 ## Working protocol
 - Use one coding agent at a time by default. Codex is the primary coding agent unless the user explicitly selects another.

@@ -4,8 +4,8 @@ DevFlow AI is a controlled agentic software-engineering platform for coordinatin
 
 ## MVP direction
 - **Apps:** one Next.js (static export) + React + shadcn/ui interface for the web and, through Tauri 2, Windows 11, macOS, Android, and iOS.
-- **API and worker:** Rust with Axum, Tokio, and SQLx.
-- **Orchestration:** a checkpointed state machine in a separate Rust worker.
+- **API:** Rust with Axum, Tokio, and SQLx.
+- **Orchestration:** a checkpointed LangGraph graph in a separate Python worker. Today: a LangGraph graph in `agent/` with a mock adapter and an in-memory checkpointer; no running worker or API connection.
 - **CLI:** Rust client using the same HTTP API.
 - **Durable state:** PostgreSQL.
 - **Redis:** only for justified queue coordination, caching, rate limiting, or ephemeral coordination.

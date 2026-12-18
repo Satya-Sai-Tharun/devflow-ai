@@ -9,10 +9,10 @@ DevFlow AI coordinates AI coding agents through controlled workflows, shared tas
 The MVP includes:
 - One UI built with Next.js (static export), React, TypeScript, Tailwind CSS, and shadcn/ui, shipped to the web and, through Tauri 2, to Windows 11, macOS, Android, and iOS.
 - A Rust API built with Axum, Tokio, and SQLx.
-- A Rust worker that orchestrates agent workflows as an explicit, checkpointed state machine.
+- A Python worker that orchestrates agent workflows as an explicit, checkpointed LangGraph graph.
 - A Rust CLI that uses the same HTTP API as the UI.
 
-The stack was changed from Python on 2026-12-18; see [`docs/decisions/0012-rust-backend-and-tauri-clients.md`](docs/decisions/0012-rust-backend-and-tauri-clients.md).
+The API and CLI were changed from Python to Rust on 2026-12-18 ([`docs/decisions/0012-rust-backend-and-tauri-clients.md`](docs/decisions/0012-rust-backend-and-tauri-clients.md)); orchestration stays in Python with LangGraph ([`docs/decisions/0013-python-langgraph-agent.md`](docs/decisions/0013-python-langgraph-agent.md)). Today there is only a LangGraph graph in `agent/` with a mock adapter and an in-memory checkpointer; no running worker or API connection.
 - PostgreSQL for durable task, workflow, and audit data.
 - Redis only where justified for queue coordination, caching, rate limiting, or ephemeral coordination.
 - A background worker for long-running workflow execution.
@@ -83,7 +83,7 @@ devflow-ai/
 
 ### Worker and orchestrator
 - A separately managed worker claims jobs from the PostgreSQL outbox (ADR 0002).
-- Workflow state is a typed, bounded Rust structure; each completed step is stored so a restarted worker resumes from it.
+- Workflow state is a typed, bounded LangGraph state; a durable checkpointer (not built) must store each step so a restarted worker resumes from it.
 - Keep planning, execution, verification, and reporting as explicit stages.
 - Add bounded retries, deadlines, cancellation checks, idempotency, and failure handling.
 - Limit concurrent jobs and tool calls; do not create unbounded parallelism.

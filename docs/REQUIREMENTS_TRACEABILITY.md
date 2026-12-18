@@ -82,6 +82,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 |---|---|
 | **Requirement** | Long-running agent workflows execute in a worker, independent of HTTP request lifetime. |
 | **Components** | Worker process; dispatcher; orchestrator; agent adapters |
+| **Local evidence** | 2026-12-18: the graph in `agent/` passes its local `uv run pytest` run; no worker process or dispatcher exists |
 | **Authoritative spec** | `ARCHITECTURE.md` § Worker and orchestrator; `docs/AGENT_RUNTIME.md` |
 | **Required tests** | Integration: submission returns before graph completion; worker consumes and completes the task; **API restart mid-task does not affect execution**; worker crash → lease expiry → reclaim → completion. |
 | **Evidence required** | Integration test output; recorded evidence that no HTTP handler awaits graph execution |
