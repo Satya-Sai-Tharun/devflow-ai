@@ -6,7 +6,10 @@
 - Run the relevant checks for every change and report exact commands/results.
 - Performance targets remain unverified until benchmark output is recorded with environment and load details.
 
-The Cargo package and tests live in `backend/`. From that directory run `cargo test` for tests that need no database. The PostgreSQL migration test is ignored by default: set `DEVFLOW_DATABASE_URL` to a dedicated, empty, local database whose name ends in `_test`, then run `cargo test --test migrations -- --ignored`. It rejects non-local, production, wrong-suffix, and non-empty databases, and does not drop or recreate databases. Root Docker Compose commands and the explicit migration step are documented in [`../README.md`](../README.md).
+The Cargo package and tests live in `backend/`. From that directory run `cargo test` for tests that need no database. Database tests are ignored by default; run them with `cargo test -- --include-ignored` after setting both:
+
+- `DEVFLOW_DATABASE_URL`: an empty, local database whose name ends in `_test`, used by `tests/migrations.rs`.
+- `DATABASE_URL`: a different database on a local server, with a role that may create databases; `tests/tasks_api.rs` makes one per test.
 
 The agent graph lives in `agent/`. From that directory run `uv sync --locked`, `uv run pytest`, `uv run ruff format --check .`, `uv run ruff check .` and `uv run pyright`. They cover the approval path: incomplete decisions, decisions for another action, and expiry.
 

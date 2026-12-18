@@ -1,15 +1,23 @@
 //! HTTP routes. Handlers stay short and never run agent work.
+use axum::extract::DefaultBodyLimit;
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::routing::get;
-use axum::{Json, Router};
+use axum::routing::{get, post};
+use axum::{Json, Router, middleware};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+
+use crate::{auth, error, tasks};
 
 pub fn router(pool: PgPool) -> Router {
     Router::new()
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
+        .route("/api/v1/session", post(auth::login).delete(auth::logout))
+        .route("/api/v1/tasks", get(tasks::list).post(tasks::create))
+        .route("/api/v1/tasks/{task_id}", get(tasks::get))
+        .layer(DefaultBodyLimit::max(64 * 1024))
+        .layer(middleware::from_fn(error::request_id))
         .with_state(pool)
 }
 

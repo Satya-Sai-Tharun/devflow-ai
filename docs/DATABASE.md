@@ -279,13 +279,14 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 
 ### Core tables (implemented)
 
-[`../backend/migrations/0003_core_tasks.sql`](../backend/migrations/0003_core_tasks.sql) creates `users`, `workspaces`, `workspace_members`, `tasks`, `task_attempts`, `task_transitions`, `task_steps`, `approvals`, `audit_events`, `task_events` and `outbox`. No code reads or writes them yet. Where the migration differs from the sketches in this section, the migration is what exists:
+[`../backend/migrations/0003_core_tasks.sql`](../backend/migrations/0003_core_tasks.sql) creates `users`, `workspaces`, `workspace_members`, `tasks`, `task_attempts`, `task_transitions`, `task_steps`, `approvals`, `audit_events`, `task_events` and `outbox`. Task submission writes and reads them; no worker does. Where the migration differs from the sketches in this section, the migration is what exists:
 
 - `public_id` has no database default, because PostgreSQL 17 cannot generate UUIDv7; the application supplies it.
 - Deleting a task cascades to its rows. `audit_events.task_id` is not a foreign key, so the audit fact survives.
 - History tables refuse `UPDATE`. They do not refuse `DELETE`, which waits for a least-privilege database role; anonymising an audit row will need the trigger lifted by that procedure.
-- The only personal data is `users.display_name`, needed to show who acted. Sign-in credentials arrive with Milestone 3.
-- Artifacts, tool invocations, sessions, tokens and idempotency keys have no tables.
+- Migration `0004_auth.sql` adds `sessions`, `idempotency_keys` and sign-in columns on `users`. The personal data is `users.username` (to sign in) and `display_name` (to show who acted); passwords and session tokens are stored only as hashes.
+- Idempotency keys live as long as their task.
+- Artifacts, tool invocations and personal access tokens have no tables.
 
 ### 3.9 Proposed tables conditioned on unresolved decisions
 

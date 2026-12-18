@@ -1,11 +1,11 @@
-//! `devflow-api [serve|migrate|healthcheck]`
+//! `devflow-api [serve|migrate|create-user NAME|healthcheck]`
 use std::error::Error;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
 
 use devflow_api::config::Settings;
-use devflow_api::{db, http};
+use devflow_api::{auth, db, http};
 
 #[tokio::main]
 async fn main() -> Result<(), String> {
@@ -28,9 +28,24 @@ async fn run(settings: Settings) -> Result<(), Box<dyn Error>> {
     match std::env::args().nth(1).as_deref() {
         None | Some("serve") => serve(settings).await,
         Some("migrate") => Ok(db::MIGRATOR.run(&db::pool(&settings.database_url)?).await?),
+        Some("create-user") => create_user(settings).await,
         Some("healthcheck") => healthcheck(settings.api_port),
-        Some(_) => Err("usage: devflow-api [serve|migrate|healthcheck]".into()),
+        Some(_) => Err("usage: devflow-api [serve|migrate|create-user NAME|healthcheck]".into()),
     }
+}
+
+/// The password is read from stdin so it never appears in the process list.
+async fn create_user(settings: Settings) -> Result<(), Box<dyn Error>> {
+    let name = std::env::args()
+        .nth(2)
+        .ok_or("usage: devflow-api create-user NAME")?;
+    eprintln!("Password, then Enter (it is shown as you type; pipe it to avoid that):");
+    let mut password = String::new();
+    std::io::stdin().read_line(&mut password)?;
+    let password = password.trim_end_matches(['\r', '\n']);
+    auth::create_user(&db::pool(&settings.database_url)?, &name, password).await?;
+    tracing::info!("user created");
+    Ok(())
 }
 
 async fn serve(settings: Settings) -> Result<(), Box<dyn Error>> {

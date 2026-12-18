@@ -13,6 +13,9 @@ DevFlow AI is a controlled agentic software-engineering platform for coordinatin
 
 The API should accept a task, persist task/dispatch intent, and return `202 Accepted` with a task ID. The background worker runs the longer agent workflow. Do not hold task-submission requests open while waiting for LLMs or tools.
 
+## Accounts
+After `devflow-api migrate`, create a sign-in with `devflow-api create-user NAME` and type the password on standard input.
+
 ## Contributing setup
 Once per clone, run `git config core.hooksPath .githooks` so a commit stops when `tools/validate-docs.ps1` fails.
 

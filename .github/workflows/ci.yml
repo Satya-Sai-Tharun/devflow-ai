@@ -24,6 +24,7 @@ jobs:
     env:
       DEVFLOW_ENV: ci
       DEVFLOW_DATABASE_URL: postgres://devflow:ci_only@127.0.0.1:5432/devflow_test
+      DATABASE_URL: postgres://devflow:ci_only@127.0.0.1:5432/postgres
     defaults:
       run:
         working-directory: backend

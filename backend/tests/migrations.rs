@@ -74,7 +74,7 @@ async fn core_schema_rules(pool: &sqlx::PgPool) {
 
     let mut tx = pool.begin().await.unwrap();
     for sql in [
-        "INSERT INTO users (public_id, display_name) VALUES (gen_random_uuid(), 'u')",
+        "INSERT INTO users (public_id, display_name, username, password_hash) VALUES (gen_random_uuid(), 'u', 'u', 'x')",
         "INSERT INTO workspaces (public_id, name, owner_id) VALUES (gen_random_uuid(), 'w', 1)",
         "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (1, 1, 'owner')",
     ] {
