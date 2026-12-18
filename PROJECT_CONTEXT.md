@@ -42,7 +42,7 @@ The problem it addresses is not simply "how to generate code." Developers using 
 | Fact | Verified value |
 |---|---|
 | Branch | `dev`, after merging the Rust port and the agent graph |
-| Application source code | Rust service under `backend/src/`; `frontend/` is reserved with a README only; a LangGraph graph in `agent/` with a mock adapter and an in-memory checkpointer; no running worker or API connection; no app |
+| Application source code | Rust service under `backend/src/`; `frontend/` is reserved with a README only; a LangGraph graph in `agent/` with a mock adapter and PostgreSQL checkpoints; no running worker or API connection; no app |
 | Dependency manifests / lockfiles | `backend/Cargo.toml`, `backend/Cargo.lock`, `agent/pyproject.toml`, `agent/uv.lock`; no frontend package manifest |
 | Test suites | `backend/tests/api.rs`, the ignored `backend/tests/migrations.rs` and `agent/tests/test_graph.py` |
 | CI/CD workflows | `.github/workflows/ci.yml` exists and has not yet run on GitHub |

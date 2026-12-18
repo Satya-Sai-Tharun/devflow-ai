@@ -12,7 +12,7 @@ The MVP includes:
 - A Python worker that orchestrates agent workflows as an explicit, checkpointed LangGraph graph.
 - A Rust CLI that uses the same HTTP API as the UI.
 
-The API and CLI were changed from Python to Rust on 2026-12-18 ([`docs/decisions/0012-rust-backend-and-tauri-clients.md`](docs/decisions/0012-rust-backend-and-tauri-clients.md)); orchestration stays in Python with LangGraph ([`docs/decisions/0013-python-langgraph-agent.md`](docs/decisions/0013-python-langgraph-agent.md)). Today there is only a LangGraph graph in `agent/` with a mock adapter and an in-memory checkpointer; no running worker or API connection.
+The API and CLI were changed from Python to Rust on 2026-12-18 ([`docs/decisions/0012-rust-backend-and-tauri-clients.md`](docs/decisions/0012-rust-backend-and-tauri-clients.md)); orchestration stays in Python with LangGraph ([`docs/decisions/0013-python-langgraph-agent.md`](docs/decisions/0013-python-langgraph-agent.md)). Today there is only a LangGraph graph in `agent/` with a mock adapter and PostgreSQL checkpoints; no running worker or API connection.
 - PostgreSQL for durable task, workflow, and audit data.
 - Redis only where justified for queue coordination, caching, rate limiting, or ephemeral coordination.
 - A background worker for long-running workflow execution.
@@ -83,7 +83,7 @@ devflow-ai/
 
 ### Worker and orchestrator
 - A separately managed worker claims jobs from the PostgreSQL outbox (ADR 0002).
-- Workflow state is a typed, bounded LangGraph state; a durable checkpointer (not built) must store each step so a restarted worker resumes from it.
+- Workflow state is a typed, bounded LangGraph state; the PostgreSQL checkpointer (ADR 0014) stores each step so a paused task survives a restart.
 - Keep planning, execution, verification, and reporting as explicit stages.
 - Add bounded retries, deadlines, cancellation checks, idempotency, and failure handling.
 - Limit concurrent jobs and tool calls; do not create unbounded parallelism.
