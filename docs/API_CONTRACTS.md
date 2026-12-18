@@ -441,7 +441,7 @@ Field-level validation errors populate `details` with a consistent item shape:
 
 The web build and the API must share an origin, or the cookie is not sent.
 
-**Implemented so far** of this section: sign-in, `POST /api/v1/tasks`, `GET /api/v1/tasks` and `GET /api/v1/tasks/{task_id}`. The create body accepts only `prompt` (1 to 10000 characters) and requires `Idempotency-Key`; other fields below are rejected. The list accepts `cursor` and `page_size` only. The snapshot returns `pending_approval` and `result` as `null` and omits `allowed_transitions`, `cancellation` and `progress`. No rate limit exists.
+**Implemented so far** of this section: sign-in, `POST /api/v1/tasks`, `GET /api/v1/tasks`, `GET /api/v1/tasks/{task_id}`, `POST .../cancel` and `POST .../approval`. The create body accepts only `prompt` (1 to 10000 characters) and requires `Idempotency-Key`; other fields below are rejected. The list accepts `cursor` and `page_size` only. The snapshot returns `result` as `null` and omits `allowed_transitions` and `progress`. A cancel or approval `reason` is limited to 500 characters, and cancel requires `Content-Type: application/json` even with an empty body so that a cross-origin browser must preflight it (both **Proposed**). No worker opens approval gates yet, and no rate limit exists.
 
 All five `SPEC.md` endpoints plus one proposed list endpoint. Each entry states its `SPEC.md`
 lineage so an extension is never mistaken for existing agreement.
@@ -792,21 +792,22 @@ Cancellation is the contract most likely to be misread as instantaneous. `SPEC.m
   It says **nothing** about whether execution has stopped.
 - Representation: `cancellation.requested == true`, `cancellation.requested_at` set,
   `cancellation.confirmed == false`.
-- The task's `status` is **unchanged** by the request in most cases. It stays `running` (or
-  `queued`/`needs_approval`) until a legal transition occurs.
+- A `running` task keeps its `status` until the worker confirms. A `queued`, `blocked` or
+  `needs_approval` task has no worker, so the request transaction cancels it and the `202` already
+  shows it confirmed (ADR 0015). A gate open at that moment is closed as `superseded`.
 - The request must be persisted, not held only in a queue message or cache: an API restart must not
   lose cancellation intent. Signals to the worker are best-effort hints; the durable record is the
   contract, and the worker re-checks it at its cancellation checkpoints.
 
 ### 5.2 Cancellation confirmed by the worker
 
-- The worker has observed the request, stopped or abandoned execution, and persisted the transition
+- For a `running` task, the worker has observed the request, stopped or abandoned execution, and persisted the transition
   to `cancelled`.
 - Representation: `status == "cancelled"`, `cancellation.confirmed == true`,
   `cancellation.confirmed_at` set, `finished_at` set.
 - `cancelled` is terminal (`SPEC.md`). A confirmed cancellation is never reopened.
-- Only the worker (or a controlled domain operation acting for it) may set `confirmed`. The API
-  handler for `/cancel` must never fabricate confirmation.
+- `confirmed` is true exactly when `status == "cancelled"`. For a `running` task only the worker may
+  make that transition; the `/cancel` handler must never fabricate confirmation.
 - Progress must be honest in the window between request and confirmation: the UI shows "cancelling",
   not "cancelled" (`PR-015`).
 
@@ -865,7 +866,10 @@ documented and consistent with the CLI and dashboard.
   pending gate identified by `approval_id`; speculative approvals would let a client pre-authorize an
   operation it has not seen.
 - If the task is simultaneously terminal, `409 conflict_task_terminal` takes precedence, since it is
-  the more specific truth about the task.
+  the more specific truth about the task. The one exception is a replay, below.
+
+**Proposed:** a repeat of the decision already recorded for this `approval_id` is answered first: it returns `200`
+with the recorded decision and the task's current `status`, even if the task has since become terminal.
 
 ### 6.3 Approve and reject
 

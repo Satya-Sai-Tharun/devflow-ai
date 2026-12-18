@@ -7,7 +7,7 @@ use axum::{Json, Router, middleware};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-use crate::{auth, error, tasks};
+use crate::{auth, decisions, error, tasks};
 
 pub fn router(pool: PgPool) -> Router {
     Router::new()
@@ -16,6 +16,8 @@ pub fn router(pool: PgPool) -> Router {
         .route("/api/v1/session", post(auth::login).delete(auth::logout))
         .route("/api/v1/tasks", get(tasks::list).post(tasks::create))
         .route("/api/v1/tasks/{task_id}", get(tasks::get))
+        .route("/api/v1/tasks/{task_id}/cancel", post(decisions::cancel))
+        .route("/api/v1/tasks/{task_id}/approval", post(decisions::approve))
         .layer(DefaultBodyLimit::max(64 * 1024))
         .layer(middleware::from_fn(error::request_id))
         .with_state(pool)
