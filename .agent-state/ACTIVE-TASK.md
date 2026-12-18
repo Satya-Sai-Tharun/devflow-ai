@@ -1,7 +1,7 @@
 # Active Task
 
 **Task ID:** API-ACCESS-TOKENS-001
-**Status:** Implemented, checked and security reviewed (no findings); committed on the feature branch, not merged.
+**Status:** Implemented, checked and security reviewed (no findings); merged into `dev` at the owner's request, not pushed.
 **Branch/base:** `feature/access-tokens` from `dev` at `eedbacd`.
 **Objective:** Scoped, revocable personal access tokens (plan: `docs/superpowers/plans/2026-12-19-access-tokens.md`; owner decision 2026-12-19: scopes `read` and `write`, at most 90 days).
 **Scope exclusions:** The Rust CLI, SSE, push, merge.
