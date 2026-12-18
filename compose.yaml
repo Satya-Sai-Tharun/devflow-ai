@@ -30,6 +30,14 @@ services:
       DEVFLOW_DATABASE_URL: postgres://${POSTGRES_USER:?Set POSTGRES_USER in .env}@postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env}
       # Outside the URL, so any character works.
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      # No value: passed through only when set in the shell or .env.
+      DEVFLOW_RETAIN_OUTBOX_DELIVERED_DAYS:
+      DEVFLOW_RETAIN_OUTBOX_DEAD_LETTER_DAYS:
+      DEVFLOW_RETAIN_OUTPUTS_DAYS:
+      DEVFLOW_RETAIN_EVENTS_DAYS:
+      DEVFLOW_RETAIN_STEPS_DAYS:
+      DEVFLOW_RETAIN_TASKS_DAYS:
+      DEVFLOW_RETAIN_AUDIT_DAYS:
     ports:
       - "127.0.0.1:${DEVFLOW_API_PORT:-8000}:8000"
     depends_on:
@@ -44,6 +52,8 @@ services:
   worker:
     build: agent
     restart: unless-stopped
+    # Longer than the 30 s the worker waits for running jobs.
+    stop_grace_period: 40s
     environment:
       DEVFLOW_DATABASE_URL: postgres://${POSTGRES_USER:?Set POSTGRES_USER in .env}@postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env}
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}

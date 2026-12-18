@@ -783,7 +783,7 @@ These windows are enforced by `devflow-api prune` (§9.6), which nothing runs on
 
 ### 9.6 The prune command
 
-`devflow-api prune` is a dry run that prints a count per step and table; `devflow-api prune --apply` deletes. Nothing runs it automatically. Each window is a `DEVFLOW_RETAIN_*_DAYS` setting (`.env.example`) defaulting to §9.2; a value under 1 day, or an outputs window longer than the task window, is refused. `compose.yaml` passes the backend an explicit variable list without them, so under Compose pass each with `docker compose run -e`; otherwise the defaults apply. A task ages from `finished_at`, which only a terminal task has, so a `queued`, `running`, `needs_approval` or `blocked` task loses nothing however old it is. In order, each step in batches of 500 with a commit and a 60-second statement timeout per batch:
+`devflow-api prune` is a dry run that prints a count per step and table; `devflow-api prune --apply` deletes. Nothing runs it automatically. Each window is a `DEVFLOW_RETAIN_*_DAYS` setting (`.env.example`) defaulting to §9.2; a value under 1 day, or an outputs window longer than the task window, is refused. Under Compose, `compose.yaml` passes each through to the backend when it is set in the shell or `.env`; otherwise the default applies. A task ages from `finished_at`, which only a terminal task has, so a `queued`, `running`, `needs_approval` or `blocked` task loses nothing however old it is. In order, each step in batches of 500 with a commit and a 60-second statement timeout per batch:
 
 | Step | Deleted when | What happens |
 |---|---|---|

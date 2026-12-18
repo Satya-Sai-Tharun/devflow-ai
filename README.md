@@ -17,7 +17,7 @@ The API should accept a task, persist task/dispatch intent, and return `202 Acce
 After `devflow-api migrate`, create a sign-in with `devflow-api create-user NAME` and type the password on standard input.
 
 ## Retention
-`devflow-api prune` prints what the retention windows would delete; `devflow-api prune --apply` deletes it. Nothing runs it on a schedule. Under Compose, pass any `DEVFLOW_RETAIN_*_DAYS` setting with `docker compose run -e`: `compose.yaml` does not forward them. The windows and what each one deletes are in [`docs/DATABASE.md`](docs/DATABASE.md) § 9.6.
+`devflow-api prune` prints what the retention windows would delete; `devflow-api prune --apply` deletes it. Nothing runs it on a schedule. Under Compose, `compose.yaml` passes through any `DEVFLOW_RETAIN_*_DAYS` set in `.env`. The windows and what each one deletes are in [`docs/DATABASE.md`](docs/DATABASE.md) § 9.6.
 
 ## Contributing setup
 Once per clone, run `git config core.hooksPath .githooks` so a commit stops when `tools/validate-docs.ps1` fails.
