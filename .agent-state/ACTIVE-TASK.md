@@ -1,7 +1,7 @@
 # Active Task
 
 **Task ID:** CLI-001
-**Status:** Implemented and checked locally; committed on `feature/cli`, not merged.
+**Status:** Implemented and checked locally; merged into `dev` at the owner's request, not pushed.
 **Branch/base:** `feature/cli` from `dev` at `1353ed6`.
 **Objective:** A `devflow` command line client over the public API (plan: `docs/superpowers/plans/2026-12-19-cli.md`; owner decision 2026-12-19: the token comes only from `DEVFLOW_TOKEN`).
 **Scope exclusions:** SSE and following progress, token listing, commit, merge, push.
