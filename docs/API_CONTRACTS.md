@@ -214,7 +214,7 @@ in the error payload where it caused the rejection (§4.5).
 
 ## 2. Authentication and authorization model
 
-This section defines **what must be true**. The owner selected the mechanism (ADR 0003 and ADR 0016): server-side sessions for the dashboard, scoped personal access tokens for the CLI, and a workspace as the isolation boundary. Sessions are implemented; tokens are not.
+This section defines **what must be true**. The owner selected the mechanism (ADR 0003 and ADR 0016): server-side sessions for the dashboard, scoped personal access tokens for the CLI, and a workspace as the isolation boundary. The code has both; `backend/tests/tasks_api.rs` tests them. A request with an `Authorization` header is judged by it alone: a bad, expired or revoked token is `401` even beside a valid session cookie.
 
 ### 2.1 Authentication requirement
 
@@ -441,7 +441,19 @@ Field-level validation errors populate `details` with a consistent item shape:
 
 The web build and the API must share an origin, or the cookie is not sent.
 
-**Implemented so far** of this section: sign-in, `POST /api/v1/tasks`, `GET /api/v1/tasks`, `GET /api/v1/tasks/{task_id}`, `POST .../cancel` and `POST .../approval`. The create body accepts only `prompt` (1 to 10000 characters) and requires `Idempotency-Key`; other fields below are rejected. The list accepts `cursor` and `page_size` only. The snapshot returns `result` as `null` and omits `allowed_transitions` and `progress`. A cancel or approval `reason` is limited to 500 characters, and cancel requires `Content-Type: application/json` even with an empty body so that a cross-origin browser must preflight it (both **Proposed**). No worker opens approval gates yet, and no rate limit exists.
+### Personal access tokens (implemented)
+
+A token is `dfp_` and 64 hex characters, sent as `Authorization: Bearer <token>`. It is shown once and stored only as a SHA-256 hash. Scopes (ADR 0016 amendment): `read` and `write`, and `write` may do anything its user's role allows. `read` may only `GET` and `HEAD`, anything else is `403`; a token can never create or list tokens or end a session (`403`) (both **Proposed**).
+
+| Method / path | Body | Success | Errors |
+|---|---|---|---|
+| `POST /api/v1/tokens` (session only) | `{"name": "...", "scope": "read" \| "write", "expires_in_days": 30}`; name 1 to 100 characters, days 1 to 90, default 30 | `201`, `Cache-Control: no-store`, `{"token_id": "token_<32 hex>", "token", "name", "scope", "expires_at"}` | `400`, `401`, `403` |
+| `GET /api/v1/tokens` (session only) | none | `200`, `{"items": [{"token_id", "name", "scope", "created_at", "expires_at", "last_used_at", "revoked_at"}]}`, newest 100, never the secret | `401`, `403` |
+| `DELETE /api/v1/tokens/{token_id}` | none | `204`; repeating it is `204` | `401`; `403` when a token names another token; `404` for another user's or an unknown token |
+
+A disabled user's tokens are `401`. Creating and revoking write `audit_events` rows (`token.created`, `token.revoked`). A `401` to a request with an `Authorization` header carries `WWW-Authenticate: Bearer`, otherwise `Cookie`. The 30-day default, the name length, the 100-item list without a cursor, `403` for a token naming another token, and a repeated revoke being `204` with one audit row are **Proposed**.
+
+**Implemented so far** of this section: sign-in, personal access tokens, `POST /api/v1/tasks`, `GET /api/v1/tasks`, `GET /api/v1/tasks/{task_id}`, `POST .../cancel` and `POST .../approval`. The create body accepts only `prompt` (1 to 10000 characters) and requires `Idempotency-Key`; other fields below are rejected. The list accepts `cursor` and `page_size` only. The snapshot returns `result` as `null` and omits `allowed_transitions` and `progress`. A cancel or approval `reason` is limited to 500 characters, and cancel requires `Content-Type: application/json` even with an empty body so that a cross-origin browser must preflight it (both **Proposed**). No worker opens approval gates yet, and no rate limit exists.
 
 All five `SPEC.md` endpoints plus one proposed list endpoint. Each entry states its `SPEC.md`
 lineage so an extension is never mistaken for existing agreement.

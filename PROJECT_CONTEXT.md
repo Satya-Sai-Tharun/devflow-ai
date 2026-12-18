@@ -82,7 +82,7 @@ git ls-files
 **Rules:** placeholders only in `.env.example` — never a real value; production secrets come from a secret manager, not a file; secrets are never logged (`SR-15`); and no agent may invent a variable name outside this table without updating it in the same change set.
 
 ### Consequences you must not ignore
-- **Most product capabilities remain planned.** The API has health/readiness, session sign-in, workspace roles, and task submit, read, list, cancel and approval. There is no running worker, CLI, app or SSE stream.
+- **Most product capabilities remain planned.** The API has health/readiness, session sign-in, scoped personal access tokens, workspace roles, and task submit, read, list, cancel and approval. There is no running worker, CLI, app or SSE stream.
 - Milestone 0 documentation reconciliation is complete; Milestone 1 developer foundation is in progress. Do not describe later milestone work as existing.
 - **No performance number has ever been measured.** All budgets are unverified targets. Never report one as achieved without recorded evidence (environment, load, percentiles, command).
 - `graphify-out/` is local to one machine and can fall behind the code (see [§8](#8-known-caveats-and-traps)).

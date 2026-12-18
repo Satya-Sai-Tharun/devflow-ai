@@ -151,6 +151,10 @@ async fn core_schema_rules(pool: &sqlx::PgPool) {
         "INSERT INTO outbox (task_id, intent_type, status, max_attempts) SELECT id, 'dispatch', 'claimed', 3 FROM tasks",
         "INSERT INTO approvals (task_id, requested_action, requested_scope, requested_by_type, expires_at, decision) \
          SELECT id, 'write', '{}', 'worker', now(), 'approved' FROM tasks",
+        "INSERT INTO personal_access_tokens (public_id, user_id, name, token_hash, scope, expires_at) \
+         VALUES (gen_random_uuid(), 1, 'n', 'x', 'admin', now() + interval '1 day')",
+        "INSERT INTO personal_access_tokens (public_id, user_id, name, token_hash, scope, expires_at) \
+         VALUES (gen_random_uuid(), 1, 'n', 'x', 'read', now() + interval '91 days')",
     ] {
         assert!(!accepts(&mut tx, refused).await, "{refused}");
     }

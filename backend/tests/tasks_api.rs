@@ -27,8 +27,17 @@ async fn send(
     body: Option<Value>,
 ) -> Reply {
     let mut request = Request::builder().method(method).uri(path);
-    if let Some(cookie) = cookie {
-        request = request.header(header::COOKIE, cookie);
+    // One credential per line: `Bearer ...` and `Basic ...` go in `Authorization`, the rest is a cookie.
+    for credential in cookie.into_iter().flat_map(|value| value.split('\n')) {
+        let authorization = ["Bearer ", "Basic "]
+            .iter()
+            .any(|p| credential.starts_with(p));
+        let name = if authorization {
+            header::AUTHORIZATION
+        } else {
+            header::COOKIE
+        };
+        request = request.header(name, credential);
     }
     if let Some(key) = key {
         request = request.header("idempotency-key", key);
@@ -573,4 +582,238 @@ async fn cancelling_a_paused_task_withdraws_its_gate(pool: PgPool) {
     assert_eq!(number(&pool, open).await, 0);
     let late = decide(&app, &cookie, &task, &approval, "approve").await;
     assert_eq!(late.body["error"]["code"], "conflict_task_terminal");
+}
+
+// ---- personal access tokens ----
+
+/// Creates a token with the session `cookie`. Returns the `Authorization` value and the token ID.
+async fn token(app: &Router, cookie: &str, scope: &str) -> (String, String) {
+    let body = json!({"name": "cli", "scope": scope});
+    let reply = send(
+        app,
+        "POST",
+        "/api/v1/tokens",
+        Some(cookie),
+        None,
+        Some(body),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.body);
+    let bearer = format!("Bearer {}", reply.body["token"].as_str().unwrap());
+    (bearer, reply.body["token_id"].as_str().unwrap().to_owned())
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_bad_bearer_is_refused_everywhere_even_beside_a_session(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    let forged = format!("Bearer dfp_{}", "0".repeat(64));
+    let beside = format!("{cookie}\n{forged}");
+    let task = "/api/v1/tasks/task_00000000000000000000000000000000";
+    let (cancel, approval) = (format!("{task}/cancel"), format!("{task}/approval"));
+    for credential in [
+        forged.as_str(),
+        "Bearer nonsense",
+        "Basic YTpi",
+        beside.as_str(),
+    ] {
+        for (method, path) in [
+            ("GET", "/api/v1/tasks"),
+            ("GET", task),
+            ("POST", "/api/v1/tasks"),
+            ("POST", cancel.as_str()),
+            ("POST", approval.as_str()),
+            ("DELETE", "/api/v1/session"),
+            ("GET", "/api/v1/tokens"),
+            ("POST", "/api/v1/tokens"),
+            (
+                "DELETE",
+                "/api/v1/tokens/token_00000000000000000000000000000000",
+            ),
+        ] {
+            let body = (method == "POST").then(|| json!({"prompt": "x"}));
+            let reply = send(&app, method, path, Some(credential), Some("k"), body).await;
+            assert_eq!(
+                reply.status,
+                StatusCode::UNAUTHORIZED,
+                "{credential} {method} {path}"
+            );
+            assert_eq!(reply.body["error"]["code"], "unauthenticated");
+            assert_eq!(
+                reply.headers[header::WWW_AUTHENTICATE],
+                "Bearer",
+                "{credential} {method} {path}"
+            );
+        }
+    }
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_token_is_shown_once_and_stored_as_a_hash(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    let too_long = "x".repeat(101);
+    for body in [
+        json!({"name": "cli", "scope": "read", "expires_in_days": 0}),
+        json!({"name": "cli", "scope": "read", "expires_in_days": 91}),
+        json!({"name": "cli", "scope": "admin"}),
+        json!({"name": "", "scope": "read"}),
+        json!({"name": too_long, "scope": "read"}),
+        json!({"scope": "read"}),
+    ] {
+        let reply = send(
+            &app,
+            "POST",
+            "/api/v1/tokens",
+            Some(&cookie),
+            None,
+            Some(body),
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{}", reply.body);
+    }
+
+    let body = json!({"name": "laptop", "scope": "write"});
+    let reply = send(
+        &app,
+        "POST",
+        "/api/v1/tokens",
+        Some(&cookie),
+        None,
+        Some(body),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.body);
+    assert_eq!(reply.headers[header::CACHE_CONTROL], "no-store");
+    let secret = reply.body["token"].as_str().unwrap();
+    let hex = secret.strip_prefix("dfp_").unwrap();
+    assert!(hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()));
+    let id = reply.body["token_id"].as_str().unwrap();
+    assert!(id.starts_with("token_") && id.len() == 38);
+    assert_eq!(
+        (&reply.body["name"], &reply.body["scope"]),
+        (&json!("laptop"), &json!("write"))
+    );
+    let days =
+        "SELECT extract(day FROM expires_at - created_at)::bigint FROM personal_access_tokens";
+    assert_eq!(number(&pool, days).await, 30);
+    let plain = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM personal_access_tokens t WHERE t::text LIKE '%' || $1 || '%'",
+    )
+    .bind(hex)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(plain, 0);
+    let audited = "SELECT count(*) FROM audit_events WHERE action = 'token.created'";
+    assert_eq!(number(&pool, audited).await, 1);
+
+    let list = send(&app, "GET", "/api/v1/tokens", Some(&cookie), None, None).await;
+    assert_eq!(list.status, StatusCode::OK);
+    assert_eq!(list.body["items"][0]["token_id"], id);
+    assert!(!list.body.to_string().contains(hex));
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn tokens_act_within_their_scope_and_the_users_role(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    let (reader, _) = token(&app, &cookie, "read").await;
+    let (writer, _) = token(&app, &cookie, "write").await;
+
+    let task = submit(&app, &writer, "k1").await;
+    assert_eq!(read(&app, &reader, &task).await["status"], "queued");
+    let list = send(&app, "GET", "/api/v1/tasks", Some(&reader), None, None).await;
+    assert_eq!(list.status, StatusCode::OK);
+    let head = send(&app, "HEAD", "/api/v1/tasks", Some(&reader), None, None).await;
+    assert_eq!(head.status, StatusCode::OK);
+    for reply in [
+        create(&app, &reader, "k2", "x").await,
+        cancel(&app, &reader, &task).await,
+    ] {
+        assert_eq!(reply.status, StatusCode::FORBIDDEN, "{}", reply.body);
+    }
+    let approval = gate(&pool, &task, "1 hour").await;
+    let reply = decide(&app, &reader, &task, &approval, "approve").await;
+    assert_eq!(reply.status, StatusCode::FORBIDDEN);
+    let reply = decide(&app, &writer, &task, &approval, "approve").await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    let reply = cancel(&app, &writer, &task).await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "{}", reply.body);
+
+    // No token manages tokens, so none can outlive 90 days; no token ends the session.
+    for bearer in [&reader, &writer] {
+        let body = Some(json!({"name": "again", "scope": "write"}));
+        for (method, path, body) in [
+            ("POST", "/api/v1/tokens", body),
+            ("GET", "/api/v1/tokens", None),
+            ("DELETE", "/api/v1/session", None),
+        ] {
+            let reply = send(&app, method, path, Some(bearer), None, body).await;
+            assert_eq!(reply.status, StatusCode::FORBIDDEN, "{method} {path}");
+        }
+    }
+
+    exec(&pool, "UPDATE workspace_members SET role = 'viewer'").await;
+    let reply = create(&app, &writer, "k3", "x").await;
+    assert_eq!(reply.status, StatusCode::FORBIDDEN);
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn tokens_end_by_expiry_revocation_and_a_disabled_user(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let alice = signed_in(&pool, &app, "alice").await;
+    let bob = signed_in(&pool, &app, "bob").await;
+    let works = |bearer: String| {
+        let app = app.clone();
+        async move {
+            send(&app, "GET", "/api/v1/tasks", Some(&bearer), None, None)
+                .await
+                .status
+        }
+    };
+
+    let (expired, _) = token(&app, &alice, "read").await;
+    assert_eq!(works(expired.clone()).await, StatusCode::OK);
+    let used = "SELECT count(*) FROM personal_access_tokens WHERE last_used_at IS NOT NULL";
+    assert_eq!(number(&pool, used).await, 1);
+    exec(
+        &pool,
+        "UPDATE personal_access_tokens SET created_at = now() - interval '2 days', \
+         expires_at = now() - interval '1 second'",
+    )
+    .await;
+    assert_eq!(works(expired).await, StatusCode::UNAUTHORIZED);
+
+    let (revoked, revoked_id) = token(&app, &alice, "write").await;
+    let path = format!("/api/v1/tokens/{revoked_id}");
+    let foreign = send(&app, "DELETE", &path, Some(&bob), None, None).await;
+    assert_eq!(foreign.status, StatusCode::NOT_FOUND);
+    let (other, _) = token(&app, &alice, "write").await;
+    let sideways = send(&app, "DELETE", &path, Some(&other), None, None).await;
+    assert_eq!(sideways.status, StatusCode::FORBIDDEN);
+    assert_eq!(works(revoked.clone()).await, StatusCode::OK);
+    let gone = send(&app, "DELETE", &path, Some(&alice), None, None).await;
+    assert_eq!(gone.status, StatusCode::NO_CONTENT);
+    assert_eq!(works(revoked).await, StatusCode::UNAUTHORIZED);
+
+    // A CLI revokes itself, whatever its scope.
+    let (own, own_id) = token(&app, &alice, "read").await;
+    let path = format!("/api/v1/tokens/{own_id}");
+    let out = send(&app, "DELETE", &path, Some(&own), None, None).await;
+    assert_eq!(out.status, StatusCode::NO_CONTENT);
+    assert_eq!(works(own).await, StatusCode::UNAUTHORIZED);
+    let audited = "SELECT count(*) FROM audit_events WHERE action = 'token.revoked'";
+    assert_eq!(number(&pool, audited).await, 2);
+
+    exec(
+        &pool,
+        "UPDATE users SET is_active = false WHERE username = 'alice'",
+    )
+    .await;
+    assert_eq!(works(other).await, StatusCode::UNAUTHORIZED);
 }
