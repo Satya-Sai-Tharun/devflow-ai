@@ -1004,6 +1004,34 @@ async fn a_bad_last_event_id_asks_for_a_snapshot(pool: PgPool) {
     }
 }
 
+/// Pruning takes all of a task's events at once, so a resume never skips a gap silently.
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_pruned_last_event_id_asks_for_a_snapshot(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    let task = submit(&app, &cookie, "k1").await;
+    cancel(&app, &cookie, &task).await;
+    exec(
+        &pool,
+        "UPDATE tasks SET finished_at = now() - interval '100 days'",
+    )
+    .await;
+    let windows = devflow_api::retention::Windows::default();
+    devflow_api::retention::prune(&pool, &windows, true, 100)
+        .await
+        .unwrap();
+    assert_eq!(count(&pool, "task_events").await, 0);
+
+    let (_, mut events) = stream(&app, &cookie, &task, Some("2")).await.ok().unwrap();
+    let events = events.all().await;
+    assert_eq!(events.len(), 1);
+    assert_eq!(
+        (&events[0].0, events[0].1.as_str()),
+        (&None, "snapshot_required")
+    );
+}
+
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn the_query_resumes_too_but_the_header_wins(pool: PgPool) {

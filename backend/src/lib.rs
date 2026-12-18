@@ -6,6 +6,7 @@ pub mod error;
 pub mod events;
 pub mod extract;
 pub mod http;
+pub mod retention;
 pub mod task;
 pub mod tasks;
 pub mod tokens;

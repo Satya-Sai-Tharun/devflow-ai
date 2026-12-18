@@ -145,7 +145,8 @@ fn login(api: &Api, username: &str, scope: &str, days: Option<u32>) -> Result<()
     Ok(())
 }
 
-/// Prints each event's `data` line. Succeeds only if the stream ends after a terminal event.
+/// Prints each event's `data` line. Succeeds only if the stream ends after a terminal event,
+/// or after nothing but a terminal snapshot.
 fn watch(api: &Api, path: &str, token: &str) -> Result<(), String> {
     let response = api.send("GET", path, token, &[], None, false)?;
     let dropped = "the event stream dropped before the task finished";
@@ -157,6 +158,13 @@ fn watch(api: &Api, path: &str, token: &str) -> Result<(), String> {
         } else if let Some(data) = line.strip_prefix("data:") {
             let data = data.strip_prefix(' ').unwrap_or(data);
             println!("{data}");
+            // A task whose events retention pruned streams only its snapshot.
+            if event == "task.snapshot" {
+                let snapshot: Value = serde_json::from_str(data).unwrap_or(Value::Null);
+                if let Some(status) = snapshot["status"].as_str() {
+                    event = format!("task.{status}");
+                }
+            }
             if event == "task.stream_error" {
                 let error: Value = serde_json::from_str(data).unwrap_or(Value::Null);
                 let field = |name: &str| error[name].as_str().unwrap_or("?").to_owned();

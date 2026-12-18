@@ -487,7 +487,7 @@ Each requirement is precise and testable. `SR` requirements are **design require
 | **SR-20** | Verification results are derived only from an executed check's captured exit status and bounded output, and "not run" is distinguished from "passed"; verification executes only inside the sandbox. | TM-T-05, TM-AI-07 |
 | **SR-21** | Health and readiness endpoints expose no version, host, connection, or configuration detail to unauthenticated callers. | TM-I-06 |
 | **SR-22** | Database credentials are least-privilege per component: the worker cannot perform schema changes, and no application role can modify or delete audit records. | TM-I-05, TM-T-06 |
-| **SR-23** | Retention and deletion are defined per artifact class — prompts, completions, repository content, checkpoints, results, events, and audit records — with a working deletion path that removes or irreversibly de-identifies derived copies. **Retention windows are accepted (ADR 0006); no retention or deletion job exists.** | TM-I-03 |
+| **SR-23** | Retention and deletion are defined per artifact class — prompts, completions, repository content, checkpoints, results, events, and audit records — with a working deletion path that removes or irreversibly de-identifies derived copies. **Retention windows are accepted (ADR 0006) and enforced by the manual `devflow-api prune`; no erasure path exists.** | TM-I-03 |
 | **SR-24** | Sandbox egress and the permitted use of hosted model providers are governed by an explicit, documented policy. **Requires owner decision on egress and provider policy.** | TM-AI-08, TM-AI-07 |
 | **SR-25** | Approval surfaces present platform-generated content and model-generated content as visually and structurally distinct, state the specific action, scope, and expected effect, and deduplicate repeated identical requests. | TM-AI-13, TM-AI-14 |
 
@@ -549,7 +549,7 @@ Each requirement is precise and testable. `SR` requirements are **design require
 | TM-AI-15 | Worker integration | Task whose generated change attempts to write outside the checkout root. | The write does not occur; changes are confined to the checkout and are presented as reviewable rather than applied. |
 | SR-16 (all) | Load | Run representative concurrency for a sustained period with worker restarts injected. | No duplicated recorded effect; no lost task; recovery behavior matches the documented queue/dispatch guarantee. |
 
-**Test-plan note.** Several pass conditions above cannot be evaluated until unresolved decisions are made: retention tests need the retention job that ADR 0006 calls for (SR-23), sandbox tests need a sandbox technology (SR-10), and provider-payload tests need a decision on whether hosted providers are permitted (SR-24). Those rows should be marked blocked on the corresponding owner decision rather than implemented against a guess.
+**Test-plan note.** Several pass conditions above cannot be evaluated until unresolved decisions are made: erasure tests need the erasure path that ADR 0006 calls for (SR-23; `devflow-api prune` covers the retention windows only), sandbox tests need a sandbox technology (SR-10), and provider-payload tests need a decision on whether hosted providers are permitted (SR-24). Those rows should be marked blocked on the corresponding owner decision rather than implemented against a guess.
 
 ---
 
@@ -579,7 +579,7 @@ The following risks cannot be eliminated by design within the described architec
 
 These are genuinely decision-shaped: each changes the threat model materially, and none can be resolved by analysis alone. Each is listed with the impact of the decision so the owner can weigh it.
 
-Questions 1 and 2 were answered by ADR 0003 (workspace isolation; server-side sessions and personal access tokens) and are kept for history. Question 4 was answered by ADR 0006 (legal hold, operator access and regulatory obligations remain open; no retention job exists) and question 8 by ADR 0015 and ADR 0016 (`owner` and `member` may approve; `viewer` may not).
+Questions 1 and 2 were answered by ADR 0003 (workspace isolation; server-side sessions and personal access tokens) and are kept for history. Question 4 was answered by ADR 0006 (legal hold, operator access and regulatory obligations remain open; the manual `devflow-api prune` enforces the windows) and question 8 by ADR 0015 and ADR 0016 (`owner` and `member` may approve; `viewer` may not).
 
 1. **Multi-tenancy model.** Is there one tenant, tenant-per-user, tenant-per-organization, or project-scoped isolation within a tenant? *Impact:* determines whether TM-I-01 and TM-AI-12 are a critical boundary or a simplified one, and whether SR-03's query-time filtering is required everywhere or only at the project level. This is the single most consequential unanswered question in this document.
 2. **Authentication mechanism.** Session cookies, opaque bearer tokens, signed tokens, or an external identity provider? *Impact:* determines the feasibility of revocation, expiry, audience restriction, and mid-stream revocation (TM-S-03, TM-S-04).

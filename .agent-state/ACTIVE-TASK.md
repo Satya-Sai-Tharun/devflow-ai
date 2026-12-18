@@ -1,7 +1,21 @@
 # Active Task
 
-**Task ID:** SSE-002
+**Task ID:** RETENTION-001
 **Status:** Implemented and checked locally; not committed.
+**Branch/base:** `feature/retention` from `47a78b1`.
+**Objective:** Task 2 of `docs/superpowers/plans/2026-12-19-pending-work.md`: `devflow-api prune`, a dry run unless `--apply` (`docs/DATABASE.md` § 9.6).
+**Scope exclusions:** erasure, the per-task event cap, session and token cleanup, scheduling, commit, merge, push.
+
+## Verification on 2026-12-19 (RETENTION-001)
+- Tests written first: `backend/tests/retention.rs` (3 tests) and `a_pruned_last_event_id_asks_for_a_snapshot` in `tasks_api.rs`. Before the module existed, `cargo test --no-run` failed: `devflow_api::retention` unresolved.
+- After: on the throwaway PostgreSQL 17 container, with `devflow_test` dropped and recreated empty, `cargo test -- --include-ignored` in `backend/` (1 + 0 + 8 + 1 + 3 + 3 + 29 passed) and `cli/` (2 + 5 passed); `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` in both.
+- `devflow watch` of a pruned task: the new step in `cli/tests/cli.rs` failed first ("the event stream dropped before the task finished"); `watch` now also ends successfully on a terminal `task.snapshot` with nothing after it.
+- Mutation check: with checkpoints matched on the unhyphenated ID, both retention database tests failed; restored.
+- `cargo run -- prune` and `prune --apply` on the migrated `devflow_test`: counts printed, one `retention.pruned` audit row; `DEVFLOW_RETAIN_TASKS_DAYS=0` and `prune --force` exit 1. `devflow_test` was then dropped and recreated empty.
+- Not run: CI on GitHub; a large data set; a run interrupted part-way.
+
+## Previous task: SSE-002
+**Status:** Committed at `47a78b1`.
 **Branch/base:** `feature/stream-completion` from `dev` at `40f7983`, on top of its own commit `9c0c79a`.
 **Objective:** Task 1 of `docs/superpowers/plans/2026-12-19-pending-work.md`: `task.snapshot` at connect, a `last_event_id` query parameter, a per-user stream cap, and a decision on the write deadline.
 **Scope exclusions:** progress events, stream rate limits, event retention, commit, merge, push.

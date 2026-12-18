@@ -237,6 +237,23 @@ async fn the_cli_drives_the_api(pool: PgPool) {
         .collect();
     assert_eq!(seqs, [1, 2, 3, 4]);
     assert_eq!(lines[4]["event"], "task.cancelled");
+
+    // Once retention has taken its events, the terminal snapshot alone ends the watch.
+    sqlx::query("UPDATE tasks SET finished_at = now() - interval '100 days' WHERE is_terminal")
+        .execute(&db)
+        .await
+        .unwrap();
+    let windows = devflow_api::retention::Windows::default();
+    devflow_api::retention::prune(&db, &windows, true, 100)
+        .await
+        .unwrap();
+    let watch = run(auth(), "", vec!["watch", id]);
+    let watched = tokio::time::timeout(Duration::from_secs(30), watch)
+        .await
+        .expect("watch did not finish within 30 s")
+        .unwrap();
+    assert!(watched.status.success(), "{}", text(&watched.stderr));
+    assert_eq!(text(&watched.stdout).lines().count(), 1);
     let nobody = format!("task_{}", "0".repeat(32));
     let nobody: &'static str = Box::leak(nobody.into_boxed_str());
     let missing = run(auth(), "", vec!["watch", nobody]);

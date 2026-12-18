@@ -1,11 +1,11 @@
-//! `devflow-api [serve|migrate|create-user NAME|healthcheck]`
+//! `devflow-api [serve|migrate|create-user NAME|prune [--apply]|healthcheck]`
 use std::error::Error;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
 
 use devflow_api::config::Settings;
-use devflow_api::{auth, db, http};
+use devflow_api::{auth, db, http, retention};
 
 #[tokio::main]
 async fn main() -> Result<(), String> {
@@ -29,8 +29,12 @@ async fn run(settings: Settings) -> Result<(), Box<dyn Error>> {
         None | Some("serve") => serve(settings).await,
         Some("migrate") => Ok(db::MIGRATOR.run(&db::pool(&settings.database_url)?).await?),
         Some("create-user") => create_user(settings).await,
+        Some("prune") => prune(settings).await,
         Some("healthcheck") => healthcheck(settings.api_port),
-        Some(_) => Err("usage: devflow-api [serve|migrate|create-user NAME|healthcheck]".into()),
+        Some(_) => Err(
+            "usage: devflow-api [serve|migrate|create-user NAME|prune [--apply]|healthcheck]"
+                .into(),
+        ),
     }
 }
 
@@ -45,6 +49,23 @@ async fn create_user(settings: Settings) -> Result<(), Box<dyn Error>> {
     let password = password.trim_end_matches(['\r', '\n']);
     auth::create_user(&db::pool(&settings.database_url)?, &name, password).await?;
     tracing::info!("user created");
+    Ok(())
+}
+
+/// A dry run unless `--apply`. Nothing runs it on a schedule.
+async fn prune(settings: Settings) -> Result<(), Box<dyn Error>> {
+    let apply = match std::env::args().nth(2).as_deref() {
+        None => false,
+        Some("--apply") => true,
+        Some(_) => return Err("usage: devflow-api prune [--apply]".into()),
+    };
+    let windows = retention::Windows::from_lookup(|name| std::env::var(name).ok())?;
+    let pool = db::pool(&settings.database_url)?;
+    let counts = retention::prune(&pool, &windows, apply, 500).await?;
+    let verb = if apply { "pruned" } else { "would prune" };
+    for (table, count) in counts {
+        println!("{verb} {table}: {count}");
+    }
     Ok(())
 }
 
