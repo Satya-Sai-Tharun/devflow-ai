@@ -1,9 +1,9 @@
 # Current Project State
 
-**Last verified base:** 2026-12-19, `dev` at commit `33a75a5` (ahead of `origin/dev`, not pushed). Review follow-ups from `docs/review-followups` were merged into `dev` afterwards.
+**Last verified base:** 2026-12-19, `dev` at commit `33a75a5` or later (ahead of `origin/dev`, not pushed). The token, CLI, event stream and worker branches are merged into `dev`.
 **Product direction:** Owner-approved, including the 2026-12-18 move to Rust and Tauri (ADR 0012) and Python LangGraph orchestration (ADR 0013).
 **Active milestone:** Milestone 1. CI has been added and has not yet run on GitHub.
-**Implementation status:** Rust API with health, session sign-in, personal access tokens, task submit, read, list, cancel and approval, and a task event stream (branch `feature/task-events`, not merged); core tables; lifecycle function. A `devflow` CLI in `cli/`, with `watch` on `feature/task-events`. No app. `agent/` holds a LangGraph graph with a mock adapter, and a worker that runs accepted tasks through it (branch `feature/worker`, not merged).
+**Implementation status:** Rust API with health, session sign-in, personal access tokens, task submit, read, list, cancel and approval, and a task event stream; core tables; lifecycle function. A `devflow` CLI in `cli/`, with `watch`. No app. `agent/` holds a LangGraph graph with a mock adapter, and a worker that runs accepted tasks through it.
 
 ### How the verification commit is checked
 

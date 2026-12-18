@@ -61,12 +61,12 @@
 - Minimal CI added on 2026-12-18 (`.github/workflows/ci.yml`); it has not run yet.
 - The documentation validator ([`tools/validate-docs.ps1`](tools/validate-docs.ps1)) is a job in that workflow.
 
-**Current status:** The Rust API and the agent graph are on `dev` (latest commits not pushed). CI has not run yet, so Milestone 1 is not complete.
+**Current status:** The Rust API, CLI, worker and agent graph are on `dev` (latest commits not pushed). CI has not run yet, so Milestone 1 is not complete.
 
 **Exit:** Reproducible setup and baseline checks.
 
 ## Milestone 2 — Core task domain
-Partly started: the lifecycle transition function (`backend/src/task.rs`) and the core tables (`backend/migrations/0003_core_tasks.sql`) exist. The API submits, reads, lists, cancels and approves tasks; no worker runs them, and retry semantics are not built.
+Partly started: the lifecycle transition function (`backend/src/task.rs`) and the core tables (`backend/migrations/0003_core_tasks.sql`) exist. The API submits, reads, lists, cancels and approves tasks, and the worker runs them; retry semantics are not built.
 
 - Resolve the schema gaps listed in `docs/reviews/2026-12-18-architecture-gaps.md`.
 - Implement task model and explicit lifecycle transition function.
@@ -77,7 +77,7 @@ Partly started: the lifecycle transition function (`backend/src/task.rs`) and th
 **Exit:** Domain rules are test-covered and independent of web/CLI presentation.
 
 ## Milestone 3 — API contract and Rust CLI
-Partly started: session sign-in, personal access tokens, task submit, read, list, cancel and approval, and the Rust CLI in `cli/` (branch `feature/cli`, not merged) exist. The CLI does not stream events yet.
+Partly started: session sign-in, personal access tokens, task submit, read, list, cancel and approval, and the Rust CLI in `cli/`, including `devflow watch`, exist. The exit criterion is met for the CLI; no dashboard exists.
 
 - Implement task submission, read, cancellation, and approval API contracts as appropriate.
 - Submission persists task and dispatch intent, then returns `202 Accepted`.
@@ -100,7 +100,7 @@ Partly started: session sign-in, personal access tokens, task submit, read, list
 **Exit:** Core flows work against the shared API contract on web and on each of the four platforms.
 
 ## Milestone 5 — Durable background execution and orchestration
-Partly started: `agent/` has the staged graph with PostgreSQL checkpoints and a mock adapter, and a worker (2026-12-19) that claims outbox rows, runs the graph, pauses at approval gates, expires overdue ones, and honours cancellation. Not built: a Compose service for the worker, retries as new attempts, bounded concurrency beyond one job at a time, real models. No item below is complete.
+Partly started: `agent/` has the staged graph with PostgreSQL checkpoints and a mock adapter, and a worker (2026-12-19) that claims outbox rows, runs the graph, pauses at approval gates, expires overdue ones, and honours cancellation. Compose starts the worker. Not built: retries as new attempts, bounded concurrency beyond one job at a time, real models. No item below is complete.
 
 - Choose and document queue, transactional dispatch/outbox, retry, and recovery design.
 - Add worker lifecycle and bounded concurrency.
