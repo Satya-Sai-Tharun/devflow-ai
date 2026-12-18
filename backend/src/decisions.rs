@@ -129,7 +129,12 @@ async fn advance(
              WHERE task_id = $1 AND ended_at IS NULL",
         )
         .bind(task.id)
-        .bind(to.as_str())
+        // `task_attempts` says `succeeded` where the task says `completed`.
+        .bind(if to == State::Completed {
+            "succeeded"
+        } else {
+            to.as_str()
+        })
         .bind(reason.map(TerminalReason::as_str))
         .execute(&mut *conn)
         .await?;

@@ -108,7 +108,7 @@ The worker in `agent/` runs accepted tasks with the mock model. It is not in Com
 Set-Location agent
 uv sync --locked
 $env:DEVFLOW_DATABASE_URL = "postgres://USER:PASSWORD@127.0.0.1:5432/devflow"
-uv run devflow-worker
+uv run python -m devflow_agent.worker
 ```
 
 Its tests need a migrated local database whose name ends in `_test` (`uv run pytest -rs`).

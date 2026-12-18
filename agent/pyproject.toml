@@ -8,9 +8,6 @@ dependencies = [
     "psycopg[binary]>=3.3.10",
 ]
 
-[project.scripts]
-devflow-worker = "devflow_agent.worker:main"
-
 [dependency-groups]
 dev = [
     "pyright>=1.1.414",
