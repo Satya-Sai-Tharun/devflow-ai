@@ -940,20 +940,20 @@ Diagnostic context (plan revision, budget counters, delivery/claim attempt, leas
 
 ## 16. Open decisions requiring the owner
 
-None of the following is settled. Each needs an explicit owner decision before the corresponding milestone proceeds, and each decision should be recorded as an ADR in [`decisions/`](decisions/) and reflected back into the owning document.
+Struck-through rows are resolved by an Accepted ADR. Each remaining row needs an explicit owner decision before the corresponding milestone proceeds, and each decision should be recorded as an ADR in [`decisions/`](decisions/) and reflected back into the owning document.
 
 | Decision | Why it blocks | Where it lands |
 |---|---|---|
-| **Queue technology and dispatch mechanism** (transactional outbox, durable job table, Redis-backed queue, or another proven mechanism) | Determines delivery guarantees, reclaim behavior, and recovery; [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §4 requires the strategy be documented before implementation | [`../ARCHITECTURE.md`](../ARCHITECTURE.md), [`DATABASE.md`](DATABASE.md) |
-| **Checkpoint store** (graph checkpointer choice, schema, shared or separate from PostgreSQL) | Determines recovery mechanics and retention interactions | This document, [`DATABASE.md`](DATABASE.md) |
+| ~~Queue technology and dispatch mechanism~~ **Resolved** (ADR 0002) | PostgreSQL transactional outbox. How the Python worker consumes it is not designed (ADR 0013) | [`../ARCHITECTURE.md`](../ARCHITECTURE.md), [`DATABASE.md`](DATABASE.md) |
+| ~~Checkpoint store~~ **Resolved** (ADR 0014) | PostgreSQL, with tables owned by SQLx migrations. Pruning remains open | This document, [`DATABASE.md`](DATABASE.md) |
 | **Default numeric budgets** (every value in §6) | Implementation cannot ship with "unlimited" defaults; the proposed numbers need owner review | §6 of this document |
 | **Which local model/runtime** (Ollama or equivalent, and which model) | Affects latency, capability, memory, and evaluation comparability | §4 of this document |
 | **Whether hosted providers are permitted at all** | Affects cost, privacy, availability risk, and what "free-first" means in practice | §4, §13 of this document |
 | ~~Approval timeout policy~~ **Resolved** (ADR 0010) | Expiry moves the task to `failed`; default window 24 hours. Notification remains open | §9 of this document |
 | **Routing/fallback policy** (§13.2, §13.3) | Determines cost, comparability, and failure behavior | §13 of this document |
-| **Retention/privacy for checkpoints, logs, prompts, and results** | Required before storing any content; also affects pruning | [`DATABASE.md`](DATABASE.md), [`SECURITY.md`](SECURITY.md) |
+| ~~Retention/privacy for checkpoints, logs, prompts, and results~~ **Resolved** (ADR 0006) | Windows accepted; legal hold, operator access and regulatory obligations remain open. No retention job exists | [`DATABASE.md`](DATABASE.md), [`SECURITY.md`](SECURITY.md) |
 
-Additionally, [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §12 lists package managers/versions, tenancy, deployment topology, and sandbox choice, which this document depends on but does not own.
+Additionally, [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §12 lists the remaining architecture decisions, including the sandbox choice, which this document depends on but does not own.
 
 ---
 

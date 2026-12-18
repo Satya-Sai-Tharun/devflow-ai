@@ -1296,13 +1296,13 @@ before the affected endpoints are implemented. Nothing here is approved by being
 |---|---|---|
 | ~~1~~ | **Authentication mechanism — RESOLVED 2026-10-13** | Server-side sessions for the web; scoped personal access tokens for the CLI (ADR 0003). |
 | ~~2~~ | **Tenancy model — RESOLVED 2026-10-13** | A workspace with an owning user is the isolation boundary (ADR 0003). |
-| 3 | **Pagination strategy** (§1.6) | Cursor vs offset changes the list contract and what clients must persist; changing later is breaking. |
-| 4 | **Event-history retention** (§7.2) | Bounds replay, incident investigation, storage cost, and the privacy/retention policy for prompts, logs, and checkpoints. |
+| 3 | **Pagination strategy** (§1.6) | Cursor vs offset changes the list contract and what clients must persist; changing later is breaking. The task list implements a cursor; not approved (**Proposed**). |
+| 4 | **Event-history retention** (§7.2) | Bounds replay, incident investigation, storage cost, and the privacy/retention policy for prompts, logs, and checkpoints. **Partly decided:** 90 days (ADR 0006); a per-task row cap is open. |
 | 5 | **Long-poll / polling fallback for SSE** (§7.7) | Required if proxies block SSE. Changes client architecture and adds load; must be decided deliberately, not discovered in production. |
 | 6 | **`403` vs `404` disclosure policy** (§4.6) | A deliberate, documented anti-enumeration choice; changing it later changes observable API behaviour. |
-| 7 | **`Idempotency-Key` required or optional** (§1.8) | Optional idempotency fails silently on retry; required idempotency shifts work to clients. |
+| 7 | **`Idempotency-Key` required or optional** (§1.8) | Optional idempotency fails silently on retry; required idempotency shifts work to clients. Task submission implements it as required; not approved (**Proposed**). |
 | ~~8~~ | **Approval rejection and expiry outcomes — RESOLVED 2026-10-13** | **`needs_approval → failed`**, with `terminal_reason` of `approval_rejected` or `approval_expired`. Default expiry 24 h, configurable by task type. Expiry never authorizes execution. See §6.3, §6.4 and `docs/decisions/0010-approval-outcome-transitions.md`. |
-| 9 | **Self-approval policy** per scope (§6.1) | A separation-of-duties control with real audit consequences. |
+| 9 | **Self-approval policy** per scope (§6.1) | A separation-of-duties control with real audit consequences. **Partly decided:** `owner` and `member` may approve any task in the workspace (ADR 0016), including their own; per-scope rules are open. |
 | 10 | **Cancel-on-terminal response** (`409` vs `200` snapshot) (§5.3) | Changes client error handling and must match CLI/dashboard behaviour. |
 | 11 | **Concrete size, rate, and retention numbers** (§1.9, §7.8) | Bounds must be chosen with cost and abuse tolerance in mind; undocumented limits become support incidents. |
 | 12 | **`stream.keepalive` event vs comment-only heartbeat** (§7.5) | Affects client liveness detection and whether heartbeat traffic touches the task sequence. |

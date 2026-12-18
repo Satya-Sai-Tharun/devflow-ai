@@ -13,7 +13,7 @@ Date: 2026-12-18. Follows [`2026-12-18-repository-review.md`](2026-12-18-reposit
 | Docs validator never split lines | Fixed |
 | `.env` not found from `backend/` | Fixed: the Rust loader searches parent directories |
 | JSON logs dropped exceptions | Fixed: command failures and the readiness failure kind go through the logger. Configuration errors raised before logging starts print as plain text |
-| `#` or `/` in the database password breaks Compose | Open: `.env.example` now restricts the characters |
+| `#` or `/` in the database password breaks Compose | Fixed 2026-12-19: Compose passes it in `PGPASSWORD`, outside the URL |
 | Test database name mismatch | Fixed: the name is used as given and must end in `_test` |
 | Readiness read migration files on every call | Fixed: migrations are embedded |
 | One-second query timeouts | Fixed: 2 s readiness probe, 5 s pool acquire |

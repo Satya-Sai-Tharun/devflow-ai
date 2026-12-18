@@ -2,9 +2,9 @@
 
 ## 1. Status and scope
 
-**Status:** The product data model below remains a design specification. The Rust foundation (SQLx, PostgreSQL) has one empty baseline migration, `0001_initial`, and defines no product-domain tables ([ADR 0012](decisions/0012-rust-backend-and-tauri-clients.md)). The local development database is not a production deployment.
+**Status:** The product data model below is a design specification, partly built. SQLx migrations `0001` to `0005` under `backend/migrations/` create the core, sign-in and agent checkpoint tables ([ADR 0012](decisions/0012-rust-backend-and-tauri-clients.md)). The local development database is not a production deployment.
 
-Every table, column, constraint, index, trigger, policy, and window below is a **Proposed design to be implemented**. No SQL block is a migration; each is an **illustrative DDL sketch**. Nothing here is a claim about deployed state or measured behavior.
+Every table, column, constraint, index, trigger, policy, and window below is a **Proposed design to be implemented**, except what the migrations create (see the two "(implemented)" subsections of §3) and what an Accepted ADR decides. No SQL block is a migration; each is an **illustrative DDL sketch**. Nothing here is a claim about deployed state or measured behavior.
 
 **Scope of ownership.** This document is authoritative for the data model, migrations, indexing rationale, connection pooling, retention/deletion, backup/restore requirements, and data ownership. It is not authoritative for task states and transitions ([`../SPEC.md`](../SPEC.md)), persistence architecture ([`../ARCHITECTURE.md`](../ARCHITECTURE.md)), product scope ([`../PRD.md`](../PRD.md)), security ([`SECURITY.md`](SECURITY.md)), or verified repository state ([`../PROJECT_CONTEXT.md`](../PROJECT_CONTEXT.md)).
 
@@ -293,14 +293,13 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 
 | Table | Purpose | Key columns (sketch) | Blocking decision |
 |---|---|---|---|
-| `tenants` | Tenant boundary for ownership and authorization | `id`, `slug`, `name`, `created_at` | Tenancy model; whether row-level security is used |
-| `users` | Authenticated actor identity referenced by `owner_id`, `actor_id`, `decided_by` | `id`, `tenant_id`, `external_subject`, `display_name`, `is_active`, `last_seen_at` | Authentication provider; whether users are stored locally at all |
+| `tenants` | Superseded: the `workspaces` table is the boundary (ADR 0003) | `id`, `slug`, `name`, `created_at` | None; row-level security is open (§12) |
 | `tool_invocations` | Per-tool-call governance record: allowlist decision, duration, output size, outcome | `id`, `task_id`, `attempt_id`, `step_id`, `tool_name`, `args_digest`, `decision`, `started_at`, `finished_at`, `output_bytes`, `outcome`, `correlation_id` | Tool-gateway contract; whether this folds into `audit_events` |
 | `artifacts` | Result payloads, diffs, test evidence, and their storage references | `id`, `task_id`, `step_id`, `kind`, `content_ref`, `content_digest`, `bytes`, `media_type`, `created_at`, `expires_at` | Whether large outputs live in PostgreSQL, object storage, or both |
 
-These four are **Proposed** and must not be implemented before the corresponding owner decision.
+`tool_invocations` and `artifacts` are **Proposed** and must not be implemented before the corresponding owner decision. `users` exists (migrations `0003` and `0004`).
 
-**Proposed tables required by accepted decisions** (Milestone 2): `users` (Argon2id password hash), `sessions` (token hash, expiry, revocation), `personal_access_tokens` (token hash, scopes, expiry, revocation), `workspaces`, `workspace_members` (role; the role set is undecided) and `idempotency_keys` (principal, key, request digest, response reference, expiry; unique per principal and key).
+**Tables required by accepted decisions:** `users`, `sessions`, `workspaces`, `workspace_members` (roles `owner`, `member`, `viewer`; ADR 0015, ADR 0016) and `idempotency_keys` exist (see Core tables above). `personal_access_tokens` (token hash, scopes, expiry, revocation) is still **Proposed** and has no table.
 
 ### 3.10 Entity relationship diagram
 
@@ -550,7 +549,7 @@ The `state = $4` predicate stops a stale reader applying a transition computed f
 | Worker lease claim | `SELECT ... FOR UPDATE SKIP LOCKED` + `UPDATE outbox` (claim/lease) + `UPDATE tasks` (`queued → running`, version check) + `INSERT task_attempts` + `INSERT task_transitions` + `INSERT task_events` + `INSERT audit_events` | A crash must not leave a `running` task with no attempt or an attempt with no state change |
 | Cancellation request (`running`) | `UPDATE tasks SET cancel_requested_at, cancel_requested_by, version` + `INSERT task_events` + `INSERT audit_events` | Records the *request* without changing state, per `SPEC.md`; the worker confirms |
 | Cancellation with no worker (`queued`, `blocked`, `needs_approval`) (ADR 0015) | `UPDATE tasks` (`cancelled`) + `INSERT task_transitions` + `INSERT task_events` + `INSERT audit_events` + close any pending outbox row or approval | No worker holds the task, so nothing else would ever confirm it |
-| Approval expiry (**Proposed**, run by the worker) | `UPDATE approvals SET expired_at` + `UPDATE tasks` (`failed`, `approval_expired`) + `INSERT task_transitions` + `INSERT task_events` + `INSERT audit_events` | Something must own expiry; expiry never authorizes the action |
+| Approval expiry (ADR 0015: run by the worker; not built) | `UPDATE approvals SET expired_at` + `UPDATE tasks` (`failed`, `approval_expired`) + `INSERT task_transitions` + `INSERT task_events` + `INSERT audit_events` | Something must own expiry; expiry never authorizes the action |
 | Progress event | None: not stored (ADR 0015) | Progress is advisory and may be dropped; it never bumps `tasks.version` |
 | Step completion | `INSERT task_steps ... ON CONFLICT (idempotency_key) DO NOTHING` + `INSERT task_events` + audit where required | The idempotency key must be durably claimed exactly once before its side effect counts as done |
 | Attempt completion | `UPDATE task_attempts` (outcome) + `UPDATE tasks` (terminal) + `INSERT task_transitions` + final `task_steps` + `INSERT task_events` + `INSERT audit_events` + `UPDATE outbox SET status='delivered'` | A half-applied completion leaves a task stuck in `running` forever |
@@ -677,7 +676,7 @@ The API role and the worker role are **separate database roles with separate cre
 
 ## 8. Migrations
 
-**SQLx migrations live under `backend/migrations/` and are embedded in the binary. The baseline is intentionally empty; the product schema described here remains future work. Apply migrations explicitly with `docker compose run --rm backend devflow-api migrate`; application startup does not run them.**
+**SQLx migrations live under `backend/migrations/` and are embedded in the binary. Migration `0001_initial` is empty; `0002` to `0005` create the tables listed under "(implemented)" in §3. Apply migrations explicitly with `docker compose run --rm backend devflow-api migrate`; application startup does not run them.**
 
 ### 8.1 Requirements
 
@@ -738,16 +737,16 @@ Classification uses the vocabulary from [`decisions/0006`](decisions/0006-data-r
 
 ### 9.2 Accepted retention windows
 
-| Data | Proposed window (from terminal state) | Rationale |
+| Data | Window (from terminal state) | Rationale |
 |---|---|---|
 | `outbox` rows, `delivered` | 7 days | Operational record; the task row is authoritative |
 | `outbox` rows, `dead_letter` | 90 days or until an operator re-drives/rejects | Needs investigation time; still bounded |
 | `task_steps.outputs_ref` / `artifacts` content | 30 days | Highest volume, most sensitive; pruned first |
-| `task_events` rows | **90 days**, or a per-task row cap, whichever is reached first | The highest-write table in the schema. `Last-Event-ID` replay and incident reconstruction need recent history, not indefinite history; clients recover full state from the snapshot endpoint regardless, so a shorter window does **not** break reconnect correctness — it only narrows replay. Both the window and the cap are **Proposed** |
+| `task_events` rows | **90 days**, or a per-task row cap, whichever is reached first | The highest-write table in the schema. `Last-Event-ID` replay and incident reconstruction need recent history, not indefinite history; clients recover full state from the snapshot endpoint regardless, so a shorter window does **not** break reconnect correctness — it only narrows replay. The window is accepted (ADR 0006); the cap is **Proposed** |
 | `task_steps` rows | 180 days | Supports resume and post-hoc verification |
 | `task_attempts` | 365 days | Retry and incident analysis |
 | `tasks`, `task_transitions` | 365 days after terminal | Enough history to investigate outcomes and approvals |
-| `audit_events` | 730 days (**Proposed**) | Longest, for security investigation; may conflict with erasure rights (§9.4) |
+| `audit_events` | 730 days | Longest, for security investigation; may conflict with erasure rights (§9.4) |
 | Redis counters and caches | Minutes to hours, TTL-based | Ephemeral by definition |
 
 **Pruning `task_events` must never break replay correctness.** A client whose `Last-Event-ID` has been pruned must receive the `snapshot_required` signal (`docs/API_CONTRACTS.md` §7.6) and re-fetch `GET /api/v1/tasks/{task_id}` rather than silently receiving a stream with a gap. Test this path explicitly.
@@ -776,7 +775,7 @@ Classification uses the vocabulary from [`decisions/0006`](decisions/0006-data-r
 
 ### 9.5 Pruning checkpoints and step outputs
 
-- Workflow checkpoints and large step outputs dominate storage growth and carry the most sensitive content; prune them **aggressively and first** (Proposed: 30 days from terminal).
+- Workflow checkpoints and large step outputs dominate storage growth and carry the most sensitive content; prune them **aggressively and first** (30 days from terminal, ADR 0006).
 - Prune only for **terminal** tasks, or attempts that have ended and cannot resume. Never prune the checkpoint of a task still `running`, `needs_approval`, or `blocked`.
 - Pruning writes an audit event and nulls the reference rather than deleting the step row, preserving that the step ran, its duration, and its outcome.
 - Checkpoint pruning is not queue delivery: `SPEC.md` states that checkpoints support graph recovery but do not by themselves guarantee reliable queue delivery.
@@ -850,7 +849,7 @@ No latency target is met until it is **measured**; [`PERFORMANCE.md`](PERFORMANC
 
 ## 12. Open decisions requiring the owner
 
-None may be resolved implicitly in code, and none is resolved by this document. **Decisions 1–3 and 7 were accepted on 2026-10-13** (1 and 2 changed on 2026-12-18) and are recorded here for traceability; the rest remain open.
+None may be resolved implicitly in code, and none is resolved by this document. **Decisions 1–3, 5, 7 and 10 are accepted** and are recorded here for traceability; 6 is partly open, 9 is deferred, and the rest remain open.
 
 | # | Decision | Status | Resolution or consequence of deferral |
 |---|---|---|---|
@@ -863,11 +862,11 @@ None may be resolved implicitly in code, and none is resolved by this document. 
 | 7 | **Primary-key strategy** | **ACCEPTED 2026-10-13** | **Internal `bigint` identity primary key plus a separate public UUIDv7 `public_id`.** The internal key is never exposed. See §3.1 and [`decisions/0008`](decisions/0008-database-identity-and-migrations.md) |
 | 8 | **Request/result payload storage** | **Open** | Inline `jsonb` vs object storage by reference vs hybrid by size threshold. Affects backup size, restore time, deletion completeness (§9.3), and retention scope |
 | 9 | **Redis usage** | **DEFERRED 2026-10-13** | **Redis is not required for correctness** and is not used in the first implementation. Anything later placed in Redis must stay reconstructible from PostgreSQL (§2.2). See [`decisions/0002`](decisions/0002-durable-job-dispatch.md) |
-| 10 | **Checkpoint storage** | **Open** | Workflow checkpoints in PostgreSQL (**Proposed**) vs a dedicated store. Affects pruning (§9.5), backup scope, and restore behavior |
+| 10 | **Checkpoint storage** | **ACCEPTED 2026-12-18** | PostgreSQL, with tables owned by SQLx migrations ([`decisions/0014`](decisions/0014-agent-checkpoint-storage.md)). Pruning (§9.5) is not built |
 | 11 | **Read replica for reporting** | **Open** | Determines whether long analytical queries can be isolated from the task API |
 | 12 | **Backup RPO/RTO and drill cadence** | **Open** | The §10 values, or owner-specified. An untested restore is not a recovery plan |
 
-Each remaining decision, once made, should be recorded as an ADR in `docs/decisions/` and the affected sections of this document updated in the same change set. See [`decisions/README.md`](decisions/README.md) for the status vocabulary and the current index: **`0002`, `0003`, `0004`, `0007`, `0008`, `0010`, `0011` are Accepted; `0005`, `0006`, `0009` remain Proposed and are not cited here as settled.**
+Each remaining decision, once made, should be recorded as an ADR in `docs/decisions/` and the affected sections of this document updated in the same change set. See [`decisions/README.md`](decisions/README.md) for the status vocabulary and the current index: **`0001`–`0004`, `0006`–`0008` and `0010`–`0016` are Accepted; `0005` and `0009` remain Proposed and are not cited here as settled.**
 
 ## 13. Related documents
 

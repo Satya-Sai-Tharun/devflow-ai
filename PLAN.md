@@ -29,12 +29,12 @@
 
 ### Decision status entering Milestone 1
 
-**Owner decisions recorded 2026-10-13.** Thirteen ADRs are **Accepted**; two remain **Proposed and non-binding**. The full index is in [`docs/decisions/README.md`](docs/decisions/README.md).
+**Owner decisions recorded 2026-10-13 and 2026-12-18.** Fourteen ADRs are **Accepted**; two remain **Proposed and non-binding**. The full index is in [`docs/decisions/README.md`](docs/decisions/README.md).
 
 | Decision | ADR | Status | Must be resolved before | Why this early |
 |---|---|---|---|---|
 | Runtime versions and package managers | [0007](docs/decisions/0007-runtime-and-package-managers.md) | **Accepted** | Any scaffolding, lockfile, or CI | Rust with `cargo` (amended by 0012); Python 3.12 with `uv` for `agent/` (0013); Node 22 LTS + `pnpm` for the UI; single monorepo |
-| Authentication and tenancy | [0003](docs/decisions/0003-auth-and-tenancy.md) | **Accepted** | **Milestone 2 schema**, not only Milestone 3 | Argon2id + revocable opaque sessions; scoped PATs for the CLI; **workspace** is the isolation boundary with an owning user. Determines the workspace/owner columns and every scope predicate. **Workspace membership roles still need documenting** before access control is implemented |
+| Authentication and tenancy | [0003](docs/decisions/0003-auth-and-tenancy.md) | **Accepted** | **Milestone 2 schema**, not only Milestone 3 | Argon2id + revocable opaque sessions; scoped PATs for the CLI; **workspace** is the isolation boundary with an owning user. Determines the workspace/owner columns and every scope predicate. Membership roles are set by ADRs 0015 and 0016 |
 | Database identity, migrations, and data access | [0008](docs/decisions/0008-database-identity-and-migrations.md), [0011](docs/decisions/0011-data-access-layer.md) | **Accepted** | Milestone 2 schema | Internal `bigint` PK + public UUIDv7 `public_id`; SQLx and SQLx migrations (amended by 0012). The ORM choice now has an owning ADR (0011), which previously it did not |
 | Durable job dispatch and recovery | [0002](docs/decisions/0002-durable-job-dispatch.md) | **Accepted** | **Milestone 2 schema** (outbox), enforced in Milestone 5 | PostgreSQL transactional outbox; at-least-once; idempotent; bounded retries; audited dead-letter re-drive. **Redis deferred and never required for correctness.** Freezes the outbox status vocabulary (`pending`, `claimed`, `delivered`, `dead_letter`) |
 | Approval outcome transitions | [0010](docs/decisions/0010-approval-outcome-transitions.md) | **Accepted** | **Milestone 2 transition function** | `needs_approval → failed` added, with `terminal_reason` of `approval_rejected` or `approval_expired`. Previously a hard block; now unblocked |
@@ -61,12 +61,12 @@
 - Minimal CI added on 2026-12-18 (`.github/workflows/ci.yml`); it has not run yet.
 - The documentation validator ([`tools/validate-docs.ps1`](tools/validate-docs.ps1)) is a job in that workflow.
 
-**Current status:** The Rust API foundation and the agent graph are on `dev` (not pushed). CI has not run yet, so Milestone 1 is not complete.
+**Current status:** The Rust API and the agent graph are on `dev` (latest commits not pushed). CI has not run yet, so Milestone 1 is not complete.
 
 **Exit:** Reproducible setup and baseline checks.
 
 ## Milestone 2 — Core task domain
-Partly started: the lifecycle transition function (`backend/src/task.rs`) and the core tables (`backend/migrations/0003_core_tasks.sql`) exist. No code reads or writes tasks, and retry semantics are not built.
+Partly started: the lifecycle transition function (`backend/src/task.rs`) and the core tables (`backend/migrations/0003_core_tasks.sql`) exist. The API submits, reads, lists, cancels and approves tasks; no worker runs them, and retry semantics are not built.
 
 - Resolve the schema gaps listed in `docs/reviews/2026-12-18-architecture-gaps.md`.
 - Implement task model and explicit lifecycle transition function.

@@ -37,17 +37,17 @@ The problem it addresses is not simply "how to generate code." Developers using 
 
 ## 2. Verified repository state
 
-**Verified implementation base:** `dev` at `ad727a9`. Verify Git status before relying on later changes.
+**Verified implementation base:** `dev` at `33a75a5`. Verify Git status before relying on later changes.
 
 | Fact | Verified value |
 |---|---|
-| Branch | `dev`, after merging the Rust port and the agent graph |
+| Branch | `dev`, after merging sign-in, task submission, cancel and approval |
 | Application source code | Rust service under `backend/src/`; `frontend/` is reserved with a README only; a LangGraph graph in `agent/` with a mock adapter and PostgreSQL checkpoints; no running worker or API connection; no app |
 | Dependency manifests / lockfiles | `backend/Cargo.toml`, `backend/Cargo.lock`, `agent/pyproject.toml`, `agent/uv.lock`; no frontend package manifest |
-| Test suites | `backend/tests/api.rs`, the ignored `backend/tests/migrations.rs` and `agent/tests/test_graph.py` |
+| Test suites | `backend/tests/api.rs`, `task.rs`, `tasks_api.rs` (needs PostgreSQL), the ignored `migrations.rs`; `agent/tests/test_graph.py` and `test_postgres.py` |
 | CI/CD workflows | `.github/workflows/ci.yml` exists and has not yet run on GitHub |
 | Docker / deployment files | Root `compose.yaml` starts PostgreSQL and backend; migration is explicit. No production deployment is configured |
-| Executables | `devflow-api` (`serve`, `migrate`, `healthcheck`) and the documentation validator |
+| Executables | `devflow-api` (`serve`, `migrate`, `create-user`, `healthcheck`) and the documentation validator |
 | Gitignored tooling | `.agents/`, `.claude/`, `.codex/`, `.opencode/`, `graphify-out/`, `.gemini/`, `.antigravity/` |
 
 **Ignored agent directories are anticipatory, not present.** `.gemini/` and `.antigravity/` are listed in `.gitignore` (lines 60–61) but **do not exist** in this checkout. Both rules are on the machine-local tooling list for consistency with the other agent directories; if either is created and holds project-owned instructions, it must be added to the cross-agent matrix in `AGENTS.md` and evaluated on its merits rather than remaining ignored by default.
@@ -72,9 +72,9 @@ git ls-files
 |---|---|---|
 | Environment | `DEVFLOW_ENV`, `DEVFLOW_LOG_LEVEL`, `DEVFLOW_LOG_FORMAT` | `local` \| `ci` \| `production`; JSON logs in deployed environments |
 | API | `DEVFLOW_API_HOST`, `DEVFLOW_API_PORT`, `DEVFLOW_CORS_ORIGINS`, `DEVFLOW_REQUEST_ID_HEADER` | |
-| Database | `DEVFLOW_DATABASE_URL`, `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | `DEVFLOW_DATABASE_URL` is the composed DSN the app reads (`postgres://…`) |
+| Database | `DEVFLOW_DATABASE_URL`, `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `PGPASSWORD` | `DEVFLOW_DATABASE_URL` is the composed DSN the app reads (`postgres://…`). Compose sets `PGPASSWORD` from `POSTGRES_PASSWORD` to keep the password out of the URL |
 | Redis | `DEVFLOW_REDIS_URL` | **Optional and empty by default.** Redis must never be required for correctness (ADR 0002) |
-| Auth | `DEVFLOW_SESSION_SECRET`, `DEVFLOW_SESSION_TTL_SECONDS`, `DEVFLOW_SESSION_IDLE_TTL_SECONDS`, `DEVFLOW_PASSWORD_HASH`, `DEVFLOW_CSRF_ENABLED` | `DEVFLOW_PASSWORD_HASH=argon2id`; the secret is generated locally, never committed |
+| Auth | `DEVFLOW_SESSION_SECRET`, `DEVFLOW_SESSION_TTL_SECONDS`, `DEVFLOW_SESSION_IDLE_TTL_SECONDS` | Not read by the code: sessions are opaque random tokens with the ADR 0016 lifetimes |
 | Approvals | `DEVFLOW_APPROVAL_TTL_SECONDS` | Default 86400 (24 h), per ADR 0010 |
 | Adapters | `DEVFLOW_AGENT_ADAPTER`, `DEVFLOW_ADAPTER_DEFAULT_ID`, `DEVFLOW_MOCK_SEED`, `DEVFLOW_MOCK_SCENARIO`, `DEVFLOW_LOCAL_ENDPOINT`, `DEVFLOW_LOCAL_MODEL_TAG`, `DEVFLOW_HOSTED_ENABLED`, `DEVFLOW_HOSTED_CREDENTIAL_REF`, `DEVFLOW_MAX_OUTPUT_TOKENS`, `DEVFLOW_REQUEST_TIMEOUT_SECONDS` | **`DEVFLOW_AGENT_ADAPTER=mock`** and **`DEVFLOW_HOSTED_ENABLED=false`** are the defaults; `DEVFLOW_HOSTED_CREDENTIAL_REF` holds a secret-manager **reference**, never an inline key |
 | Limits | `DEVFLOW_TASK_WALL_CLOCK_SECONDS`, `DEVFLOW_MAX_STEPS_PER_TASK`, `DEVFLOW_MAX_TOOL_CALLS_PER_TASK`, `DEVFLOW_MAX_CONCURRENT_JOBS`, `DEVFLOW_MAX_CONCURRENT_MODEL_CALLS`, `DEVFLOW_TASK_COST_CAP_USD` | Values are **Proposed** defaults pending ADRs 0005/0009 |
@@ -82,10 +82,10 @@ git ls-files
 **Rules:** placeholders only in `.env.example` — never a real value; production secrets come from a secret manager, not a file; secrets are never logged (`SR-15`); and no agent may invent a variable name outside this table without updating it in the same change set.
 
 ### Consequences you must not ignore
-- **Product capabilities remain planned.** The initial API foundation implements only configuration, DB lifecycle, migrations, and health/readiness; no task lifecycle, authentication, workspace authorization, worker, app, or product CLI exists.
+- **Most product capabilities remain planned.** The API has health/readiness, session sign-in, workspace roles, and task submit, read, list, cancel and approval. There is no running worker, CLI, app or SSE stream.
 - Milestone 0 documentation reconciliation is complete; Milestone 1 developer foundation is in progress. Do not describe later milestone work as existing.
 - **No performance number has ever been measured.** All budgets are unverified targets. Never report one as achieved without recorded evidence (environment, load, percentiles, command).
-- `graphify-out/` is present but **stale and low-value for this repository** (see [§8](#8-known-caveats-and-traps)).
+- `graphify-out/` is local to one machine and can fall behind the code (see [§8](#8-known-caveats-and-traps)).
 
 ### Documentation inventory (tracked)
 
@@ -321,7 +321,7 @@ Authoritative detail: `docs/TESTING.md`, `docs/REQUIREMENTS_TRACEABILITY.md`.
 
 ## 8. Known caveats and traps
 
-1. **`graphify-out/` is stale and noisy.** The graph was built from commit `92b26715`, far behind the current repository, is dominated by third-party skill libraries, and does not include `backend/`. `graphify-out/wiki/index.md` referenced by `CLAUDE.md` **does not exist**. Do not rely on it until regenerated against first-party sources.
+1. **`graphify-out/` is machine-local.** It is gitignored, so a fresh clone has no graph, and it can fall behind the code. [`CLAUDE.md`](CLAUDE.md) records how it was built.
 2. **The v1.0 briefing was inaccurate.** It listed files that do not exist in this checkout. Do not re-introduce them as if present.
 3. **`docs/PERFORMANCE.md`, `PRD.md`, `ARCHITECTURE.md`, and `docs/TESTING.md` all restate the same budgets.** `docs/PERFORMANCE.md` is authoritative; the others should link to it rather than diverge.
 4. **CI has not run yet.** The workflow exists, but no quality gate is enforced until it passes on GitHub.
