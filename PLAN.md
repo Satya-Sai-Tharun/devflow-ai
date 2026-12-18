@@ -29,7 +29,7 @@
 
 ### Decision status entering Milestone 1
 
-**Owner decisions recorded 2026-10-13.** Eight ADRs are **Accepted**; three remain **Proposed and non-binding**. The full index is in [`docs/decisions/README.md`](docs/decisions/README.md).
+**Owner decisions recorded 2026-10-13.** Thirteen ADRs are **Accepted**; two remain **Proposed and non-binding**. The full index is in [`docs/decisions/README.md`](docs/decisions/README.md).
 
 | Decision | ADR | Status | Must be resolved before | Why this early |
 |---|---|---|---|---|
@@ -42,10 +42,10 @@
 | MVP API contract | `docs/API_CONTRACTS.md` §4.1 | **Accepted** | Milestone 3 | `project_id` **removed**; no project entity or project-scoped endpoint in the MVP. Workspace tenancy supplies isolation |
 | Health / readiness | `docs/API_CONTRACTS.md` §9.4 | **Accepted** | Milestone 4 | Public `/healthz` and `/readyz` outside `/api/v1`; readiness reports dependency failure honestly; `/metrics` internal or token-gated |
 | Model provider strategy and spend controls | [0005](docs/decisions/0005-model-provider-strategy.md) | **Proposed — not binding** | Milestone 5 | Hosted-provider permission, concrete spend limits, and the local model/hardware baseline remain open. **Mock remains the default; hosted stays disabled** |
-| Data retention and privacy | [0006](docs/decisions/0006-data-retention-and-privacy.md) | **Proposed — not binding** | Before any content is stored | Retention windows, raw prompt retention, deletion behavior, and operator access remain open. `SR-23` is unverifiable until Accepted |
+| Data retention and privacy | [0006](docs/decisions/0006-data-retention-and-privacy.md) | **Accepted** | Before any content is stored | Windows accepted; no raw prompts or replies; erasure keeps the anonymised decision fact. No retention job exists; `SR-23` is not started |
 | Tool execution sandbox | [0009](docs/decisions/0009-tool-execution-sandbox.md) | **Proposed — not binding** | Milestone 7 | Sandbox implementation, egress rules, approval-required operations, and resource ceilings remain open. **Tool permissions stay server-enforced and absence of an allow rule stays denial** |
 
-**Standing restrictions while 0005, 0006, and 0009 remain Proposed:** mock inference is the default for tests and CI; hosted providers are disabled by default; secrets are never logged; tool permissions are server-enforced and absence of an allow rule means denial; **an expired approval permits no action.**
+**Standing restrictions while 0005 and 0009 remain Proposed:** mock inference is the default for tests and CI; hosted providers are disabled by default; secrets are never logged; tool permissions are server-enforced and absence of an allow rule means denial; **an expired approval permits no action.**
 
 **Milestone 1 is unblocked.** Its prerequisites are all Accepted. Implementation tasks T2 onward additionally require the owner's explicit authorization to begin; see `.agent-state/CURRENT.md`.
 
@@ -66,7 +66,7 @@
 **Exit:** Reproducible setup and baseline checks.
 
 ## Milestone 2 — Core task domain
-Partly started: the lifecycle transition function and its tests are in `backend/src/task.rs`. The task model, history, schema and retry semantics are not built.
+Partly started: the lifecycle transition function (`backend/src/task.rs`) and the core tables (`backend/migrations/0003_core_tasks.sql`) exist. No code reads or writes tasks, and retry semantics are not built.
 
 - Resolve the schema gaps listed in `docs/reviews/2026-12-18-architecture-gaps.md`.
 - Implement task model and explicit lifecycle transition function.

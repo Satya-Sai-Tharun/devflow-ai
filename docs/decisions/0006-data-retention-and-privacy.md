@@ -1,10 +1,17 @@
 # 0006. Data retention, privacy, and classification
 
-- **Status:** **Proposed** — required before production; no owner decision recorded
+- **Status:** **Accepted** — approved by the project owner on 2026-12-18, with the open items below
 - **Date:** 2026-10-12
 - **Deciders:** project owner (decision required); agent recommendation
 - **Related requirements:** PR-002, PR-012
 - **Related documents:** `docs/SECURITY.md` § Secrets and data handling, `docs/DATABASE.md` § Retention, `docs/THREAT_MODEL.md`
+
+> **Owner decision (2026-12-18):**
+> 1. The retention windows proposed in `docs/DATABASE.md` §9.2 and §9.5 are accepted: outputs and checkpoints 30 days, `task_events` 90, `task_steps` 180, `task_attempts`, tasks and history 365, `audit_events` 730, delivered outbox rows 7, dead-letter rows 90.
+> 2. Raw prompts and model replies are not retained; store references and digests.
+> 3. On erasure the approval fact survives, anonymised: the event, action, outcome and time stay; the person and the content are removed.
+>
+> **Still open:** regulatory or contractual obligations, operator access to task content, legal hold, and any per-task row cap on `task_events`. No retention or erasure job exists yet.
 
 ## Context
 

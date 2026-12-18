@@ -10,6 +10,9 @@ This is a design baseline, not a claim that controls are already implemented or 
 - Do not rely on opaque task IDs as authorization.
 - Rate-limit task submission and sensitive actions.
 
+
+**Retention and erasure (ADR 0006, accepted 2026-12-18):** windows are in [`DATABASE.md`](DATABASE.md) §9.2. Raw prompts and model replies are not stored. An erasure removes the person and the content but keeps the anonymised approval fact. No job enforces this yet.
+
 ## Secrets and data handling
 - Keep provider keys, database credentials, and tokens outside source control.
 - Use environment variables for local development and a secret manager for deployed environments.
