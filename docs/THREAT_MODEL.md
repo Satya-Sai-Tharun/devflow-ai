@@ -487,7 +487,7 @@ Each requirement is precise and testable. `SR` requirements are **design require
 | **SR-20** | Verification results are derived only from an executed check's captured exit status and bounded output, and "not run" is distinguished from "passed"; verification executes only inside the sandbox. | TM-T-05, TM-AI-07 |
 | **SR-21** | Health and readiness endpoints expose no version, host, connection, or configuration detail to unauthenticated callers. | TM-I-06 |
 | **SR-22** | Database credentials are least-privilege per component: the worker cannot perform schema changes, and no application role can modify or delete audit records. | TM-I-05, TM-T-06 |
-| **SR-23** | Retention and deletion are defined per artifact class — prompts, completions, repository content, checkpoints, results, events, and audit records — with a working deletion path that removes or irreversibly de-identifies derived copies. **Requires owner decision on retention policy.** | TM-I-03 |
+| **SR-23** | Retention and deletion are defined per artifact class — prompts, completions, repository content, checkpoints, results, events, and audit records — with a working deletion path that removes or irreversibly de-identifies derived copies. **Retention windows are accepted (ADR 0006); no retention or deletion job exists.** | TM-I-03 |
 | **SR-24** | Sandbox egress and the permitted use of hosted model providers are governed by an explicit, documented policy. **Requires owner decision on egress and provider policy.** | TM-AI-08, TM-AI-07 |
 | **SR-25** | Approval surfaces present platform-generated content and model-generated content as visually and structurally distinct, state the specific action, scope, and expected effect, and deduplicate repeated identical requests. | TM-AI-13, TM-AI-14 |
 
@@ -549,7 +549,7 @@ Each requirement is precise and testable. `SR` requirements are **design require
 | TM-AI-15 | Worker integration | Task whose generated change attempts to write outside the checkout root. | The write does not occur; changes are confined to the checkout and are presented as reviewable rather than applied. |
 | SR-16 (all) | Load | Run representative concurrency for a sustained period with worker restarts injected. | No duplicated recorded effect; no lost task; recovery behavior matches the documented queue/dispatch guarantee. |
 
-**Test-plan note.** Several pass conditions above cannot be evaluated until unresolved decisions are made: retention tests need a retention policy (SR-23), sandbox tests need a sandbox technology (SR-10), and provider-payload tests need a decision on whether hosted providers are permitted (SR-24). Those rows should be marked blocked on the corresponding owner decision rather than implemented against a guess.
+**Test-plan note.** Several pass conditions above cannot be evaluated until unresolved decisions are made: retention tests need the retention job that ADR 0006 calls for (SR-23), sandbox tests need a sandbox technology (SR-10), and provider-payload tests need a decision on whether hosted providers are permitted (SR-24). Those rows should be marked blocked on the corresponding owner decision rather than implemented against a guess.
 
 ---
 
@@ -579,7 +579,7 @@ The following risks cannot be eliminated by design within the described architec
 
 These are genuinely decision-shaped: each changes the threat model materially, and none can be resolved by analysis alone. Each is listed with the impact of the decision so the owner can weigh it.
 
-Questions 1 and 2 were answered by ADR 0003 (workspace isolation; server-side sessions and personal access tokens) and are kept for history.
+Questions 1 and 2 were answered by ADR 0003 (workspace isolation; server-side sessions and personal access tokens) and are kept for history. Question 4 was answered by ADR 0006 (legal hold, operator access and regulatory obligations remain open; no retention job exists) and question 8 by ADR 0015 and ADR 0016 (`owner` and `member` may approve; `viewer` may not).
 
 1. **Multi-tenancy model.** Is there one tenant, tenant-per-user, tenant-per-organization, or project-scoped isolation within a tenant? *Impact:* determines whether TM-I-01 and TM-AI-12 are a critical boundary or a simplified one, and whether SR-03's query-time filtering is required everywhere or only at the project level. This is the single most consequential unanswered question in this document.
 2. **Authentication mechanism.** Session cookies, opaque bearer tokens, signed tokens, or an external identity provider? *Impact:* determines the feasibility of revocation, expiry, audience restriction, and mid-stream revocation (TM-S-03, TM-S-04).
@@ -596,7 +596,7 @@ Questions 1 and 2 were answered by ADR 0003 (workspace isolation; server-side se
 
 **Resolution process.** Per [`PROJECT_CONTEXT.md`](../PROJECT_CONTEXT.md) §11, each resolved decision is recorded as an ADR with status, context, decision, alternatives, consequences, and date, and this document must then be updated in the same change set so that the threat analysis does not silently diverge from the decisions it depends on. The ADR convention and status vocabulary are defined in [`docs/decisions/README.md`](decisions/README.md).
 
-**Note on decision status.** Proposed ADRs already exist in `docs/decisions/` recommending answers to several of the questions above, notably authentication and tenancy, deployment topology, model provider strategy and spend controls, data retention, and the tool execution sandbox. Per `docs/decisions/README.md`, a **Proposed** record is explicitly **not binding** and must not be cited as settled. Therefore the corresponding items in §10 remain open for the purposes of this threat model, and the requirements that depend on them — SR-10, SR-13, SR-23, and SR-24 — remain unverifiable against a decision. When a record moves to **Accepted**, the affected threats, severities, and requirement wording in this document must be revised in the same change set.
+**Note on decision status.** ADRs 0005 (model providers and spend controls) and 0009 (tool execution sandbox) are **Proposed**. Per `docs/decisions/README.md`, a **Proposed** record is explicitly **not binding** and must not be cited as settled, so the matching items in §10 remain open and SR-10, SR-13, and SR-24 remain unverifiable against a decision. SR-23 has a decision (ADR 0006) but is not built. When a record moves to **Accepted**, the affected threats, severities, and requirement wording in this document must be revised in the same change set.
 
 If a decision weakens a control described here, the conflict-resolution order in `PROJECT_CONTEXT.md` §9 applies: security and safety constraints cannot be weakened silently, so the weakening must be explicit and recorded rather than absorbed into an implementation detail.
 

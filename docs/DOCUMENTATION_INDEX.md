@@ -32,7 +32,7 @@ approval-outcome gap in `SPEC.md` stayed invisible (see [`decisions/0010`](decis
 | Future deployment operations and current server-readiness limits | [`DEPLOYMENT.md`](DEPLOYMENT.md) | Planning guidance | No production deployment configuration or security review exists |
 | HTTP conventions, error envelope, endpoint shapes, SSE protocol, versioning, caching | [`API_CONTRACTS.md`](API_CONTRACTS.md) | Current | Extends `SPEC.md`; extensions are flagged |
 | Agent adapters, workflow stages, execution bounds, failure handling, idempotency | [`AGENT_RUNTIME.md`](AGENT_RUNTIME.md) | Current | § 9.4 covers approval outcomes |
-| Data model, migrations, indexing, retention, data ownership | [`DATABASE.md`](DATABASE.md) | Current | No product-domain schema exists; the empty baseline migration is implemented, and DDL sketches remain illustrative |
+| Data model, migrations, indexing, retention, data ownership | [`DATABASE.md`](DATABASE.md) | Current | Core task, sign-in and checkpoint tables exist in `backend/migrations/`; DDL sketches remain illustrative |
 | Security baseline and review checklist | [`SECURITY.md`](SECURITY.md) | Current | Concise checklist; links to the threat model |
 | Threat analysis: assets, trust boundaries, STRIDE, AI-specific threats, `SR-01`…`SR-25`, test plan | [`THREAT_MODEL.md`](THREAT_MODEL.md) | Current | Authoritative for security *analysis* |
 | Test levels, quality gates, performance measurement protocol | [`TESTING.md`](TESTING.md) | Current | |

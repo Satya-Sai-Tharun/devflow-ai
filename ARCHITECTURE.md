@@ -33,11 +33,12 @@ Primary quality attributes: low request latency, responsive UI, recoverability, 
 
 ## 3. Repository layout
 
-Reconcile this proposal with the actual tree before moving existing files. Do not delete or bulk-rewrite current agent configuration, skills, or project-specific instructions.
+Reconcile this layout with the actual tree before moving existing files. Do not delete or bulk-rewrite current agent configuration, skills, or project-specific instructions.
 
 ```text
 devflow-ai/
 ├── backend/                 # Cargo package: src/, tests/, migrations/, Dockerfile
+├── agent/                   # Python LangGraph graph and tests
 ├── frontend/                # Reserved for Next.js and Tauri; not scaffolded
 ├── tools/                   # Documentation validator
 ├── docs/                    # Shared specifications and deployment guidance
@@ -47,7 +48,7 @@ devflow-ai/
 └── project source-of-truth documents
 ```
 
-`backend/` contains the implemented API foundation as one Cargo package; the worker and task domain are planned there as modules, and become separate crates only when a second binary needs them. `frontend/` is only a reserved directory with a README; no frontend app or server exists. Compose and shared documentation remain at the repository root. Worker, task-domain, and shared-types directories remain future work. Avoid creating empty abstractions without a concrete use. Generate TypeScript contracts from the API's OpenAPI document rather than copying types by hand.
+`backend/` contains the API as one Cargo package, with the task domain as modules in it; they become separate crates only when a second binary needs them. `agent/` holds the Python graph; the worker that runs it is not built. `frontend/` is only a reserved directory with a README; no frontend app or server exists. Compose and shared documentation remain at the repository root. A shared-types directory remains future work. Avoid creating empty abstractions without a concrete use. Generate TypeScript contracts from the API's OpenAPI document rather than copying types by hand.
 
 ## 4. Logical components
 
@@ -73,6 +74,10 @@ devflow-ai/
 - Returns `202 Accepted` with a task identifier after successful acceptance.
 - Exposes task reads, cancellation where supported, approval decisions, and an SSE event stream.
 - Enforces authentication, authorization, validation, rate limits, and request-size limits.
+
+### Authentication and workspaces
+- Sign-in uses server-side sessions, and a workspace is the isolation boundary ([ADR 0003](docs/decisions/0003-auth-and-tenancy.md)).
+- Roles and account rules: [ADR 0015](docs/decisions/0015-roles-cancellation-expiry-events.md), [ADR 0016](docs/decisions/0016-accounts-sessions-and-roles.md).
 
 ### Task domain and persistence
 - PostgreSQL is the durable source of truth for tasks, status transitions, user/tenant ownership where applicable, approvals, and audit events.
@@ -211,7 +216,7 @@ Measure API server time separately from LLM/tool time and end-to-end task comple
 8. Performance hardening and deployment.
 
 ## 12. Decisions to record before production
-- Native-client sign-in, and permissions per role beyond approval (roles are set by ADR 0015).
+- Native-client sign-in and token scopes.
 - Supported tool sandbox.
 - LLM providers, budgets, and model-routing policy.
-- Retention/privacy policy for prompts, logs, checkpoints, and repository contents.
+- Legal hold, operator access to task content, and regulatory obligations (retention windows are set by ADR 0006).
