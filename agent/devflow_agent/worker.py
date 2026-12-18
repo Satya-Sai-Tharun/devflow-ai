@@ -29,7 +29,7 @@ from devflow_agent.graph import MockModel, Step, build_graph
 LOGGER = logging.getLogger(__name__)
 
 # Proposed values: none is decided yet.
-LEASE_SECONDS = 300.0  # must outlast one graph run, or a second worker reclaims the job
+LEASE_SECONDS = 300.0  # renewed every third of it while a job runs
 BACKOFF_SECONDS = 30.0
 POLL_SECONDS = 2.0
 APPROVAL_HOURS = 24  # accepted default, docs/API_CONTRACTS.md section 6.4
@@ -212,7 +212,7 @@ def release(conn: psycopg.Connection, job: Job, worker: str, code: str, backoff:
 
 
 def give_up(conn: psycopg.Connection, job: Job, worker: str, code: str) -> None:
-    """Dead-letters the job; a running task fails instead of staying running."""
+    """Dead-letters the job; a queued or running task fails instead of staying put."""
     with conn.transaction():
         task = lock_task(conn, job.task_id)
         ours = conn.execute(
@@ -220,13 +220,12 @@ def give_up(conn: psycopg.Connection, job: Job, worker: str, code: str) -> None:
             f"last_error_code = %s {OURS} RETURNING id",
             (code, job.id, worker),
         ).fetchone()
-        if ours and task is not None and task.state == "running":
+        if ours and task is not None and task.state in ("queued", "running"):
             advance(conn, task, "failed", "retries_exhausted")
 
 
 def heartbeat(conn: psycopg.Connection, job: Job, worker: str, lease_seconds: float) -> bool:
     """Extends the lease; False once the task should stop. Raises LeaseLost."""
-    # ponytail: renewed between graph nodes only; one step longer than the lease loses it.
     row = conn.execute(
         f"UPDATE outbox SET lease_expires_at = now() + make_interval(secs => %s) {OURS} "
         "RETURNING (SELECT state = 'running' AND cancel_requested_at IS NULL "
@@ -236,6 +235,27 @@ def heartbeat(conn: psycopg.Connection, job: Job, worker: str, lease_seconds: fl
     if row is None:
         raise LeaseLost
     return bool(row[0])
+
+
+def keep_leased(
+    url: str,
+    job: Job,
+    worker: str,
+    lease_seconds: float,
+    done: threading.Event,
+    lost: threading.Event,
+) -> None:
+    """Renews the lease on its own connection until `done`, so one long step keeps it.
+
+    Sets `lost` if the lease or the connection is lost; the job then writes nothing more.
+    """
+    try:
+        with connect(url) as beat:
+            while not done.wait(lease_seconds / 3):
+                heartbeat(beat, job, worker, lease_seconds)
+    except Exception as error:  # noqa: BLE001 - detail may contain secrets: keep the type only.
+        LOGGER.warning("job %s: lease renewal stopped (%s)", job.id, type(error).__name__)
+        lost.set()
 
 
 def pause(conn: psycopg.Connection, task: Task, gate: dict[str, Any]) -> None:
@@ -326,7 +346,9 @@ def run_graph(
             return
 
 
-def dispatch(conn: psycopg.Connection, graph: Any, job: Job, worker: str, lease: float) -> None:
+def dispatch(
+    url: str, conn: psycopg.Connection, graph: Any, job: Job, worker: str, lease: float
+) -> None:
     """Handles every intent: `dispatch` starts the task, `resume` continues it after an
     approval, `cancel` only records the outcome."""
     expected = ("queued", "running") if job.intent == "dispatch" else ("running",)
@@ -339,7 +361,22 @@ def dispatch(conn: psycopg.Connection, graph: Any, job: Job, worker: str, lease:
             start(conn, task, worker)
     config = {"configurable": {"thread_id": str(task.public_id)}}
     if job.intent != "cancel":
-        run_graph(conn, graph, task, lambda: heartbeat(conn, job, worker, lease), config)
+        done, lost = threading.Event(), threading.Event()
+
+        def live() -> bool:
+            if lost.is_set():
+                raise LeaseLost
+            return heartbeat(conn, job, worker, lease)
+
+        beat = threading.Thread(target=keep_leased, args=(url, job, worker, lease, done, lost))
+        beat.start()
+        try:
+            run_graph(conn, graph, task, live, config)
+        finally:
+            done.set()
+            beat.join(timeout=15)  # connect_timeout (10 s) plus one statement, at most
+        if lost.is_set():
+            raise LeaseLost
     snapshot = graph.get_state(config)
     with conn.transaction():
         task = lock_task(conn, job.task_id)
@@ -358,6 +395,7 @@ def dispatch(conn: psycopg.Connection, graph: Any, job: Job, worker: str, lease:
 
 
 def run_once(
+    url: str,
     conn: psycopg.Connection,
     graph: Any,
     worker: str,
@@ -374,7 +412,7 @@ def run_once(
         give_up(conn, job, worker, "lease_expired")  # earlier workers died holding it
         return True
     try:
-        dispatch(conn, graph, job, worker, lease_seconds)
+        dispatch(url, conn, graph, job, worker, lease_seconds)
     except LeaseLost:
         LOGGER.warning("job %s: lease lost, leaving it to its new owner", job.id)
     except Exception as error:  # noqa: BLE001 - detail may contain secrets: keep the type only.
@@ -388,16 +426,22 @@ def run_once(
 
 
 def run(url: str, stop: threading.Event) -> None:
-    """One job at a time until `stop` is set; a database error ends the process."""
+    """One job at a time until `stop` is set; a database error other than a missing
+    table ends the process."""
     # The suffix keeps leases apart when replicas share a hostname and PID.
     worker = f"{socket.gethostname()}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
     with connect(url) as conn, postgres_checkpointer(url) as saver:
         # Mock model only: ADR 0005 is Proposed.
         graph = build_graph(MockModel([Step("plan the change")]), saver)
         while not stop.is_set():
-            if sweep(conn):
-                LOGGER.info("expired overdue approvals")
-            if not run_once(conn, graph, worker):
+            try:
+                if sweep(conn):
+                    LOGGER.info("expired overdue approvals")
+                if not run_once(url, conn, graph, worker):
+                    stop.wait(POLL_SECONDS)
+            except psycopg.errors.UndefinedTable:
+                # Started before `devflow-api migrate`: wait for it rather than exit.
+                LOGGER.warning("the database is not migrated yet; waiting")
                 stop.wait(POLL_SECONDS)
 
 

@@ -209,7 +209,7 @@ A user submits: "Add password reset to this repository and test it."
 - `blocked`: a dependency or policy condition prevents progress.
 
 Allowed transitions (**owner-approved 2026-10-13**):
-- `queued` → `running`, `cancelled`, `blocked`
+- `queued` → `running`, `failed` (only `retries_exhausted`, amended 2026-12-19), `cancelled`, `blocked`
 - `running` → `needs_approval`, `completed`, `failed`, `cancelled`, `blocked`
 - `needs_approval` → `running`, `failed`, `cancelled`, `blocked`
 - `blocked` → `queued`, `cancelled`

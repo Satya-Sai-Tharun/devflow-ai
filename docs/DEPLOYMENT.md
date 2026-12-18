@@ -6,7 +6,7 @@ The accepted deployment topology decision is recorded in [`decisions/0004-deploy
 
 ## Build and run
 
-The backend image is built from the repository root with `backend/Dockerfile`; local Compose configuration is in the root `compose.yaml`. A future server deployment can build and run the same backend image, but must provide separate production configuration and reviewed infrastructure. Do not publish the local development Compose settings as a production deployment.
+The backend image is built from the repository root with `backend/Dockerfile`, and the worker image from `agent/` with `agent/Dockerfile` (non-root, locked dependencies, no published port); local Compose configuration is in the root `compose.yaml`. A future server deployment can build and run the same backend image, but must provide separate production configuration and reviewed infrastructure. Do not publish the local development Compose settings as a production deployment.
 
 ## Production configuration and exposure
 

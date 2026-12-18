@@ -161,3 +161,21 @@ terminal:         completed | failed | cancelled      (never reopened)
 ```
 
 Exactly one edge was added to the previous table: **`needs_approval → failed`**. `needs_approval → completed` is and remains forbidden.
+
+## Amendment (2026-12-19): `queued → failed`
+
+**Owner approved 2026-12-19.** A task whose dispatch row dead-letters before the work starts (ADR 0002: its claim attempts ran out) ends `failed` with `terminal_reason = retries_exhausted`, instead of staying `queued` with nothing left to run it. No other reason is legal on this edge. The task never had an attempt, so none is closed.
+
+| From | To | Trigger | `terminal_reason` |
+|---|---|---|---|
+| `queued` | `failed` | Dispatch dead-lettered before the task started | `retries_exhausted` |
+
+The table becomes:
+
+```text
+queued          -> running | failed | cancelled | blocked
+running         -> needs_approval | completed | failed | cancelled | blocked
+needs_approval  -> running | failed | cancelled | blocked
+blocked         -> queued | cancelled
+terminal:         completed | failed | cancelled      (never reopened)
+```

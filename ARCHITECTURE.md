@@ -44,7 +44,7 @@ devflow-ai/
 ├── tools/                   # Documentation validator
 ├── docs/                    # Shared specifications and deployment guidance
 ├── .agent-state/            # Verified status and active task handoff
-├── compose.yaml             # Local PostgreSQL and backend services
+├── compose.yaml             # Local PostgreSQL, backend and worker services
 ├── .env.example             # Development-only configuration placeholders
 └── project source-of-truth documents
 ```
@@ -88,7 +88,7 @@ devflow-ai/
 - Use connection pooling and bounded query timeouts.
 
 ### Worker and orchestrator
-- A separately managed worker claims jobs from the PostgreSQL outbox (ADR 0002).
+- A separately managed worker claims jobs from the PostgreSQL outbox (ADR 0002). While a job runs, a thread with its own connection renews the lease every third of its length, so a long step keeps it; if renewal fails, the job writes nothing further. Compose runs it as the `worker` service.
 - Workflow state is a typed, bounded LangGraph state; the PostgreSQL checkpointer (ADR 0014) stores each step so a paused task survives a restart.
 - Keep planning, execution, verification, and reporting as explicit stages.
 - Add bounded retries, deadlines, cancellation checks, idempotency, and failure handling.
@@ -124,7 +124,7 @@ Approved states:
 Transition model (**owner-approved 2026-10-13**; enforce centrally in domain logic, not only in UI):
 
 ```text
-queued          -> running | cancelled | blocked
+queued          -> running | failed | cancelled | blocked   (failed: retries_exhausted only)
 running         -> needs_approval | completed | failed | cancelled | blocked
 needs_approval  -> running | failed | cancelled | blocked
 blocked         -> queued | cancelled

@@ -1,6 +1,7 @@
 """The worker against PostgreSQL: each test gets a fresh schema with every migration applied."""
 
 import threading
+import time
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -118,7 +119,7 @@ class Poison:
 def work(url: str, conn: psycopg.Connection, model: Any = None, **options: Any) -> bool:
     with postgres_checkpointer(url) as saver:
         graph = build_graph(model or MockModel([Step("plan the change")]), saver)
-        return run_once(conn, graph, "worker-1", **options)
+        return run_once(url, conn, graph, "worker-1", **options)
 
 
 def test_a_queued_task_runs_to_completed(url: str, conn: psycopg.Connection) -> None:
@@ -202,10 +203,10 @@ def test_an_expired_lease_is_reclaimed(url: str, conn: psycopg.Connection) -> No
 
 def test_max_attempts_leads_to_dead_letter(url: str, conn: psycopg.Connection) -> None:
     task = seed(conn, max_attempts=2)
-    assert run_once(conn, Poison(), "worker-1", backoff_seconds=0)
+    assert run_once(url, conn, Poison(), "worker-1", backoff_seconds=0)
     assert one(conn, "SELECT status, last_error_code FROM outbox") == ("pending", "RuntimeError")
     assert one(conn, "SELECT state FROM tasks") == "running"
-    assert run_once(conn, Poison(), "worker-1", backoff_seconds=0)
+    assert run_once(url, conn, Poison(), "worker-1", backoff_seconds=0)
 
     outbox = one(conn, "SELECT status, dead_lettered_at IS NOT NULL FROM outbox")
     assert outbox == ("dead_letter", True)
@@ -214,10 +215,12 @@ def test_max_attempts_leads_to_dead_letter(url: str, conn: psycopg.Connection) -
     assert (
         one(conn, "SELECT event_type FROM task_events ORDER BY seq DESC LIMIT 1") == "task.failed"
     )
-    assert not run_once(conn, Poison(), "worker-1", backoff_seconds=0)
+    assert not run_once(url, conn, Poison(), "worker-1", backoff_seconds=0)
 
 
-def test_a_lease_that_keeps_expiring_ends_in_dead_letter(conn: psycopg.Connection) -> None:
+def test_a_lease_that_keeps_expiring_ends_in_dead_letter(
+    url: str, conn: psycopg.Connection
+) -> None:
     task = seed(conn, max_attempts=1)
     assert claim(conn, "dead", 300) is not None
     with conn.transaction():
@@ -225,10 +228,38 @@ def test_a_lease_that_keeps_expiring_ends_in_dead_letter(conn: psycopg.Connectio
         assert locked is not None
         start(conn, locked, "dead")
     conn.execute("UPDATE outbox SET lease_expires_at = now() - interval '1 second'")
-    assert run_once(conn, Poison(), "worker-1")
+    assert run_once(url, conn, Poison(), "worker-1")
     assert one(conn, "SELECT status FROM outbox") == "dead_letter"
     assert one(conn, "SELECT state, terminal_reason FROM tasks") == ("failed", "retries_exhausted")
     assert one(conn, "SELECT outcome FROM task_attempts") == "failed"
+
+
+def test_a_dispatch_that_dead_letters_before_the_start_fails_the_task(
+    url: str, conn: psycopg.Connection
+) -> None:
+    seed(conn, max_attempts=1)
+    # A worker claims the job and dies before starting the task.
+    assert claim(conn, "dead", 300) is not None
+    conn.execute("UPDATE outbox SET lease_expires_at = now() - interval '1 second'")
+    assert run_once(url, conn, Poison(), "worker-1")
+
+    assert one(conn, "SELECT status FROM outbox") == "dead_letter"
+    assert one(conn, "SELECT state, terminal_reason FROM tasks") == ("failed", "retries_exhausted")
+    assert rows(conn, "SELECT from_state, to_state FROM task_transitions") == [("queued", "failed")]
+    assert events(conn) == ["task.status_changed", "task.status_changed", "task.failed"]
+    assert one(conn, "SELECT count(*) FROM task_attempts") == 0
+
+
+def test_a_dispatch_dead_lettered_after_a_cancel_leaves_the_task_cancelled(
+    url: str, conn: psycopg.Connection
+) -> None:
+    seed(conn, state="cancelled", max_attempts=1)
+    assert claim(conn, "dead", 300) is not None
+    conn.execute("UPDATE outbox SET lease_expires_at = now() - interval '1 second'")
+    assert run_once(url, conn, Poison(), "worker-1")
+
+    assert one(conn, "SELECT state, version FROM tasks") == ("cancelled", 0)
+    assert one(conn, "SELECT count(*) FROM task_events") == 1
 
 
 def test_a_task_cancelled_before_the_claim_is_left_alone(
@@ -275,6 +306,32 @@ def test_the_loop_runs_jobs_until_stopped(url: str, conn: psycopg.Connection) ->
     run(url, stop)
     timer.cancel()
     assert one(conn, "SELECT state FROM tasks") == "completed"
+
+
+def test_the_loop_waits_for_the_migrations() -> None:
+    schema = sql.Identifier(f"worker_{uuid.uuid4().hex}")
+    with psycopg.connect(URL, autocommit=True) as admin:
+        admin.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
+        scoped = make_conninfo(URL, options=f"-c search_path={schema.as_string(admin)}")
+        stop = threading.Event()
+        loop = threading.Thread(target=run, args=(scoped, stop))
+        loop.start()
+        try:
+            time.sleep(1)  # the loop meets the missing tables first
+            assert loop.is_alive()
+            with connect(scoped) as conn:
+                for path in sorted(MIGRATIONS.glob("*.sql")):
+                    conn.execute(path.read_bytes())
+                seed(conn)
+                deadline = time.monotonic() + 30
+                while one(conn, "SELECT state FROM tasks") != "completed":
+                    assert time.monotonic() < deadline, "the worker never ran the task"
+                    time.sleep(0.2)
+        finally:
+            stop.set()
+            loop.join(timeout=30)
+            admin.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
+        assert not loop.is_alive()
 
 
 GATED = "[approval] " + PROMPT
@@ -476,3 +533,29 @@ def test_a_worker_that_lost_its_lease_writes_nothing(url: str, conn: psycopg.Con
     assert len(model.executed) == 1
     assert one(conn, "SELECT state FROM tasks") == "running"
     assert one(conn, "SELECT status, lease_owner FROM outbox") == ("claimed", "worker-2")
+
+
+class Slow(MockModel):
+    """One step longer than the lease; meanwhile a second worker tries to claim the job."""
+
+    def __init__(self, url: str, steps: list[Step]) -> None:
+        super().__init__(steps)
+        self.url = url
+        self.stolen: list[Any] = []
+
+    def execute(self, step: Step) -> str:
+        time.sleep(2.5)
+        with connect(self.url) as other:
+            self.stolen.append(claim(other, "worker-2", 1))
+        return super().execute(step)
+
+
+def test_a_step_longer_than_the_lease_keeps_it(url: str, conn: psycopg.Connection) -> None:
+    seed(conn)
+    model = Slow(url, [Step("one")])
+    assert work(url, conn, model, lease_seconds=1)
+
+    assert model.stolen == [None]
+    assert len(model.executed) == 1
+    assert one(conn, "SELECT state FROM tasks") == "completed"
+    assert one(conn, "SELECT status, lease_owner FROM outbox") == ("delivered", "worker-1")

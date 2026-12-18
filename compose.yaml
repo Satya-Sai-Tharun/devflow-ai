@@ -41,6 +41,15 @@ services:
       timeout: 3s
       retries: 5
       start_period: 10s
+  worker:
+    build: agent
+    restart: unless-stopped
+    environment:
+      DEVFLOW_DATABASE_URL: postgres://${POSTGRES_USER:?Set POSTGRES_USER in .env}@postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
 
 volumes:
   devflow-postgres:

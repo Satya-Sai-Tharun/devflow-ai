@@ -97,7 +97,7 @@ pub fn transition(
 
     let allowed = matches!(
         (from, to),
-        (Queued, Running | Cancelled | Blocked)
+        (Queued, Running | Failed | Cancelled | Blocked)
             | (
                 Running,
                 NeedsApproval | Completed | Failed | Cancelled | Blocked
@@ -112,6 +112,8 @@ pub fn transition(
         (_, Completed) => matches!(reason, Some(CompletedVerified | CompletedPartial)),
         (_, Cancelled) => reason == Some(CancelledByRequest),
         (NeedsApproval, Failed) => matches!(reason, Some(ApprovalRejected | ApprovalExpired)),
+        // Dispatch dead-lettered before the work started (ADR 0010 amendment, 2026-12-19).
+        (Queued, Failed) => reason == Some(RetriesExhausted),
         (_, Failed) => matches!(
             reason,
             Some(

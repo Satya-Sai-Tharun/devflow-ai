@@ -34,13 +34,13 @@ A graph with an in-memory checkpointer and tests. There is no running worker pro
 
 **Owner decision 2026-12-19.** The Python worker connects to PostgreSQL directly; it does not call the Rust API.
 
-- Accepted tasks reach it through the `outbox` table (ADR 0002). It claims `dispatch`, `resume` and `cancel` rows with `FOR UPDATE SKIP LOCKED` and a lease, holds no row lock while the graph runs, renews the lease between graph nodes, and marks a row `delivered`, or `dead_letter` at `max_attempts`.
+- Accepted tasks reach it through the `outbox` table (ADR 0002). It claims `dispatch`, `resume` and `cancel` rows with `FOR UPDATE SKIP LOCKED` and a lease, holds no row lock while the graph runs, renews the lease from a separate connection while a job runs (2026-12-19), and marks a row `delivered`, or `dead_letter` at `max_attempts`.
 - It writes task state, `task_transitions`, `task_events`, `approvals` and `audit_events` itself, locking the task row first as `backend/src/decisions.rs` does. Its edges and terminal reasons are in `agent/devflow_agent/edges.json`, which a Rust test checks against the transition function.
 - An approval's ID is the UUIDv7 the graph stored before pausing; the `approvals` row holds the deadline. Only the worker's sweep of overdue gates expires one: the graph never re-judges a decision the API recorded.
 - The first two unresolved decisions above are settled: this amendment, and ADR 0014 (SQLx migrations own the checkpoint tables).
-- Lease, poll interval and backoff are **Proposed** values in `agent/devflow_agent/worker.py`. The model is still the mock (ADR 0005 Proposed). No Compose service or container image runs the worker yet.
+- Lease, poll interval and backoff are **Proposed** values in `agent/devflow_agent/worker.py`. The model is still the mock (ADR 0005 Proposed). Compose runs the worker as the `worker` service from `agent/Dockerfile` (2026-12-19).
 
-- **Known gap:** if the worker fails before a task ever reaches `running`, its dispatch row dead-letters and the task stays `queued`, because `queued` to `failed` is not a legal transition. A user can cancel it. Changing this needs the owner's approval of a new transition.
+- **Gap closed 2026-12-19:** a dispatch row that dead-letters before its task reaches `running` now ends the task `failed` with `retries_exhausted` (ADR 0010 amendment), instead of leaving it `queued`.
 
 ## Alternatives considered
 

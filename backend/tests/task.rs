@@ -24,8 +24,9 @@ const REASONS: [TerminalReason; 10] = [
 ];
 
 /// The accepted table in SPEC.md, written out so the code cannot define its own truth.
-const ALLOWED: [(State, State); 14] = [
+const ALLOWED: [(State, State); 15] = [
     (Queued, Running),
+    (Queued, Failed),
     (Queued, Cancelled),
     (Queued, Blocked),
     (Running, NeedsApproval),
@@ -46,6 +47,7 @@ fn allowed_reasons(from: State, to: State) -> Vec<Option<TerminalReason>> {
         (_, Completed) => &[CompletedVerified, CompletedPartial],
         (_, Cancelled) => &[CancelledByRequest],
         (NeedsApproval, Failed) => &[ApprovalRejected, ApprovalExpired],
+        (Queued, Failed) => &[RetriesExhausted],
         (_, Failed) => &[
             VerificationFailed,
             RetriesExhausted,

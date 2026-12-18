@@ -1,5 +1,6 @@
 [
   {"from": "queued", "to": "running", "reasons": [null]},
+  {"from": "queued", "to": "failed", "reasons": ["retries_exhausted"]},
   {"from": "running", "to": "needs_approval", "reasons": [null]},
   {"from": "running", "to": "completed", "reasons": ["completed_verified", "completed_partial"]},
   {
