@@ -47,6 +47,8 @@ The server does not run on phones or in the desktop app. Every client talks to t
 - **0008 and 0011:** identity rules (`bigint` plus public UUIDv7), one transaction per unit of work, explicit loading and bounded pools still apply. The Alembic and SQLAlchemy mechanics do not.
 - **0003:** unchanged for the web. **Proposed, not yet approved:** native and CLI clients use scoped, revocable bearer tokens kept in the operating system keychain or keystore, issued by a sign-in that ends in a short-lived one-time code. Native clients send requests from the Rust side, so the API needs no cross-origin cookie support.
 
+- **CLI, owner decision 2026-12-19:** the CLI takes its token only from the `DEVFLOW_TOKEN` environment variable and writes no file. This replaces, for the CLI only, the proposed keychain storage above. Arguments are parsed with the standard library, not `clap`. Native clients are unaffected.
+
 ## Alternatives considered
 
 - **Rust UI (Dioxus or Slint).** Rejected by the owner: it drops shadcn/ui and the existing design system.

@@ -38,6 +38,7 @@ Reconcile this layout with the actual tree before moving existing files. Do not 
 ```text
 devflow-ai/
 ├── backend/                 # Cargo package: src/, tests/, migrations/, Dockerfile
+├── cli/                     # Cargo package for the `devflow` command; HTTP only
 ├── agent/                   # Python LangGraph graph and tests
 ├── frontend/                # Reserved for Next.js and Tauri; not scaffolded
 ├── tools/                   # Documentation validator
@@ -48,7 +49,7 @@ devflow-ai/
 └── project source-of-truth documents
 ```
 
-`backend/` contains the API as one Cargo package, with the task domain as modules in it; they become separate crates only when a second binary needs them. `agent/` holds the Python graph; the worker that runs it is not built. `frontend/` is only a reserved directory with a README; no frontend app or server exists. Compose and shared documentation remain at the repository root. A shared-types directory remains future work. Avoid creating empty abstractions without a concrete use. Generate TypeScript contracts from the API's OpenAPI document rather than copying types by hand.
+`backend/` contains the API as one Cargo package, with the task domain as modules in it; they become separate crates only when a second binary needs them. `cli/` is a separate Cargo package that only speaks HTTP to the API and uses the backend only in its tests. `agent/` holds the Python graph; the worker that runs it is not built. `frontend/` is only a reserved directory with a README; no frontend app or server exists. Compose and shared documentation remain at the repository root. A shared-types directory remains future work. Avoid creating empty abstractions without a concrete use. Generate TypeScript contracts from the API's OpenAPI document rather than copying types by hand.
 
 ## 4. Logical components
 
@@ -63,7 +64,7 @@ devflow-ai/
 - Avoid polling at high frequency when a stream is available.
 
 ### CLI
-- Rust CLI (`clap` is the proposed parser).
+- Rust CLI in `cli/` (`ureq`, arguments parsed with `std::env::args`). The token comes only from `DEVFLOW_TOKEN`; the CLI reads and writes no file.
 - Uses the same authentication, API contracts, task lifecycle, and error semantics as the UI.
 - Does not independently execute business workflows or bypass server policy.
 

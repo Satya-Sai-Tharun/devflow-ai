@@ -20,7 +20,7 @@ After `devflow-api migrate`, create a sign-in with `devflow-api create-user NAME
 Once per clone, run `git config core.hooksPath .githooks` so a commit stops when `tools/validate-docs.ps1` fails.
 
 ## Current implementation status
-The backend contains the initial Rust (Axum) service, PostgreSQL connectivity, migrations for core tasks and sign-in, session sign-in, personal access tokens, task submit, read, list, cancel and approval endpoints, and automated checks. Docker Compose starts PostgreSQL and the backend; the database migration remains an explicit step. The `frontend/` directory is reserved for the future Next.js and Tauri application and has no application code or development server. `agent/` holds a LangGraph graph with a mock adapter; no worker runs it, so no task is executed yet. The CLI and SSE remain unimplemented. A CI workflow exists and has not yet run on GitHub. No performance target has been measured. Verified repository facts are recorded in [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) § 2 and [`.agent-state/CURRENT.md`](.agent-state/CURRENT.md).
+The backend contains the initial Rust (Axum) service, PostgreSQL connectivity, migrations for core tasks and sign-in, session sign-in, personal access tokens, task submit, read, list, cancel and approval endpoints, and automated checks. Docker Compose starts PostgreSQL and the backend; the database migration remains an explicit step. The `frontend/` directory is reserved for the future Next.js and Tauri application and has no application code or development server. `agent/` holds a LangGraph graph with a mock adapter; no worker runs it, so no task is executed yet. A `devflow` CLI exists on branch `feature/cli`; SSE remains unimplemented. A CI workflow exists and has not yet run on GitHub. No performance target has been measured. Verified repository facts are recorded in [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) § 2 and [`.agent-state/CURRENT.md`](.agent-state/CURRENT.md).
 
 ## Source-of-truth documents
 Start with [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) — the master briefing, verified repository state, and navigation hub. [`docs/DOCUMENTATION_INDEX.md`](docs/DOCUMENTATION_INDEX.md) is authoritative for *which document governs which subject* and for the change-management protocol.
@@ -83,9 +83,26 @@ The PostgreSQL integration test only accepts a local, non-production database na
 
 Run `powershell -File tools/validate-docs.ps1` after Markdown changes. It validates documentation consistency, not application behavior; see [`docs/DOCUMENTATION_INDEX.md`](docs/DOCUMENTATION_INDEX.md) § 7.
 
+### Command line client
+
+The `devflow` command in `cli/` uses the same API. Build it with `cargo build --release` in `cli/`. It reads `DEVFLOW_API_URL` (default `http://127.0.0.1:8000`; plain `http` only to a loopback host) and `DEVFLOW_TOKEN`, and reads no file.
+
+```powershell
+$env:DEVFLOW_TOKEN = devflow login alice --scope write --days 30   # asks for the password
+devflow submit "Add a health check" [--key KEY]
+devflow list
+devflow get TASK_ID
+devflow cancel TASK_ID [--reason TEXT]
+devflow approve TASK_ID APPROVAL_ID [--reason TEXT]   # or reject
+devflow revoke TOKEN_ID
+```
+
+`login` prints the token once, on standard output; its ID and expiry go to standard error. A failed `submit` names its `Idempotency-Key`; retry with `--key` to avoid a duplicate task.
+
 ## Repository layout
 
 - `backend/` — Cargo package and lockfile, tests, SQL migrations, and backend image.
+- `cli/` — Cargo package for the `devflow` command line client.
 - `frontend/` — reserved for the future Next.js (pnpm) and Tauri application; it is not scaffolded.
 - `docs/` — shared specifications, decisions, testing, security, and deployment guidance.
 - `compose.yaml` — root local development services; `.env.example` — root development placeholders.

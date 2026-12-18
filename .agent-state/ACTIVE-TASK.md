@@ -1,20 +1,22 @@
 # Active Task
 
-**Task ID:** API-ACCESS-TOKENS-001
-**Status:** Implemented, checked and security reviewed (no findings); merged into `dev` at the owner's request, not pushed.
-**Branch/base:** `feature/access-tokens` from `dev` at `eedbacd`.
-**Objective:** Scoped, revocable personal access tokens (plan: `docs/superpowers/plans/2026-12-19-access-tokens.md`; owner decision 2026-12-19: scopes `read` and `write`, at most 90 days).
-**Scope exclusions:** The Rust CLI, SSE, push, merge.
+**Task ID:** CLI-001
+**Status:** Implemented and checked locally; merged into `dev` at the owner's request, not pushed.
+**Branch/base:** `feature/cli` from `dev` at `1353ed6`.
+**Objective:** A `devflow` command line client over the public API (plan: `docs/superpowers/plans/2026-12-19-cli.md`; owner decision 2026-12-19: the token comes only from `DEVFLOW_TOKEN`).
+**Scope exclusions:** SSE and following progress, token listing, commit, merge, push.
 
 ## Verification on 2026-12-19
-- New tests in `backend/tests/tasks_api.rs` run before the code existed: 4 failed, 16 passed.
-- `cargo test -- --include-ignored` against a throwaway PostgreSQL 17 container: 31 passed, 0 failed (api 8, migrations 1, task 2, tasks_api 20).
-- `cargo fmt --check`: clean. `cargo clippy --all-targets -- -D warnings`: clean.
+- Tests written first, against a stub binary: `cargo test -- --include-ignored` in `cli/` failed both unit tests and stopped there; `cargo test --test cli -- --include-ignored` hung because the redirect test waited for a connection the stub never made, and was stopped after 10 minutes; with that wait removed, it failed 4 of 4.
+- After the implementation, `cargo test --locked -- --include-ignored` in `cli/` against a throwaway PostgreSQL 17 container: 6 passed, 0 failed.
+- `cargo fmt --check`: clean. `cargo clippy --all-targets --locked -- -D warnings`: clean.
+- `cargo tree -e normal` in `cli/`: no `dotenvy` and no `devflow-api`; the backend is a dev-dependency only.
+- Smoke run: a scratch database, `cargo run -- migrate` and `create-user` in `backend/`, `serve` on port 58100, then `devflow login`, `submit` and `list` with the built binary: all exited 0; the server was stopped and the scratch database dropped.
 - `powershell -File tools/validate-docs.ps1`: `RESULT: PASS`.
-- Not run: Compose, agent tests, CI.
+- Not run: the new CI `cli` job on GitHub, Compose, agent tests, backend tests.
 
 ## Previous task
-REVIEW-FOLLOWUPS-001 is merged into `dev`.
+API-ACCESS-TOKENS-001 is merged into `dev`.
 
 ## Handoff
-Next slices: the Rust CLI using these tokens, then SSE and the worker. The migration test needs an empty `devflow_test` database, so a rerun needs it recreated.
+Next slices: SSE and the worker. `devflow` has no `follow` command until SSE exists.
