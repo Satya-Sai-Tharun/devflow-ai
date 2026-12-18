@@ -74,8 +74,8 @@ Two very different kinds of claim live in these files, and confusing them is the
 | **Design specification** | `API_CONTRACTS.md`, `AGENT_RUNTIME.md`, `DATABASE.md`, `THREAT_MODEL.md`, `SECURITY.md`, `TESTING.md`, `Design-system.md` | Product contracts remain planned; the API foundation is partially implemented as summarized under test results and in the state handoff |
 | **Proposal** | `decisions/0005`, `0006`, `0009`, and anything marked **Proposed** or **Unresolved decision** | **Not binding.** Do not cite as settled |
 | **Measured performance** | — | **None. Zero measurements exist** |
-| **Test results** | Local, 2026-12-18: 8 Rust tests and the PostgreSQL migration test pass, Clippy is clean, and a Docker Compose smoke test returned 200 from `/healthz` and `/readyz`. Not CI results; see [`../.agent-state/CURRENT.md`](../.agent-state/CURRENT.md). |
-| **Implemented feature** | Rust API foundation and an unconnected LangGraph graph in `agent/`; product workflows remain unimplemented |
+| **Test results** | Local, 2026-12-18: 8 Rust tests, the PostgreSQL migration test and 26 agent tests (`uv run pytest`) pass, Clippy is clean, and a Docker Compose smoke test returned 200 from `/healthz` and `/readyz`. Not CI results; see [`../.agent-state/CURRENT.md`](../.agent-state/CURRENT.md). |
+| **Implemented feature** | Rust API foundation on `dev` and an unconnected LangGraph graph in `agent/`; product workflows remain unimplemented |
 
 **Rule:** before repeating any claim in a new document or a commit message, check which row it belongs to.
 Never promote a proposal to a decision, or a specification to an implementation, without evidence.

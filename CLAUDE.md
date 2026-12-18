@@ -18,16 +18,16 @@ Skills are installed per machine; use what is available. Skills never override `
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
 
-**Read this before relying on the graph.** As verified at commit `e8a4d71`, `graphify-out/` is **stale and misleading for this repository**:
+**About the graph.** It was rebuilt on 2026-12-18 with `graphify update . --force` from commit `ad727a9` and covers this repository's own files.
 
-- It was built from commit `92b26715`, which is far behind `HEAD`.
-- Its ~3,369 nodes are dominated by the third-party skill libraries under `.agents/`, `.claude/`, `.codex/`, and `.opencode/` (which are gitignored and are not project sources).
-- At that verification point there was no first-party application code to graph. Historically, the API foundation was first added under `services/api/`; it has since moved to `backend/`. The graph has not been refreshed and remains incomplete for current codebase questions.
-- `graphify-out/wiki/index.md` **does not exist**, despite being referenced below.
+- `graphify-out/` is gitignored and local to one machine; a fresh clone has no graph.
+- SQL migrations are not graphed: the optional `tree_sitter_sql` dependency is not installed.
+- `graphify update` re-reads files without a language model; run `/graphify --update` for semantic extraction of documents.
+- There is no `graphify-out/wiki/index.md`.
 
-So: for DevFlow AI architecture or requirements questions, **read the Markdown source-of-truth documents** ([`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) and [`docs/DOCUMENTATION_INDEX.md`](docs/DOCUMENTATION_INDEX.md)) rather than querying the graph. Re-run `graphify update .` (or a full rebuild excluding the gitignored skill directories) before trusting graph results again.
+The Markdown source-of-truth documents ([`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) and [`docs/DOCUMENTATION_INDEX.md`](docs/DOCUMENTATION_INDEX.md)) win over the graph.
 
-Rules, once the graph is current:
+Rules:
 - For codebase questions, first run `graphify query "<question>"` when graphify-out/graph.json exists. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
 - If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.

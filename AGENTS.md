@@ -51,7 +51,7 @@ Rules for adapter files:
 
 - **Tracked and portable:** `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`. These describe *how to work* and are shared with every contributor and agent.
 - **Gitignored and machine-local:** `.agents/`, `.claude/`, `.codex/`, `.opencode/`. These hold *installed skills, plugins, and hooks* — they are environment, not project policy.
-- **Consequence:** because the second group is gitignored, no agent may assume a skill, plugin, or hook is present for anyone else. In particular, `graphify-out/` and the graphify hook configuration are machine-local and currently **stale** (see [`CLAUDE.md`](CLAUDE.md)); do not make a build step depend on them.
+- **Consequence:** because the second group is gitignored, no agent may assume a skill, plugin, or hook is present for anyone else. In particular, `graphify-out/` and the graphify hook configuration are machine-local and can fall behind the code (see [`CLAUDE.md`](CLAUDE.md)); do not make a build step depend on them.
 - **Portability rule:** tracked files must never contain a machine-specific absolute path. In particular, gitignored `.codex/hooks.json` and `.claude/settings.json` in this checkout reference `C:/Users/<user>/.local/bin/...`. That is acceptable *only* because they are untracked and machine-local; never copy such a path into a tracked file. `tools/validate-docs.ps1` fails the build if one appears in documentation.
 
 ## Product direction

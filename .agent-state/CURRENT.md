@@ -1,6 +1,6 @@
 # Current Project State
 
-**Last verified base:** 2026-12-18, commit `192656a` (Rust port). The agent graph was added on `feature/langgraph-worker` for merge into `dev`.
+**Last verified base:** 2026-12-18, `dev` at commit `ad727a9` (Rust port and agent graph, not pushed). Later changes are on `fix/agent-limitations`.
 **Product direction:** Owner-approved, including the 2026-12-18 move to Rust and Tauri (ADR 0012) and Python LangGraph orchestration (ADR 0013).
 **Active milestone:** Milestone 1. CI has been added and has not yet run on GitHub.
 **Implementation status:** Rust health and readiness service with an empty baseline migration. Authentication, workspace authorization, product domain, running worker, and the web and native app are not implemented. `agent/` holds a LangGraph graph with a mock adapter.
@@ -17,12 +17,12 @@ When more than one commit has landed since the recorded commit, re-run `git rev-
 
 | Fact | Verified value |
 |---|---|
-| Branch | `dev` |
-| Verification commit | `192656a` (ancestor of current HEAD; checked by the documentation validator) |
+| Branch | `fix/agent-limitations` |
+| Verification commit | `ad727a9` (ancestor of current HEAD; checked by the documentation validator) |
 | Application source | `backend/src/`, `agent/devflow_agent/` |
 | Dependency manifests | `backend/Cargo.toml`, `backend/Cargo.lock`, `agent/uv.lock` |
-| Tests | 8 tests in `backend/tests/api.rs`; 1 PostgreSQL migration test, ignored by default; 16 tests in `agent/tests/` |
-| Local checks, 2026-12-18 | Run locally on the branch before commit with `cargo test`, `cargo clippy`, the migration test on PostgreSQL 17, and a Compose smoke test; see `ACTIVE-TASK.md` for results |
+| Tests | 8 tests in `backend/tests/api.rs`; 1 PostgreSQL migration test, ignored by default; 26 tests in `agent/tests/` |
+| Local checks, 2026-12-18 | Run locally on the branch before commit with `cargo test`, `cargo clippy`, the migration test on PostgreSQL 17, and a Compose smoke test; agent: `uv run pytest`, Ruff and Pyright; see `ACTIVE-TASK.md` for results |
 | CI/CD workflows | `.github/workflows/ci.yml`, not yet run |
 | Deployment | Planning guidance only; no production target |
 | Documentation validator | `tools/validate-docs.ps1`; run after documentation edits |

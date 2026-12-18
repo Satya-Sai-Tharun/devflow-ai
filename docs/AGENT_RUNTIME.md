@@ -2,7 +2,7 @@
 
 **Status:** Agent runtime design specification. Workflow execution and agent orchestration are not implemented.
 
-> **Repository reality:** A Rust (Axum, SQLx) foundation exists under `backend/` with health and readiness routes and an empty baseline migration. The orchestrator is a LangGraph graph in Python ([ADR 0013](decisions/0013-python-langgraph-agent.md)). Today there is only a LangGraph graph in `agent/` with a mock adapter and an in-memory checkpointer; no running worker or API connection, and no tool gateway. The Rust sketches below describe shapes, not the code in `agent/`.
+> **Repository reality:** A Rust (Axum, SQLx) foundation exists under `backend/` with health and readiness routes and an empty baseline migration. The orchestrator is a LangGraph graph in Python ([ADR 0013](decisions/0013-python-langgraph-agent.md)). Today there is only a LangGraph graph in `agent/` with a mock adapter and an in-memory checkpointer; no running worker or API connection, and no tool gateway. A paused task is resumed with `resume()`, which rejects an incomplete decision, and closed with `expire_if_overdue()`; neither authorizes the approver. The Rust sketches below describe shapes, not the code in `agent/`.
 >
 > Numeric values and technology choices that the owner has not approved are explicitly marked **Proposed** or **Unresolved decision**. No performance benchmark is reported for this project.
 

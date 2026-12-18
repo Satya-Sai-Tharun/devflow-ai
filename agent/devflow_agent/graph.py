@@ -1,7 +1,8 @@
 """Task workflow: plan, execute step by step with approval gates, verify, report.
 
-Every task is one LangGraph thread. The caller owns authorization: it must check
-who may approve before resuming a paused thread.
+Every task is one LangGraph thread. Resume a paused thread with resume(), and close
+overdue ones with expire_if_overdue(). The caller owns authorization: it must check
+who may approve before calling resume().
 """
 
 import logging
@@ -13,7 +14,7 @@ from typing import Any, NotRequired, Protocol, TypedDict
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
-from langgraph.types import interrupt
+from langgraph.types import Command, interrupt
 
 LOGGER = logging.getLogger(__name__)
 
@@ -56,6 +57,7 @@ class State(TypedDict):
     results: NotRequired[list[str]]
     approval: NotRequired[dict[str, Any] | None]
     approved: NotRequired[bool]
+    decided_by: NotRequired[str]
     status: NotRequired[str]
     terminal_reason: NotRequired[str]
     report: NotRequired[str]
@@ -102,11 +104,12 @@ def build_graph(
         answer = interrupt(request)
         if not isinstance(answer, dict) or answer.get("approval_id") != request["approval_id"]:
             return {}  # Malformed, or for some other action: keep waiting.
+        audit = {"decided_by": str(answer.get("decided_by", ""))}
         if answer.get("decision") == "expired" or clock() >= request["expires_at"]:
-            return _failed("approval_expired")
+            return {**_failed("approval_expired"), **audit}
         if answer.get("decision") != "approved":
-            return _failed("approval_rejected")
-        return {"approved": True, "status": "running"}
+            return {**_failed("approval_rejected"), **audit}
+        return {"approved": True, "status": "running", **audit}
 
     def execute(state: State) -> dict[str, Any]:
         results = state.get("results", [])
@@ -165,3 +168,32 @@ def build_graph(
     builder.add_edge("verify", "report")
     builder.add_edge("report", END)
     return builder.compile(checkpointer=checkpointer)
+
+
+def _pending_approval(graph: Any, config: Any) -> dict[str, Any] | None:
+    snapshot = graph.get_state(config)
+    return snapshot.values.get("approval") if snapshot.next == ("approval",) else None
+
+
+def resume(graph: Any, config: Any, answer: object) -> dict[str, Any]:
+    """Apply a human decision to a paused thread, rejecting anything incomplete.
+
+    Checked here because LangGraph fails internally on Command(resume=None).
+    """
+    if not isinstance(answer, dict) or answer.get("decision") not in ("approved", "rejected"):
+        raise ValueError("decision must be 'approved' or 'rejected'")
+    for key in ("approval_id", "decided_by"):
+        if not isinstance(answer.get(key), str) or not answer[key]:
+            raise ValueError(f"{key} is required")
+    if _pending_approval(graph, config) is None:
+        raise ValueError("this task is not waiting for approval")
+    return graph.invoke(Command(resume=answer), config)
+
+
+def expire_if_overdue(graph: Any, config: Any, now: float) -> dict[str, Any] | None:
+    """Fail a paused thread whose decision window has closed; None if nothing was due."""
+    request = _pending_approval(graph, config)
+    if request is None or now < request["expires_at"]:
+        return None
+    answer = {"approval_id": request["approval_id"], "decision": "expired", "decided_by": "system"}
+    return graph.invoke(Command(resume=answer), config)
