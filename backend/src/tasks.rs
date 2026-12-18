@@ -80,6 +80,16 @@ pub(crate) async fn find(pool: &PgPool, user: i64, id: Uuid) -> Result<Row, ApiE
         .ok_or(ApiError::NOT_FOUND)
 }
 
+/// The one read decision shared by the snapshot and the event stream.
+pub(crate) async fn readable(
+    pool: &PgPool,
+    principal: &Principal,
+    id: &str,
+) -> Result<Row, ApiError> {
+    let id = parse(id, "task_").ok_or(ApiError::NOT_FOUND)?;
+    find(pool, principal.user_id, id).await
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Submission {
@@ -209,8 +219,8 @@ pub async fn get(
     State(pool): State<PgPool>,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    let id = parse(&id, "task_").ok_or(ApiError::NOT_FOUND)?;
-    let row = find(&pool, principal.user_id, id).await?;
+    let row = readable(&pool, &principal, &id).await?;
+    let id = row.public_id;
     let mut body = summary(&row);
     body["attempt"] = json!(row.attempt_count);
     body["started_at"] = json!(row.started_at);

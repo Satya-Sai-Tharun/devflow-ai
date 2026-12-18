@@ -110,6 +110,8 @@ Partly started: `agent/` has the staged graph, approval pause, resume and expiry
 **Exit:** API submission is decoupled from graph execution and worker recovery behavior is tested.
 
 ## Milestone 6 — SSE and human approval
+Partly started: `GET /api/v1/tasks/{task_id}/events` replays and polls stored events with re-authorization, and `devflow watch` follows it; cancel and approval endpoints exist. No progress events, dashboard or `task.snapshot` event yet (`docs/API_CONTRACTS.md` § 4.3).
+
 - Publish task progress and lifecycle events.
 - Add event IDs, reconnect behavior, snapshot reconciliation, and authorization.
 - Implement approval pause/resume and cancellation semantics.

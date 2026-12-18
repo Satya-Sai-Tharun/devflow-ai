@@ -3,6 +3,7 @@ pub mod config;
 pub mod db;
 pub mod decisions;
 pub mod error;
+pub mod events;
 pub mod extract;
 pub mod http;
 pub mod task;

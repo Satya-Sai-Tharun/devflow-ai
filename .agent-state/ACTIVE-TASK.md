@@ -1,22 +1,21 @@
 # Active Task
 
-**Task ID:** CLI-001
+**Task ID:** SSE-001
 **Status:** Implemented and checked locally; merged into `dev` at the owner's request, not pushed.
-**Branch/base:** `feature/cli` from `dev` at `1353ed6`.
-**Objective:** A `devflow` command line client over the public API (plan: `docs/superpowers/plans/2026-12-19-cli.md`; owner decision 2026-12-19: the token comes only from `DEVFLOW_TOKEN`).
-**Scope exclusions:** SSE and following progress, token listing, commit, merge, push.
+**Branch/base:** `feature/task-events` from `dev` at `6515992`.
+**Objective:** `GET /api/v1/tasks/{task_id}/events` over SSE and `devflow watch TASK_ID` (plan: `docs/superpowers/plans/2026-12-19-task-events.md`).
+**Scope exclusions:** progress events, `task.snapshot`, the `last_event_id` query parameter, retention, rate limits, commit, merge, push.
 
 ## Verification on 2026-12-19
-- Tests written first, against a stub binary: `cargo test -- --include-ignored` in `cli/` failed both unit tests and stopped there; `cargo test --test cli -- --include-ignored` hung because the redirect test waited for a connection the stub never made, and was stopped after 10 minutes; with that wait removed, it failed 4 of 4.
-- After the implementation, `cargo test --locked -- --include-ignored` in `cli/` against a throwaway PostgreSQL 17 container: 6 passed, 0 failed.
-- `cargo fmt --check`: clean. `cargo clippy --all-targets --locked -- -D warnings`: clean.
-- `cargo tree -e normal` in `cli/`: no `dotenvy` and no `devflow-api`; the backend is a dev-dependency only.
-- Smoke run: a scratch database, `cargo run -- migrate` and `create-user` in `backend/`, `serve` on port 58100, then `devflow login`, `submit` and `list` with the built binary: all exited 0; the server was stopped and the scratch database dropped.
-- `powershell -File tools/validate-docs.ps1`: `RESULT: PASS`.
-- Not run: the new CI `cli` job on GitHub, Compose, agent tests, backend tests.
+- Tests written first. `cargo test --test tasks_api -- --include-ignored stream every_task` in `backend/`, with the route still missing: 6 of 6 failed. In `cli/`, `cargo test -- --include-ignored` before `watch` existed: `a_stream_that_drops_before_the_task_ends_fails` and `the_cli_drives_the_api` failed.
+- After the implementation, with `devflow_test` dropped and recreated in a throwaway PostgreSQL 17 container:
+  - `cargo test -- --include-ignored` in `backend/`: 38 passed, 0 failed (1 unit, 8 api, 1 migration, 2 task, 26 tasks_api).
+  - The same command in `cli/`: 7 passed, 0 failed.
+- `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` in `backend/` and `cli/`: clean.
+- Not run: the 15 s heartbeat (it is configured, not tested), CI on GitHub, Compose, agent tests, a smoke run of the real binaries.
 
 ## Previous task
-API-ACCESS-TOKENS-001 is merged into `dev`.
+CLI-001 is merged into `dev`.
 
 ## Handoff
-Next slices: SSE and the worker. `devflow` has no `follow` command until SSE exists.
+`backend/src/events.rs` holds the stream. Open decisions are marked **Proposed** in `docs/API_CONTRACTS.md` § 4.3.

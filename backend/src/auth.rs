@@ -191,6 +191,31 @@ impl Principal {
         }
     }
 
+    /// Proposed: an open stream re-checks its grant with the sign-in rules but does not
+    /// refresh `last_seen_at`, so streaming alone does not keep an idle session alive.
+    pub(crate) async fn revalidate(&self, pool: &PgPool) -> Result<(), ApiError> {
+        let query = match &self.credential {
+            Credential::Session(hash) => sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS (SELECT 1 FROM sessions s \
+                 JOIN users u ON u.id = s.user_id AND u.is_active \
+                 WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() \
+                   AND s.last_seen_at > now() - interval '8 hours')",
+            )
+            .bind(hash.as_slice()),
+            Credential::Token { id, .. } => sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS (SELECT 1 FROM personal_access_tokens t \
+                 JOIN users u ON u.id = t.user_id AND u.is_active \
+                 WHERE t.id = $1 AND t.revoked_at IS NULL AND t.expires_at > now())",
+            )
+            .bind(*id),
+        };
+        if query.fetch_one(pool).await? {
+            Ok(())
+        } else {
+            Err(ApiError::UNAUTHENTICATED)
+        }
+    }
+
     pub(crate) fn token_id(&self) -> Option<i64> {
         match self.credential {
             Credential::Token { id, .. } => Some(id),
