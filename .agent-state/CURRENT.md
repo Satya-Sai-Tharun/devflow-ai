@@ -21,7 +21,7 @@ When more than one commit has landed since the recorded commit, re-run `git rev-
 | Verification commit | `71c7d75` (ancestor of current HEAD; checked by the documentation validator) |
 | Application source | `backend/src/`, `agent/devflow_agent/` |
 | Dependency manifests | `backend/Cargo.toml`, `backend/Cargo.lock`, `agent/uv.lock` |
-| Tests | 8 tests in `backend/tests/api.rs`; 1 PostgreSQL migration test, ignored by default; 31 tests in `agent/tests/`, 4 of them needing PostgreSQL |
+| Tests | 8 tests in `backend/tests/api.rs`; 2 lifecycle tests in `backend/tests/task.rs`; 1 PostgreSQL migration test, ignored by default; 31 tests in `agent/tests/`, 4 of them needing PostgreSQL |
 | Local checks, 2026-12-18 | Run locally on the branch before commit with `cargo test`, `cargo clippy`, the migration test on PostgreSQL 17, and a Compose smoke test; agent: `uv run pytest`, Ruff and Pyright; see `ACTIVE-TASK.md` for results |
 | CI/CD workflows | `.github/workflows/ci.yml`, not yet run |
 | Deployment | Planning guidance only; no production target |
@@ -29,4 +29,4 @@ When more than one commit has landed since the recorded commit, re-run `git rev-
 
 ### ADR approval status at this commit
 
-Eleven ADRs are **Accepted**: `0001`–`0004`, `0007`, `0008`, `0010`–`0014`. `0005`, `0006`, and `0009` remain **Proposed** and are not binding. See `docs/decisions/README.md`.
+Twelve ADRs are **Accepted**: `0001`–`0004`, `0007`, `0008`, `0010`–`0015`. `0005`, `0006`, and `0009` remain **Proposed** and are not binding. See `docs/decisions/README.md`.

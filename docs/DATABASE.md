@@ -188,7 +188,7 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 
 **Invariants:** `decision IS NULL` ⟺ `decided_by IS NULL AND decided_at IS NULL`; `expired_at IS NOT NULL` ⟹ `decision IS NULL`. Authorization cannot be expressed as a CHECK, so "only a human-authorized actor may decide" is enforced in domain logic and reinforced by a trigger rejecting `decided_by` values outside the authorized set (**Proposed**) — a service account or worker must never decide. A decision is accepted only when the task is actually in `needs_approval` for that scope (`SPEC.md`, [`TESTING.md`](TESTING.md)). Decisions are immutable; a reversal is a new approval request.
 
-**Approval outcomes and task state.** Per [`decisions/0010`](decisions/0010-approval-outcome-transitions.md) (Accepted), rejection and expiry both move the task `needs_approval → failed`, with `terminal_reason` `approval_rejected` or `approval_expired`. `approvals` stores the decision, decider, expiry and reason; the task change and its `task_transitions` row are written in the same transaction. **Proposed:** the worker expires overdue approvals with a periodic query. Approval records are retained independently of the task outcome (subject to §9).
+**Approval outcomes and task state.** Per [`decisions/0010`](decisions/0010-approval-outcome-transitions.md) (Accepted), rejection and expiry both move the task `needs_approval → failed`, with `terminal_reason` `approval_rejected` or `approval_expired`. `approvals` stores the decision, decider, expiry and reason; the task change and its `task_transitions` row are written in the same transaction. The worker expires overdue approvals with a periodic query (ADR 0015). Approval records are retained independently of the task outcome (subject to §9).
 
 ### 3.6 `audit_events` — security- and lifecycle-relevant trail
 
@@ -236,12 +236,12 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 
 - **Append-only.** No `UPDATE`/`DELETE` except by the documented retention/erasure procedure (§9); enforced by trigger (§4.3).
 - **`seq` is allocated per task inside the same transaction as the state change it describes.** A state transition and its `task.status_changed` event commit together, so the log can never disagree with `tasks.state`. Do not allocate `seq` from a global sequence: replay and `Last-Event-ID` are task-scoped, and a global sequence would leak cross-tenant event volume through the ordering gap.
-- **Proposed, to resolve the conflict with `API_CONTRACTS.md` §7.8:** only durable events take a `seq`; progress updates are sent without one, are not stored, and may be dropped.
+- **Accepted (ADR 0015):** only durable events take a `seq`; progress updates are sent without one, are not stored, and may be dropped.
 - **Gaps are a defect, not a compression opportunity.** A client reconnecting with a stale `Last-Event-ID` must be able to determine whether its view is complete. The `docs/API_CONTRACTS.md` §7.6 `snapshot_required` path is what covers a genuinely unrecoverable case.
 - **This is not the audit trail.** `audit_events` (§3.6) records security-relevant decisions; `task_events` records client-visible progress. They overlap deliberately for lifecycle changes and are correlated by `correlation_id`, but they have different retention and different access rules (see §9).
 - **Do not use this table as a work queue.** Dispatch intent lives in `outbox` (§3.8).
 
-**Retention note:** this is the most write-heavy table in the schema — one or more rows per stage and per progress update. See §9 for its distinct, shorter retention window and the coalescing guidance in `docs/API_CONTRACTS.md` §7.8.
+**Retention note:** this is the most write-heavy table in the schema — one or more rows per stage. See §9 for its distinct, shorter retention window and the coalescing guidance in `docs/API_CONTRACTS.md` §7.8.
 
 ### 3.8 `outbox` — transactional outbox for dispatch
 
@@ -294,7 +294,7 @@ These four are **Proposed** and must not be implemented before the corresponding
 
 Entity names are the exact table names above. The attribute lists on the core entities are **key columns only**; every column is specified in the tables above, and columns for the **Proposed** entities appear in §3.9.
 
-**Accepted tenancy change (2026-10-13):** `tenants` is replaced by **`workspaces`** as the isolation boundary, with an owning user. A workspace membership table and its roles are **required before workspace access control is implemented** and are documented as an open item in `docs/decisions/0003-auth-and-tenancy.md`; `workspace_members` is shown below as the anticipated shape.
+**Accepted tenancy change (2026-10-13):** `tenants` is replaced by **`workspaces`** as the isolation boundary, with an owning user. A workspace membership table and its roles are **required before workspace access control is implemented** and are decided in [`decisions/0015`](decisions/0015-roles-cancellation-expiry-events.md): `owner`, `member`, `viewer`.
 
 ```mermaid
 erDiagram
@@ -537,9 +537,9 @@ The `state = $4` predicate stops a stale reader applying a transition computed f
 | Approval decision | `UPDATE approvals` (guarded on `decision IS NULL` and `expires_at`) + `UPDATE tasks` out of `needs_approval` + `INSERT task_transitions` + `INSERT task_events` + `INSERT audit_events` + `INSERT outbox` (`resume`) | A decision that does not resume, or a resume with no recorded decision, violates `SPEC.md` and `SECURITY.md` |
 | Worker lease claim | `SELECT ... FOR UPDATE SKIP LOCKED` + `UPDATE outbox` (claim/lease) + `UPDATE tasks` (`queued → running`, version check) + `INSERT task_attempts` + `INSERT task_transitions` + `INSERT task_events` + `INSERT audit_events` | A crash must not leave a `running` task with no attempt or an attempt with no state change |
 | Cancellation request (`running`) | `UPDATE tasks SET cancel_requested_at, cancel_requested_by, version` + `INSERT task_events` + `INSERT audit_events` | Records the *request* without changing state, per `SPEC.md`; the worker confirms |
-| Cancellation with no worker (`queued`, `blocked`, `needs_approval`) (**Proposed**) | `UPDATE tasks` (`cancelled`) + `INSERT task_transitions` + `INSERT task_events` + `INSERT audit_events` + close any pending outbox row or approval | No worker holds the task, so nothing else would ever confirm it |
+| Cancellation with no worker (`queued`, `blocked`, `needs_approval`) (ADR 0015) | `UPDATE tasks` (`cancelled`) + `INSERT task_transitions` + `INSERT task_events` + `INSERT audit_events` + close any pending outbox row or approval | No worker holds the task, so nothing else would ever confirm it |
 | Approval expiry (**Proposed**, run by the worker) | `UPDATE approvals SET expired_at` + `UPDATE tasks` (`failed`, `approval_expired`) + `INSERT task_transitions` + `INSERT task_events` + `INSERT audit_events` | Something must own expiry; expiry never authorizes the action |
-| Progress event | `INSERT task_events` (`seq` allocation) with no `tasks` write | Progress must be durable for replay but must **not** bump `tasks.version`, or every progress tick would invalidate a client's optimistic state |
+| Progress event | None: not stored (ADR 0015) | Progress is advisory and may be dropped; it never bumps `tasks.version` |
 | Step completion | `INSERT task_steps ... ON CONFLICT (idempotency_key) DO NOTHING` + `INSERT task_events` + audit where required | The idempotency key must be durably claimed exactly once before its side effect counts as done |
 | Attempt completion | `UPDATE task_attempts` (outcome) + `UPDATE tasks` (terminal) + `INSERT task_transitions` + final `task_steps` + `INSERT task_events` + `INSERT audit_events` + `UPDATE outbox SET status='delivered'` | A half-applied completion leaves a task stuck in `running` forever |
 
@@ -844,7 +844,7 @@ None may be resolved implicitly in code, and none is resolved by this document. 
 |---|---|---|---|
 | 1 | **Database driver** | **ACCEPTED 2026-12-18** | **SQLx**, replacing SQLAlchemy and `asyncpg` (ADR 0012). Transaction conventions are owned by [`decisions/0011`](decisions/0011-data-access-layer.md) |
 | 2 | **Migration tool** | **ACCEPTED 2026-12-18** | **SQLx migrations** (§8.5) |
-| 3 | **Tenancy model** | **ACCEPTED 2026-10-13** | **A workspace is the isolation boundary, with an owning user.** `tasks.workspace_id` is non-null and every query is scoped by it; a client never supplies it. See [`decisions/0003`](decisions/0003-auth-and-tenancy.md). **Membership roles remain to be documented** before workspace access control is implemented |
+| 3 | **Tenancy model** | **ACCEPTED 2026-10-13** | **A workspace is the isolation boundary, with an owning user.** `tasks.workspace_id` is non-null and every query is scoped by it; a client never supplies it. See [`decisions/0003`](decisions/0003-auth-and-tenancy.md). Roles are `owner`, `member`, `viewer` (ADR 0015). |
 | 4 | **Row-level security** | **Open** | Whether RLS is adopted in addition to application-level scoping. If used, every table needs policies and every pooled connection needs correct workspace context — a misconfiguration leaks across workspaces. Not required for the MVP; application-level scoping is the accepted mechanism |
 | 5 | **Retention windows** | **Open** — [`decisions/0006`](decisions/0006-data-retention-and-privacy.md) Proposed | `SECURITY.md` requires retention before production; otherwise data accumulates indefinitely and erasure requests cannot be satisfied defensibly |
 | 6 | **Audit append-only, with or without legal hold** | **Open** — [`decisions/0006`](decisions/0006-data-retention-and-privacy.md) Proposed | Determines whether erasure requests can be satisfied at all; a compliance question, not an engineering preference |

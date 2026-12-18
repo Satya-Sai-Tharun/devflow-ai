@@ -211,7 +211,7 @@ Measure API server time separately from LLM/tool time and end-to-end task comple
 8. Performance hardening and deployment.
 
 ## 12. Decisions to record before production
-- Workspace roles and native-client sign-in.
+- Native-client sign-in, and permissions per role beyond approval (roles are set by ADR 0015).
 - Supported tool sandbox.
 - LLM providers, budgets, and model-routing policy.
 - Retention/privacy policy for prompts, logs, checkpoints, and repository contents.

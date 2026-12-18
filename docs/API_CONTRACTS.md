@@ -1043,6 +1043,7 @@ Rules:
 
 ### 7.8 Backpressure and noisy progress
 
+- Only stored events take a `seq` and an SSE `id:`. `task.progress` events have neither, are not stored and are not replayed (ADR 0015).
 - Task state transitions and approval events are **never** dropped or coalesced. Missing one is a
   correctness problem.
 - `task.progress` is advisory and **may** be coalesced, throttled, or dropped under load. **Proposed**:
@@ -1118,19 +1119,18 @@ id: 44
 event: approval.granted
 data: {"schema_version":1,"event":"approval.granted","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":44,"seq":44,"occurred_at":"2026-01-31T14:10:44.010Z","approval_id":"appr_01JQ8ZB3QK7Y2M6P4T9V1W5D8N","decided_at":"2026-01-31T14:10:44.007Z","decided_by":"principal_01JQ8V2M4N6P8R0T2V4X6Z8B0D","scope":"tool:repository.write"}
 
-id: 45
 event: task.progress
-data: {"schema_version":1,"event":"task.progress","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":45,"seq":45,"occurred_at":"2026-01-31T14:10:51.220Z","stage":"verify","percent":85,"message":"Running verification checks.","coalesced_count":6}
+data: {"schema_version":1,"event":"task.progress","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","occurred_at":"2026-01-31T14:10:51.220Z","stage":"verify","percent":85,"message":"Running verification checks.","coalesced_count":6}
                                   <- 6 intermediate progress updates were summarized; advisory only
 
-id: 46
+id: 45
 event: task.log
-data: {"schema_version":1,"event":"task.log","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":46,"seq":46,"occurred_at":"2026-01-31T14:10:58.004Z","level":"info","message":"Verification suite finished."}
+data: {"schema_version":1,"event":"task.log","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":45,"seq":45,"occurred_at":"2026-01-31T14:10:58.004Z","level":"info","message":"Verification suite finished."}
                                   <- sanitized milestone; no raw tool output
 
-id: 47
+id: 46
 event: task.completed
-data: {"schema_version":1,"event":"task.completed","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":47,"seq":47,"occurred_at":"2026-01-31T14:11:02.900Z","finished_at":"2026-01-31T14:11:02.900Z","result_summary":"Password reset implemented.","verification_status":"passed"}
+data: {"schema_version":1,"event":"task.completed","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":46,"seq":46,"occurred_at":"2026-01-31T14:11:02.900Z","finished_at":"2026-01-31T14:11:02.900Z","result_summary":"Password reset implemented.","verification_status":"passed"}
                                   <- client MUST still fetch GET /api/v1/tasks/{task_id} before
                                      rendering the final result; the summary is not the record
 ```
@@ -1138,14 +1138,14 @@ data: {"schema_version":1,"event":"task.completed","task_id":"task_01JQ8Z2K7V9M4
 Failure-path fragment, showing the non-contiguous case:
 
 ```text
-id: 48
+id: 47
 event: snapshot_required
-data: {"schema_version":1,"event":"snapshot_required","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":48,"seq":48,"occurred_at":"2026-01-31T14:12:30.000Z","reason":"replay_window_exceeded"}
+data: {"schema_version":1,"event":"snapshot_required","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":47,"seq":47,"occurred_at":"2026-01-31T14:12:30.000Z","reason":"replay_window_exceeded"}
                                   <- replay cannot be guaranteed; fetch the snapshot now, then keep reading
 
-id: 49
+id: 48
 event: task.stream_error
-data: {"schema_version":1,"event":"task.stream_error","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":49,"seq":49,"occurred_at":"2026-01-31T14:12:31.400Z","code":"service_unavailable","message":"Stream backend unavailable.","retryable":true}
+data: {"schema_version":1,"event":"task.stream_error","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":48,"seq":48,"occurred_at":"2026-01-31T14:12:31.400Z","code":"service_unavailable","message":"Stream backend unavailable.","retryable":true}
                                   <- server closes the connection after this; the task itself is unaffected
 ```
 
