@@ -273,6 +273,10 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 
 **Reconciliation with [`decisions/0002`](decisions/0002-durable-job-dispatch.md).** That record (Accepted) chooses this transactional outbox with the statuses `pending`, `claimed`, `delivered` and `dead_letter`. `claimed` means a lease is held and `delivered` means the intent is finished, so expired leases can be reclaimed. The worker may poll `outbox` directly; Redis and `LISTEN`/`NOTIFY` are optional accelerators only (§2.2).
 
+### Agent checkpoint tables (implemented)
+
+`checkpoints`, `checkpoint_blobs`, `checkpoint_writes` and `checkpoint_migrations` hold the LangGraph agent's paused and completed state. Their definition is [`../backend/migrations/0002_langgraph_checkpoints.sql`](../backend/migrations/0002_langgraph_checkpoints.sql) and their ownership rules are in [ADR 0014](decisions/0014-agent-checkpoint-storage.md). They are the only tables that exist today; the entities above and below are designs.
+
 ### 3.9 Proposed tables conditioned on unresolved decisions
 
 | Table | Purpose | Key columns (sketch) | Blocking decision |

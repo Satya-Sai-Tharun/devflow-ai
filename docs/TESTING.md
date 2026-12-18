@@ -10,6 +10,8 @@ The Cargo package and tests live in `backend/`. From that directory run `cargo t
 
 The agent graph lives in `agent/`. From that directory run `uv sync --locked`, `uv run pytest`, `uv run ruff format --check .`, `uv run ruff check .` and `uv run pyright`. They cover the approval path: incomplete decisions, decisions for another action, and expiry.
 
+The PostgreSQL checkpoint tests in `agent/tests/test_postgres.py` are skipped unless `DEVFLOW_DATABASE_URL` names a local database ending in `_test` that `devflow-api migrate` has already migrated. CI applies `0002_langgraph_checkpoints.sql` before running them.
+
 ## Unit tests
 - Task lifecycle: valid and invalid transitions, terminal states, blocked tasks, cancellation, approval, retry/attempt semantics.
 - Domain and policy: authorization decisions, tool allowlists, argument validation, timeout mapping, output limits.

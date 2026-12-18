@@ -96,7 +96,7 @@
 **Exit:** Core flows work against the shared API contract on web and on each of the four platforms.
 
 ## Milestone 5 — Durable background execution and orchestration
-Partly started: `agent/` has the staged graph, approval pause, resume and expiry with an in-memory checkpointer and mock adapter. No item below is complete.
+Partly started: `agent/` has the staged graph, approval pause, resume and expiry with PostgreSQL checkpoints and a mock adapter. No item below is complete.
 
 - Choose and document queue, transactional dispatch/outbox, retry, and recovery design.
 - Add worker lifecycle and bounded concurrency.

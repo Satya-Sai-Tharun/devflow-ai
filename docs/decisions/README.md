@@ -43,7 +43,7 @@ Each record uses this structure:
 
 ## Index
 
-**Approval status as of 2026-12-18.** Ten records are **Accepted** (binding); three remain **Proposed** (not binding — see rule 2 above).
+**Approval status as of 2026-12-18.** Eleven records are **Accepted** (binding); three remain **Proposed** (not binding — see rule 2 above).
 
 | ADR | Title | Status |
 |---|---|---|
@@ -60,6 +60,7 @@ Each record uses this structure:
 | [0011](0011-data-access-layer.md) | Data access layer (ORM, driver, session conventions) | **Accepted** (2026-10-13), amended by 0012 |
 | [0012](0012-rust-backend-and-tauri-clients.md) | Rust backend and Tauri clients | **Accepted** (2026-12-18), amended by 0013 |
 | [0013](0013-python-langgraph-agent.md) | Agent orchestration in Python with LangGraph | **Accepted** (2026-12-18) |
+| [0014](0014-agent-checkpoint-storage.md) | Durable agent checkpoints in PostgreSQL | **Accepted** (2026-12-18) |
 
 ### What remains Proposed, and what it blocks
 
@@ -81,7 +82,7 @@ These are **not** lifted by the accepted decisions and must be preserved in ever
 
 ## Reading order for a new agent
 
-1. `0013`, `0012`, then `0001` — the current stack and the approved boundaries.
+1. `0014`, `0013`, `0012`, then `0001` — the current stack and the approved boundaries.
 2. `0002`, `0003`, `0007`, `0008`, `0011` — the accepted decisions that determine layout, schema, and data access.
 3. `0010` — the accepted lifecycle transition table, including approval outcomes.
 4. `0004` — the accepted local/CI topology.

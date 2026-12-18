@@ -1,18 +1,16 @@
 # Active Task
 
-**Task ID:** AGENT-LIMITS-001
-**Status:** Implemented and locally checked.
-**Branch/base:** `fix/agent-limitations` from `dev` at `ad727a9`.
-**Objective:** Harden the approval resume path in `agent/` and correct stale documentation.
-**Scope exclusions:** Running worker, database checkpointer, API wiring, approver authorization, real model adapter, tools.
+**Task ID:** AGENT-CKPT-001
+**Status:** Implemented and locally checked; merged into `dev` at the owner's request, not pushed.
+**Branch/base:** `feature/postgres-checkpointer` from `dev` at `71c7d75`.
+**Objective:** Durable agent checkpoints in PostgreSQL (ADR 0014).
+**Scope exclusions:** Running worker, API wiring, approver authorization, real model adapter, tools, pruning, database roles.
 
 ## Verification on 2026-12-18
-- In `agent/`: `uv run pytest` 26 passed; Ruff check and format check clean; Pyright 0 errors.
-- `backend/` is unchanged since `192656a`; its earlier local checks were not re-run.
+- Migration test on an empty PostgreSQL 17 database: passed. `cargo fmt --check`, Clippy and 8 `cargo test` tests: passed.
+- Checkpoint tables from the migration and from LangGraph `setup()`: identical `pg_dump --schema-only` output.
+- In `agent/`: 31 passed with the database; 27 passed and 4 skipped without. Ruff and Pyright clean.
 - Not run: CI on GitHub.
 
 ## Handoff
-- `resume()` rejects a missing or incomplete decision; `expire_if_overdue()` closes a paused task whose window has passed. Nothing calls either yet.
-- `decided_by` is recorded, not authorized. Authorization belongs in the API, which has no approval endpoint.
-- The checkpointer is in memory. Unresolved owner decisions are in [`../docs/decisions/0013-python-langgraph-agent.md`](../docs/decisions/0013-python-langgraph-agent.md).
-- A running worker needs the task and outbox tables (Milestone 2) and task submission with authentication (Milestone 3).
+Open items are listed in [`../docs/decisions/0014-agent-checkpoint-storage.md`](../docs/decisions/0014-agent-checkpoint-storage.md). A running worker still needs the task and outbox tables (Milestone 2) and authenticated task submission (Milestone 3).
