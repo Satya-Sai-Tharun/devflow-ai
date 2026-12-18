@@ -1101,3 +1101,34 @@ async fn open_streams_are_capped_and_a_dropped_one_frees_its_slot(pool: PgPool) 
     let (_, mut events) = stream(&app, &cookie, &task, None).await.ok().unwrap();
     assert_eq!(events.next().await.unwrap().0, Some(1));
 }
+
+/// A paused task has an open attempt; ending it in the API must close that attempt.
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn ending_a_paused_task_closes_its_attempt(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    for (key, reject) in [("k1", true), ("k2", false)] {
+        let task = submit(&app, &cookie, key).await;
+        let approval = gate(&pool, &task, "1 hour").await;
+        exec(
+            &pool,
+            "WITH a AS (INSERT INTO task_attempts (task_id, attempt_number) \
+                 SELECT id, 1 FROM tasks WHERE state = 'needs_approval' RETURNING id, task_id) \
+             UPDATE tasks SET current_attempt_id = a.id FROM a WHERE tasks.id = a.task_id",
+        )
+        .await;
+        let reply = if reject {
+            decide(&app, &cookie, &task, &approval, "reject").await
+        } else {
+            cancel(&app, &cookie, &task).await
+        };
+        assert!(reply.status.is_success(), "{}", reply.body);
+    }
+    let closed = "SELECT count(*) FROM task_attempts WHERE ended_at IS NOT NULL \
+                  AND outcome IN ('failed', 'cancelled')";
+    assert_eq!(number(&pool, closed).await, 2);
+    let linked = "SELECT count(*) FROM task_transitions \
+                  WHERE to_state IN ('failed', 'cancelled') AND attempt_id IS NOT NULL";
+    assert_eq!(number(&pool, linked).await, 2);
+}

@@ -389,7 +389,8 @@ def run_once(
 
 def run(url: str, stop: threading.Event) -> None:
     """One job at a time until `stop` is set; a database error ends the process."""
-    worker = f"{socket.gethostname()}-{os.getpid()}"
+    # The suffix keeps leases apart when replicas share a hostname and PID.
+    worker = f"{socket.gethostname()}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
     with connect(url) as conn, postgres_checkpointer(url) as saver:
         # Mock model only: ADR 0005 is Proposed.
         graph = build_graph(MockModel([Step("plan the change")]), saver)

@@ -40,6 +40,8 @@ A graph with an in-memory checkpointer and tests. There is no running worker pro
 - The first two unresolved decisions above are settled: this amendment, and ADR 0014 (SQLx migrations own the checkpoint tables).
 - Lease, poll interval and backoff are **Proposed** values in `agent/devflow_agent/worker.py`. The model is still the mock (ADR 0005 Proposed). No Compose service or container image runs the worker yet.
 
+- **Known gap:** if the worker fails before a task ever reaches `running`, its dispatch row dead-letters and the task stays `queued`, because `queued` to `failed` is not a legal transition. A user can cancel it. Changing this needs the owner's approval of a new transition.
+
 ## Alternatives considered
 
 - **Rust state machine (ADR 0012).** One language and one runtime, but checkpoint and resume logic is ours to write. Superseded by the owner's direction.
