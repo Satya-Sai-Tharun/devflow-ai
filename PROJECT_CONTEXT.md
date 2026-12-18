@@ -84,7 +84,7 @@ git ls-files
 ### Consequences you must not ignore
 - **Most product capabilities remain planned.** The API has health/readiness, session sign-in, scoped personal access tokens, workspace roles, and task submit, read, list, cancel and approval. A `devflow` CLI in `cli/` covers sign-in to a token, those task calls and `watch`. A task event stream replays and polls stored events. A worker runs accepted tasks with a mock model (no real model or tool), including approval pause, resume, expiry and cancellation. There is no app or progress event.
 - Milestone 0 documentation reconciliation is complete; Milestone 1 developer foundation is in progress. Do not describe later milestone work as existing.
-- **No performance number has ever been measured.** All budgets are unverified targets. Never report one as achieved without recorded evidence (environment, load, percentiles, command).
+- **The only measurement is a local load test of API reads and submission** (2026-12-19, `docs/PERFORMANCE.md`). Every other budget is an unverified target. Never report one as achieved without recorded evidence (environment, load, percentiles, command).
 - `graphify-out/` is local to one machine and can fall behind the code (see [§8](#8-known-caveats-and-traps)).
 
 ### Documentation inventory (tracked)

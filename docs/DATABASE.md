@@ -822,7 +822,7 @@ A restore rewinds time, so everything that depends on "now" must be re-derived r
 
 ## 11. Performance considerations
 
-No latency target is met until it is **measured**; [`PERFORMANCE.md`](PERFORMANCE.md) is authoritative for budgets and the benchmark protocol, and `PROJECT_CONTEXT.md` records that no performance number has ever been measured for this project.
+No latency target is met until it is **measured**; [`PERFORMANCE.md`](PERFORMANCE.md) is authoritative for budgets and the benchmark protocol, where the only measurement so far is a local load test of API reads and submission.
 
 ### 11.1 Expected hot paths
 

@@ -85,8 +85,8 @@ Do not combine LLM wait time with API server latency when assessing the submissi
 | Frontend unit/component tests | **Vitest** | **Not** Jest |
 | Browser end-to-end tests | **Playwright** | Only where a browser flow genuinely needs it |
 | API testing | `tower::ServiceExt::oneshot` | In-process where possible |
-| Performance | Not yet chosen | Deferred until Milestone 9; see [`PERFORMANCE.md`](PERFORMANCE.md). Do not adopt a load-testing tool speculatively |
+| Performance | Not yet chosen | **Proposed**: k6 in a container, used for one local measurement (`tools/loadtest.js`, [`PERFORMANCE.md`](PERFORMANCE.md)). Not a CI step |
 
 **Do not install every candidate automatically.** Install only the tools above, and record in `CODE_STYLE.md` the commands they run so local and CI invocations match.
 
-**Deferred, deliberately:** the performance/load-testing tool is the only open item in this list. It is a Milestone 9 decision, because a load tool chosen without a measured baseline is a guess.
+**Still open:** the performance/load-testing tool is the only open item in this list. k6 is **Proposed**; adopting it, and any performance gate, is a Milestone 9 decision.

@@ -4,7 +4,7 @@
 
 > **Repository reality:** A Rust (Axum, SQLx) foundation exists under `backend/` with health and readiness routes migrations for the checkpoint and core task tables. The orchestrator is a LangGraph graph in Python ([ADR 0013](decisions/0013-python-langgraph-agent.md)). Today there is only a LangGraph graph in `agent/` with a mock adapter and PostgreSQL checkpoints; no running worker or API connection, and no tool gateway. A paused task is resumed with `resume()`, which rejects an incomplete decision, and closed with `expire_if_overdue()`; neither authorizes the approver. The Rust sketches below describe shapes, not the code in `agent/`.
 >
-> Numeric values and technology choices that the owner has not approved are explicitly marked **Proposed** or **Unresolved decision**. No performance benchmark is reported for this project.
+> Numeric values and technology choices that the owner has not approved are explicitly marked **Proposed** or **Unresolved decision**. No agent runtime benchmark is reported for this project.
 
 ## 1. Status and scope
 
