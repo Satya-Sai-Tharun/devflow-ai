@@ -3,7 +3,7 @@
 **Last verified base:** 2026-12-18, `dev` at commit `71c7d75` (not pushed). The checkpoint storage work was added on `feature/postgres-checkpointer` and merged into `dev`.
 **Product direction:** Owner-approved, including the 2026-12-18 move to Rust and Tauri (ADR 0012) and Python LangGraph orchestration (ADR 0013).
 **Active milestone:** Milestone 1. CI has been added and has not yet run on GitHub.
-**Implementation status:** Rust health and readiness service with an empty baseline migration. Authentication, workspace authorization, product domain, running worker, and the web and native app are not implemented. `agent/` holds a LangGraph graph with a mock adapter.
+**Implementation status:** Rust API with health, session sign-in and task submit, read and list; core tables; lifecycle function. No running worker, CLI, approval or cancel endpoint, or app. `agent/` holds a LangGraph graph with a mock adapter.
 
 ### How the verification commit is checked
 
@@ -21,7 +21,7 @@ When more than one commit has landed since the recorded commit, re-run `git rev-
 | Verification commit | `71c7d75` (ancestor of current HEAD; checked by the documentation validator) |
 | Application source | `backend/src/`, `agent/devflow_agent/` |
 | Dependency manifests | `backend/Cargo.toml`, `backend/Cargo.lock`, `agent/uv.lock` |
-| Tests | 8 tests in `backend/tests/api.rs`; 2 lifecycle tests in `backend/tests/task.rs`; 1 PostgreSQL migration test, ignored by default; 31 tests in `agent/tests/`, 4 of them needing PostgreSQL |
+| Tests | 8 tests in `backend/tests/api.rs`; 2 lifecycle tests in `backend/tests/task.rs`; 9 database API tests in `backend/tests/tasks_api.rs`; 1 PostgreSQL migration test, ignored by default; 31 tests in `agent/tests/`, 4 of them needing PostgreSQL |
 | Local checks, 2026-12-18 | Run locally on the branch before commit with `cargo test`, `cargo clippy`, the migration test on PostgreSQL 17, and a Compose smoke test; agent: `uv run pytest`, Ruff and Pyright; see `ACTIVE-TASK.md` for results |
 | CI/CD workflows | `.github/workflows/ci.yml`, not yet run |
 | Deployment | Planning guidance only; no production target |
@@ -29,4 +29,4 @@ When more than one commit has landed since the recorded commit, re-run `git rev-
 
 ### ADR approval status at this commit
 
-Thirteen ADRs are **Accepted**: `0001`–`0004`, `0006`, `0007`, `0008`, `0010`–`0015`. `0005` and `0009` remain **Proposed** and are not binding. See `docs/decisions/README.md`.
+Fourteen ADRs are **Accepted**: `0001`–`0004`, `0006`, `0007`, `0008`, `0010`–`0016`. `0005` and `0009` remain **Proposed** and are not binding. See `docs/decisions/README.md`.

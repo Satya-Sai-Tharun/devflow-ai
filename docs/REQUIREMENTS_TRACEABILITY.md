@@ -30,6 +30,8 @@ The repository layout and local Compose workflow are developer infrastructure. T
 
 ### PR-001 — Task submission
 
+Local evidence, 2026-12-18: `backend/tests/tasks_api.rs` shows submission commits the task and its dispatch intent together and returns `202`. No worker consumes it.
+
 | Field | Detail |
 |---|---|
 | **Requirement** | Authenticated clients can submit a task and receive `202 Accepted` plus a stable task identifier after durable acceptance. |
@@ -67,6 +69,8 @@ Local evidence, 2026-12-18: `cargo test --test task` checks every state pair and
 | **Evidence status** | Not started |
 
 ### PR-004 — Shared API
+
+Local evidence, 2026-12-18: the HTTP API serves sign-in and task submit, read and list. No CLI or dashboard uses it yet.
 
 | Field | Detail |
 |---|---|

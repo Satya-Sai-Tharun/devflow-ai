@@ -1,0 +1,127 @@
+//! The one error envelope of docs/API_CONTRACTS.md section 3.
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::{Json, extract::Request, middleware::Next};
+use serde_json::json;
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Copy)]
+pub struct ApiError {
+    pub status: StatusCode,
+    pub code: &'static str,
+    pub message: &'static str,
+    pub retryable: bool,
+}
+
+const fn error(status: StatusCode, code: &'static str, message: &'static str) -> ApiError {
+    ApiError {
+        status,
+        code,
+        message,
+        retryable: false,
+    }
+}
+
+impl ApiError {
+    pub const MALFORMED: Self = error(
+        StatusCode::BAD_REQUEST,
+        "malformed_request",
+        "Body is not valid JSON.",
+    );
+    pub const UNAUTHENTICATED: Self = error(
+        StatusCode::UNAUTHORIZED,
+        "unauthenticated",
+        "Sign in to continue.",
+    );
+    pub const FORBIDDEN: Self = error(
+        StatusCode::FORBIDDEN,
+        "forbidden",
+        "Your role does not allow this.",
+    );
+    pub const NOT_FOUND: Self = error(StatusCode::NOT_FOUND, "not_found", "Not found.");
+    pub const KEY_REUSED: Self = error(
+        StatusCode::CONFLICT,
+        "conflict_idempotency_key_reuse",
+        "This Idempotency-Key was used for a different request.",
+    );
+    pub const TOO_LARGE: Self = error(
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "payload_too_large",
+        "Request body is too large.",
+    );
+    pub const MEDIA_TYPE: Self = error(
+        StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        "unsupported_media_type",
+        "Content-Type must be application/json.",
+    );
+    pub const INTERNAL: Self = ApiError {
+        retryable: true,
+        ..error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal_error",
+            "Something went wrong.",
+        )
+    };
+
+    pub const fn invalid(message: &'static str) -> Self {
+        error(StatusCode::BAD_REQUEST, "validation_failed", message)
+    }
+}
+
+/// Database text can carry host or schema detail: log the kind only, answer generically.
+impl From<sqlx::Error> for ApiError {
+    fn from(source: sqlx::Error) -> Self {
+        let kind = match source {
+            sqlx::Error::Database(_) => "database",
+            sqlx::Error::PoolTimedOut => "pool timeout",
+            sqlx::Error::Io(_) => "connection",
+            _ => "query",
+        };
+        tracing::error!(kind, "database request failed");
+        Self::INTERNAL
+    }
+}
+
+/// The body is written by `request_id`, which knows the ID.
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let mut response = self.status.into_response();
+        response.extensions_mut().insert(self);
+        response
+    }
+}
+
+/// Gives every response an `X-Request-ID` and every error its envelope.
+pub async fn request_id(request: Request, next: Next) -> Response {
+    let id = request
+        .headers()
+        .get("x-request-id")
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| {
+            (1..=64).contains(&value.len())
+                && value
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+        })
+        .map_or_else(|| Uuid::new_v4().to_string(), str::to_owned);
+
+    let mut response = next.run(request).await;
+    if let Some(failure) = response.extensions().get::<ApiError>().copied() {
+        let body = json!({"error": {
+            "code": failure.code,
+            "message": failure.message,
+            "request_id": id,
+            "retryable": failure.retryable,
+        }});
+        response = (failure.status, Json(body)).into_response();
+        if failure.status == StatusCode::UNAUTHORIZED {
+            response
+                .headers_mut()
+                .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Cookie"));
+        }
+    }
+    if let Ok(value) = HeaderValue::from_str(&id) {
+        response.headers_mut().insert("x-request-id", value);
+    }
+    response
+}

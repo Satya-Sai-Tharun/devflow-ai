@@ -13,6 +13,8 @@ This is a design baseline, not a claim that controls are already implemented or 
 
 **Retention and erasure (ADR 0006, accepted 2026-12-18):** windows are in [`DATABASE.md`](DATABASE.md) §9.2. Raw prompts and model replies are not stored. An erasure removes the person and the content but keeps the anonymised approval fact. No job enforces this yet.
 
+**Sign-in (ADR 0016):** Argon2id password hashes, hashed server-side session tokens, lockout after 5 failures, and workspace-scoped queries. There is no rate limit by network address, no token or password rotation, and no security review yet.
+
 ## Secrets and data handling
 - Keep provider keys, database credentials, and tokens outside source control.
 - Use environment variables for local development and a secret manager for deployed environments.

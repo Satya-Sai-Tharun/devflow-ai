@@ -214,9 +214,7 @@ in the error payload where it caused the rejection (§4.5).
 
 ## 2. Authentication and authorization model
 
-This section defines **what must be true**. It deliberately does **not** select a mechanism, because
-no authentication mechanism has been owner-approved (`PRD.md` "Constraints and open decisions";
-`ARCHITECTURE.md` §12).
+This section defines **what must be true**. The owner selected the mechanism (ADR 0003 and ADR 0016): server-side sessions for the dashboard, scoped personal access tokens for the CLI, and a workspace as the isolation boundary. Sessions are implemented; tokens are not.
 
 ### 2.1 Authentication requirement
 
@@ -257,7 +255,7 @@ Operation-specific notes:
   (status, verification outcome, counts) while the result *content* requires a stronger grant or a
   separate policy decision.
 
-### 2.3 Candidate authentication mechanisms (Unresolved decision)
+### 2.3 Candidate authentication mechanisms (decided by ADR 0003)
 
 Presented as options with trade-offs. **None is approved.**
 
@@ -278,7 +276,7 @@ Additional requirements regardless of choice:
 - **Machine-to-machine**: any service identity must be separately scoped and auditable; it must not
   inherit a human's broad grants.
 
-### 2.4 Candidate tenancy models (Unresolved decision)
+### 2.4 Candidate tenancy models (decided by ADR 0003)
 
 | Option | Strengths | Trade-offs / risks |
 |---|---|---|
@@ -363,6 +361,7 @@ renaming or removing one is breaking.
 | `validation_failed` | 400 | Request body, query, or path failed schema validation | false | `details` lists field-level reasons |
 | `malformed_request` | 400 | Body is not valid JSON or is truncated | false | No field details available |
 | `unauthenticated` | 401 | Missing, malformed, or expired credentials | false | Sends `WWW-Authenticate` |
+| `forbidden` | 403 | Signed in and the workspace is visible, but the role does not allow the operation | false | A `viewer` submitting a task |
 | `not_found` | 404 | Task does not exist **or** caller is not permitted to see it | false | Deliberate anti-enumeration collapse (§4.6) |
 | `method_not_allowed` | 405 | Method not supported on this path | false | `Allow` header set |
 | `conflict_invalid_transition` | 409 | Requested operation is not legal from the current state | false | `meta.current_state` included |
@@ -432,6 +431,17 @@ Field-level validation errors populate `details` with a consistent item shape:
 ---
 
 ## 4. Endpoint specifications
+
+### Sign-in (implemented)
+
+| Method / path | Body | Success | Errors |
+|---|---|---|---|
+| `POST /api/v1/session` | `{"username": "...", "password": "..."}` | `204` and a `session` cookie (`HttpOnly; Secure; SameSite=Strict; Path=/`) | `401 unauthenticated`, identical for a wrong password, an unknown user and a locked account |
+| `DELETE /api/v1/session` | none | `204`; the session is revoked | `401` |
+
+The web build and the API must share an origin, or the cookie is not sent.
+
+**Implemented so far** of this section: sign-in, `POST /api/v1/tasks`, `GET /api/v1/tasks` and `GET /api/v1/tasks/{task_id}`. The create body accepts only `prompt` (1 to 10000 characters) and requires `Idempotency-Key`; other fields below are rejected. The list accepts `cursor` and `page_size` only. The snapshot returns `pending_approval` and `result` as `null` and omits `allowed_transitions`, `cancellation` and `progress`. No rate limit exists.
 
 All five `SPEC.md` endpoints plus one proposed list endpoint. Each entry states its `SPEC.md`
 lineage so an extension is never mistaken for existing agreement.
@@ -748,7 +758,7 @@ classic race where a client holds an old page open while the worker pauses again
 | `429 rate_limited` | Decision spam |
 | `500 internal_error` / `503 service_unavailable` | Fault or persistence outage |
 
-### 4.6 Disclosure policy: `403` vs `404` — **Proposed, deliberate**
+### 4.6 Disclosure policy: `403` vs `404` — **Accepted (ADR 0003)**
 
 For all task-scoped routes, a caller who is authenticated but **not authorized** for a task receives
 **`404 not_found`**, byte-for-byte indistinguishable from a non-existent task. Rationale:

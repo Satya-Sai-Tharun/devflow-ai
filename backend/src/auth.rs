@@ -1,0 +1,212 @@
+//! Accounts and opaque server-side sessions (ADR 0003, ADR 0016).
+use std::sync::LazyLock;
+
+use argon2::Argon2;
+use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use axum::extract::{FromRequestParts, State};
+use axum::http::request::Parts;
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::error::ApiError;
+use crate::extract::JsonBody;
+
+const COOKIE: &str = "session";
+const COOKIE_FLAGS: &str = "Path=/; HttpOnly; Secure; SameSite=Strict";
+const PASSWORD_LENGTH: std::ops::RangeInclusive<usize> = 12..=256;
+
+fn random<const N: usize>() -> Result<[u8; N], ApiError> {
+    let mut bytes = [0; N];
+    getrandom::fill(&mut bytes).map_err(|_| ApiError::INTERNAL)?;
+    Ok(bytes)
+}
+
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Argon2id with the crate defaults (19 MiB, 2 passes, 1 lane).
+fn hash_password(password: &str) -> Result<String, ApiError> {
+    let salt = SaltString::encode_b64(&random::<16>()?).map_err(|_| ApiError::INTERNAL)?;
+    Argon2::default()
+        .hash_password(password.as_bytes(), &salt)
+        .map(|hash| hash.to_string())
+        .map_err(|_| ApiError::INTERNAL)
+}
+
+/// Checked for unknown and locked accounts, so they take as long as a wrong password.
+static DECOY: LazyLock<String> =
+    LazyLock::new(|| hash_password("no account has this password").unwrap_or_default());
+
+/// Creates a user and the workspace they own. Only the operator command calls this.
+pub async fn create_user(pool: &PgPool, username: &str, password: &str) -> Result<(), String> {
+    let username = username.to_ascii_lowercase();
+    let allowed = |b: u8| b.is_ascii_alphanumeric() || b"-_.".contains(&b);
+    if !(3..=64).contains(&username.len()) || !username.bytes().all(allowed) {
+        return Err("username must be 3 to 64 letters, digits, '-', '_' or '.'".into());
+    }
+    if !PASSWORD_LENGTH.contains(&password.chars().count()) {
+        return Err("password must be 12 to 256 characters".into());
+    }
+    let password = password.to_owned();
+    let hash = tokio::task::spawn_blocking(move || hash_password(&password))
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .ok_or("password hashing failed")?;
+
+    let failed = |error: sqlx::Error| match error.as_database_error() {
+        Some(database) if database.is_unique_violation() => "that username is taken".to_owned(),
+        _ => "the database refused the new user".to_owned(),
+    };
+    let mut tx = pool.begin().await.map_err(failed)?;
+    let user: i64 = sqlx::query_scalar(
+        "INSERT INTO users (public_id, display_name, username, password_hash) \
+         VALUES ($1, $2, $2, $3) RETURNING id",
+    )
+    .bind(Uuid::now_v7())
+    .bind(&username)
+    .bind(hash)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(failed)?;
+    let workspace: i64 = sqlx::query_scalar(
+        "INSERT INTO workspaces (public_id, name, owner_id) VALUES ($1, $2, $3) RETURNING id",
+    )
+    .bind(Uuid::now_v7())
+    .bind(&username)
+    .bind(user)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(failed)?;
+    sqlx::query(
+        "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'owner')",
+    )
+    .bind(workspace)
+    .bind(user)
+    .execute(&mut *tx)
+    .await
+    .map_err(failed)?;
+    tx.commit().await.map_err(failed)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Credentials {
+    username: String,
+    password: String,
+}
+
+pub async fn login(
+    State(pool): State<PgPool>,
+    JsonBody(credentials): JsonBody<Credentials>,
+) -> Result<Response, ApiError> {
+    let Credentials { username, password } = credentials;
+    if !PASSWORD_LENGTH.contains(&password.chars().count()) {
+        return Err(ApiError::UNAUTHENTICATED);
+    }
+    // The attempt is counted before the password is checked, so parallel guesses
+    // cannot slip past the limit. A locked or unknown account returns no row.
+    let account: Option<(i64, String)> = sqlx::query_as(
+        "UPDATE users SET \
+           failed_login_count = CASE WHEN locked_until IS NULL THEN failed_login_count + 1 ELSE 1 END, \
+           locked_until = CASE WHEN locked_until IS NULL AND failed_login_count + 1 >= 5 \
+                          THEN now() + interval '15 minutes' END \
+         WHERE username = $1 AND is_active AND (locked_until IS NULL OR locked_until <= now()) \
+         RETURNING id, password_hash",
+    )
+    .bind(username.to_ascii_lowercase())
+    .fetch_optional(&pool)
+    .await?;
+
+    let known = account.as_ref().map(|(_, hash)| hash.clone());
+    let matches = tokio::task::spawn_blocking(move || {
+        let stored = known.unwrap_or_else(|| DECOY.clone());
+        PasswordHash::new(&stored).is_ok_and(|hash| {
+            Argon2::default()
+                .verify_password(password.as_bytes(), &hash)
+                .is_ok()
+        })
+    })
+    .await
+    .map_err(|_| ApiError::INTERNAL)?;
+    let Some((user, _)) = account.filter(|_| matches) else {
+        return Err(ApiError::UNAUTHENTICATED);
+    };
+
+    let token = hex(&random::<32>()?);
+    let mut tx = pool.begin().await?;
+    sqlx::query("UPDATE users SET failed_login_count = 0, locked_until = NULL WHERE id = $1")
+        .bind(user)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "INSERT INTO sessions (token_hash, user_id, expires_at) \
+         VALUES ($1, $2, now() + interval '7 days')",
+    )
+    .bind(Sha256::digest(token.as_bytes()).as_slice())
+    .bind(user)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    let cookie = format!("{COOKIE}={token}; {COOKIE_FLAGS}; Max-Age=604800");
+    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response())
+}
+
+pub async fn logout(
+    State(pool): State<PgPool>,
+    principal: Principal,
+) -> Result<Response, ApiError> {
+    sqlx::query("UPDATE sessions SET revoked_at = now() WHERE token_hash = $1")
+        .bind(principal.session.as_slice())
+        .execute(&pool)
+        .await?;
+    let cookie = format!("{COOKIE}=; {COOKIE_FLAGS}; Max-Age=0");
+    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response())
+}
+
+/// The signed-in caller. Every protected handler takes one.
+pub struct Principal {
+    pub user_id: i64,
+    session: Vec<u8>,
+}
+
+impl FromRequestParts<PgPool> for Principal {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, pool: &PgPool) -> Result<Self, ApiError> {
+        let token = parts
+            .headers
+            .get_all(header::COOKIE)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .flat_map(|value| value.split(';'))
+            .find_map(|pair| pair.trim().strip_prefix("session="))
+            .filter(|token| token.len() == 64)
+            .ok_or(ApiError::UNAUTHENTICATED)?;
+        let session = Sha256::digest(token.as_bytes()).to_vec();
+
+        let (user_id, stale): (i64, bool) = sqlx::query_as(
+            "SELECT s.user_id, s.last_seen_at < now() - interval '1 minute' \
+             FROM sessions s JOIN users u ON u.id = s.user_id AND u.is_active \
+             WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() \
+               AND s.last_seen_at > now() - interval '8 hours'",
+        )
+        .bind(session.as_slice())
+        .fetch_optional(pool)
+        .await?
+        .ok_or(ApiError::UNAUTHENTICATED)?;
+        if stale {
+            sqlx::query("UPDATE sessions SET last_seen_at = now() WHERE token_hash = $1")
+                .bind(session.as_slice())
+                .execute(pool)
+                .await?;
+        }
+        Ok(Self { user_id, session })
+    }
+}
