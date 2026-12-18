@@ -279,14 +279,14 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 
 ### Core tables (implemented)
 
-[`../backend/migrations/0003_core_tasks.sql`](../backend/migrations/0003_core_tasks.sql) creates `users`, `workspaces`, `workspace_members`, `tasks`, `task_attempts`, `task_transitions`, `task_steps`, `approvals`, `audit_events`, `task_events` and `outbox`. Task submission, reads, cancel and approval use them; no worker does. Where the migration differs from the sketches in this section, the migration is what exists:
+[`../backend/migrations/0003_core_tasks.sql`](../backend/migrations/0003_core_tasks.sql) creates `users`, `workspaces`, `workspace_members`, `tasks`, `task_attempts`, `task_transitions`, `task_steps`, `approvals`, `audit_events`, `task_events` and `outbox`. Task submission, reads, cancel and approval use them, and so does the worker in `agent/devflow_agent/worker.py` (ADR 0013 amendment of 2026-12-19). Where the migration differs from the sketches in this section, the migration is what exists:
 
 - `public_id` has no database default, because PostgreSQL 17 cannot generate UUIDv7; the application supplies it.
 - Deleting a task cascades to its rows. `audit_events.task_id` is not a foreign key, so the audit fact survives.
 - History tables refuse `UPDATE`. They do not refuse `DELETE`, which waits for a least-privilege database role; anonymising an audit row will need the trigger lifted by that procedure.
 - Migration `0004_auth.sql` adds `sessions`, `idempotency_keys` and sign-in columns on `users`. The personal data is `users.username` (to sign in) and `display_name` (to show who acted); passwords and session tokens are stored only as hashes.
 - Idempotency keys live as long as their task.
-- Migration `0005_decisions.sql` adds `approvals.public_id` (external form `appr_<hex>`) and the decision value `superseded`, set when a paused task is cancelled. A cancelled task's open outbox rows are deleted, because `dead_letter` means a failure needing recovery. Cancel and approval lock the task row before writing its events, and the worker must do the same.
+- Migration `0005_decisions.sql` adds `approvals.public_id` (external form `appr_<hex>`) and the decision value `superseded`, set when a paused task is cancelled. A cancelled task's open outbox rows are deleted, because `dead_letter` means a failure needing recovery. Cancel and approval lock the task row before writing its events, and the worker does the same.
 - Migration `0006_access_tokens.sql` adds `personal_access_tokens`: a SHA-256 `token_hash`, `scope` `read` or `write`, and `expires_at` after `created_at` and at most 90 days later (CHECK constraints). Revocation sets `revoked_at`; rows are not deleted.
 - Artifacts and tool invocations have no tables.
 
@@ -550,7 +550,7 @@ The `state = $4` predicate stops a stale reader applying a transition computed f
 | Worker lease claim | `SELECT ... FOR UPDATE SKIP LOCKED` + `UPDATE outbox` (claim/lease) + `UPDATE tasks` (`queued → running`, version check) + `INSERT task_attempts` + `INSERT task_transitions` + `INSERT task_events` + `INSERT audit_events` | A crash must not leave a `running` task with no attempt or an attempt with no state change |
 | Cancellation request (`running`) | `UPDATE tasks SET cancel_requested_at, cancel_requested_by, version` + `INSERT task_events` + `INSERT audit_events` | Records the *request* without changing state, per `SPEC.md`; the worker confirms |
 | Cancellation with no worker (`queued`, `blocked`, `needs_approval`) (ADR 0015) | `UPDATE tasks` (`cancelled`) + `INSERT task_transitions` + `INSERT task_events` + `INSERT audit_events` + close any pending outbox row or approval | No worker holds the task, so nothing else would ever confirm it |
-| Approval expiry (ADR 0015: run by the worker; not built) | `UPDATE approvals SET expired_at` + `UPDATE tasks` (`failed`, `approval_expired`) + `INSERT task_transitions` + `INSERT task_events` + `INSERT audit_events` | Something must own expiry; expiry never authorizes the action |
+| Approval expiry (ADR 0015: the worker's sweep) | `UPDATE approvals SET expired_at` + `UPDATE tasks` (`failed`, `approval_expired`) + `INSERT task_transitions` + `INSERT task_events` + `INSERT audit_events` | Something must own expiry; expiry never authorizes the action |
 | Progress event | None: not stored (ADR 0015) | Progress is advisory and may be dropped; it never bumps `tasks.version` |
 | Step completion | `INSERT task_steps ... ON CONFLICT (idempotency_key) DO NOTHING` + `INSERT task_events` + audit where required | The idempotency key must be durably claimed exactly once before its side effect counts as done |
 | Attempt completion | `UPDATE task_attempts` (outcome) + `UPDATE tasks` (terminal) + `INSERT task_transitions` + final `task_steps` + `INSERT task_events` + `INSERT audit_events` + `UPDATE outbox SET status='delivered'` | A half-applied completion leaves a task stuck in `running` forever |

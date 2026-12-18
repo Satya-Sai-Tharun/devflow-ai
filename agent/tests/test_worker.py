@@ -13,7 +13,7 @@ from psycopg.conninfo import make_conninfo
 
 from devflow_agent.checkpoint import postgres_checkpointer
 from devflow_agent.graph import MockModel, Step, build_graph
-from devflow_agent.worker import claim, connect, lock_task, run, run_once, start
+from devflow_agent.worker import claim, connect, lock_task, run, run_once, start, sweep
 from tests.test_postgres import URL, needs_database
 
 MIGRATIONS = Path(__file__).resolve().parents[2] / "backend" / "migrations"
@@ -44,7 +44,9 @@ def conn(url: str) -> Iterator[psycopg.Connection]:
         yield connection
 
 
-def seed(conn: psycopg.Connection, state: str = "queued", max_attempts: int = 5) -> int:
+def seed(
+    conn: psycopg.Connection, state: str = "queued", max_attempts: int = 5, prompt: str = PROMPT
+) -> int:
     """A task as the API submits it: one queued event and a dispatch row."""
     user = one(
         conn,
@@ -71,7 +73,7 @@ def seed(conn: psycopg.Connection, state: str = "queued", max_attempts: int = 5)
             uuid.uuid4(),
             workspace,
             user,
-            PROMPT,
+            prompt,
             state,
             "cancelled_by_request" if cancelled else None,
             cancelled,
@@ -273,3 +275,204 @@ def test_the_loop_runs_jobs_until_stopped(url: str, conn: psycopg.Connection) ->
     run(url, stop)
     timer.cancel()
     assert one(conn, "SELECT state FROM tasks") == "completed"
+
+
+GATED = "[approval] " + PROMPT
+
+
+def events(conn: psycopg.Connection) -> list[str]:
+    return [row[0] for row in rows(conn, "SELECT event_type FROM task_events ORDER BY seq")]
+
+
+def started_by_a_dead_worker(conn: psycopg.Connection, task: int) -> Any:
+    assert claim(conn, "dead", 300) is not None
+    with conn.transaction():
+        locked = lock_task(conn, task)
+        assert locked is not None
+        start(conn, locked, "dead")
+    return locked
+
+
+def approve(conn: psycopg.Connection, task: int) -> None:
+    """What the API's approve endpoint writes (backend/src/decisions.rs)."""
+    with conn.transaction():
+        conn.execute(
+            "UPDATE approvals SET decision = 'approved', decided_at = now(), "
+            "decided_by = (SELECT owner_id FROM tasks WHERE id = %s) WHERE task_id = %s",
+            (task, task),
+        )
+        conn.execute("UPDATE tasks SET state = 'running' WHERE id = %s", (task,))
+        conn.execute(
+            "INSERT INTO task_events (task_id, seq, event_type, actor) "
+            "SELECT %s, max(seq) + 1, 'approval.granted', 'principal_x' FROM task_events "
+            "WHERE task_id = %s",
+            (task, task),
+        )
+        conn.execute(
+            "INSERT INTO outbox (task_id, intent_type, max_attempts) VALUES (%s, 'resume', 5)",
+            (task,),
+        )
+
+
+def test_a_consequential_step_waits_for_approval(url: str, conn: psycopg.Connection) -> None:
+    task = seed(conn, prompt=GATED)
+    model = MockModel([Step("plan the change")])
+    assert work(url, conn, model)
+
+    assert one(conn, "SELECT state FROM tasks WHERE id = %s", (task,)) == "needs_approval"
+    assert [step.description for step in model.executed] == ["plan the change"]
+    gate = one(
+        conn,
+        "SELECT public_id, requested_by_type, requested_action, requested_scope, "
+        "expires_at - requested_at, attempt_id IS NOT NULL FROM approvals",
+    )
+    assert gate[0].version == 7
+    assert gate[1:4] == ("worker", "apply the change", "demo:no_side_effect")
+    assert gate[4].total_seconds() == 86400
+    assert gate[5]
+    assert events(conn)[-2:] == ["task.status_changed", "approval.requested"]
+    payload = one(conn, "SELECT payload FROM task_events WHERE event_type = 'approval.requested'")
+    assert payload["approval_id"] == "appr_" + gate[0].hex
+    assert set(payload) == {"approval_id", "scope", "requested_at", "expires_at", "summary"}
+    assert PROMPT not in str(payload)
+    assert one(conn, "SELECT status FROM outbox") == "delivered"
+
+    approve(conn, task)
+    assert work(url, conn, model)
+    assert one(conn, "SELECT state FROM tasks WHERE id = %s", (task,)) == "completed"
+    assert [step.description for step in model.executed] == ["plan the change", "apply the change"]
+    assert rows(conn, "SELECT status FROM outbox ORDER BY id") == [("delivered",), ("delivered",)]
+    assert one(conn, "SELECT count(*) FROM task_attempts") == 1
+
+
+def test_an_approval_processed_after_its_deadline_still_runs(
+    url: str, conn: psycopg.Connection
+) -> None:
+    task = seed(conn, prompt=GATED)
+    assert work(url, conn)
+    approve(conn, task)
+    conn.execute("UPDATE approvals SET expires_at = now() - interval '1 second'")
+    assert sweep(conn) == 0
+    assert work(url, conn)
+    assert one(conn, "SELECT state FROM tasks") == "completed"
+    assert one(conn, "SELECT expired_at FROM approvals") is None
+
+
+def test_the_sweep_expires_an_overdue_gate(url: str, conn: psycopg.Connection) -> None:
+    task = seed(conn, prompt=GATED)
+    assert work(url, conn)
+    assert sweep(conn) == 0
+    conn.execute("UPDATE approvals SET expires_at = now() - interval '1 second'")
+    assert sweep(conn) == 1
+
+    state = one(conn, "SELECT state, terminal_reason FROM tasks WHERE id = %s", (task,))
+    assert state == ("failed", "approval_expired")
+    assert one(conn, "SELECT expired_at IS NOT NULL, decision FROM approvals") == (True, None)
+    assert events(conn)[-3:] == ["approval.expired", "task.status_changed", "task.failed"]
+    payload = one(conn, "SELECT payload FROM task_events WHERE event_type = 'approval.expired'")
+    assert set(payload) == {"approval_id", "expired_at", "scope"}
+    assert one(conn, "SELECT outcome FROM task_attempts") == "failed"
+    assert sweep(conn) == 0
+
+
+def test_a_restart_after_the_pause_was_checkpointed_records_it_once(
+    url: str, conn: psycopg.Connection
+) -> None:
+    task = seed(conn, prompt=GATED)
+    locked = started_by_a_dead_worker(conn, task)
+    config: Any = {"configurable": {"thread_id": str(locked.public_id)}}
+    with postgres_checkpointer(url) as saver:
+        paused = build_graph(MockModel([]), saver).invoke({"task": GATED}, config)
+    conn.execute("UPDATE outbox SET lease_expires_at = now() - interval '1 second'")
+
+    assert work(url, conn)
+    approval_id = paused["__interrupt__"][0].value["approval_id"]
+    assert rows(conn, "SELECT public_id::text FROM approvals") == [(approval_id,)]
+    assert one(conn, "SELECT state FROM tasks") == "needs_approval"
+
+
+class Cancelling(MockModel):
+    """Asks for cancellation, as the API does, while its first step runs."""
+
+    def __init__(self, url: str, steps: list[Step]) -> None:
+        super().__init__(steps)
+        self.url = url
+
+    def execute(self, step: Step) -> str:
+        with psycopg.connect(self.url, autocommit=True) as other:
+            other.execute("UPDATE tasks SET cancel_requested_at = now()")
+            other.execute(
+                "INSERT INTO task_events (task_id, seq, event_type, actor) "
+                "SELECT task_id, max(seq) + 1, 'task.cancellation_requested', 'principal_x' "
+                "FROM task_events GROUP BY task_id"
+            )
+        return super().execute(step)
+
+
+def test_a_cancel_requested_mid_run_stops_before_the_next_step(
+    url: str, conn: psycopg.Connection
+) -> None:
+    task = seed(conn)
+    model = Cancelling(url, [Step("one"), Step("two")])
+    assert work(url, conn, model)
+
+    assert [step.description for step in model.executed] == ["one"]
+    state = one(conn, "SELECT state, terminal_reason FROM tasks WHERE id = %s", (task,))
+    assert state == ("cancelled", "cancelled_by_request")
+    assert events(conn)[-2:] == ["task.status_changed", "task.cancelled"]
+    seqs = [row[0] for row in rows(conn, "SELECT seq FROM task_events ORDER BY seq")]
+    assert seqs == list(range(1, len(seqs) + 1))
+    assert one(conn, "SELECT outcome FROM task_attempts") == "cancelled"
+    assert one(conn, "SELECT status FROM outbox") == "delivered"
+
+
+def test_a_cancel_intent_ends_a_task_whose_worker_died(url: str, conn: psycopg.Connection) -> None:
+    task = seed(conn)
+    started_by_a_dead_worker(conn, task)
+    conn.execute("UPDATE tasks SET cancel_requested_at = now()")
+    conn.execute(
+        "INSERT INTO outbox (task_id, intent_type, max_attempts) VALUES (%s, 'cancel', 5)", (task,)
+    )
+
+    assert work(url, conn)
+    assert one(conn, "SELECT state FROM tasks") == "cancelled"
+    assert one(conn, "SELECT status FROM outbox WHERE intent_type = 'cancel'") == "delivered"
+    assert one(conn, "SELECT count(*) FROM checkpoints") == 0
+
+
+@pytest.mark.parametrize("intent", ["resume", "cancel"])
+def test_an_intent_for_a_task_that_moved_on_writes_nothing(
+    url: str, conn: psycopg.Connection, intent: str
+) -> None:
+    task = seed(conn, state="cancelled")
+    conn.execute("UPDATE outbox SET status = 'delivered', delivered_at = now()")
+    conn.execute(
+        "INSERT INTO outbox (task_id, intent_type, max_attempts) VALUES (%s, %s, 5)", (task, intent)
+    )
+    assert work(url, conn)
+    assert one(conn, "SELECT version FROM tasks") == 0
+    assert one(conn, "SELECT count(*) FROM task_events") == 1
+    assert rows(conn, "SELECT status FROM outbox") == [("delivered",), ("delivered",)]
+
+
+class Stealing(MockModel):
+    """Another worker takes over the job while this one runs it."""
+
+    def __init__(self, url: str, steps: list[Step]) -> None:
+        super().__init__(steps)
+        self.url = url
+
+    def execute(self, step: Step) -> str:
+        with psycopg.connect(self.url, autocommit=True) as other:
+            other.execute("UPDATE outbox SET lease_owner = 'worker-2'")
+        return super().execute(step)
+
+
+def test_a_worker_that_lost_its_lease_writes_nothing(url: str, conn: psycopg.Connection) -> None:
+    seed(conn, max_attempts=1)
+    model = Stealing(url, [Step("one"), Step("two")])
+    assert work(url, conn, model)
+
+    assert len(model.executed) == 1
+    assert one(conn, "SELECT state FROM tasks") == "running"
+    assert one(conn, "SELECT status, lease_owner FROM outbox") == ("claimed", "worker-2")

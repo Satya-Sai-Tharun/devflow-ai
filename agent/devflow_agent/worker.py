@@ -1,8 +1,9 @@
-"""Runs accepted tasks: claims `dispatch` outbox rows, runs the graph, records the outcome.
+"""Runs accepted tasks: claims outbox rows, runs the graph, records the outcome.
 
 Writes the same rows as backend/src/decisions.rs. Every task write first locks the task
 row, then touches `outbox`: the API's order, so the two never deadlock. The claim touches
-`outbox` only, and no transaction is open while the graph runs.
+`outbox` only, and no transaction is open while the graph runs. Overdue approval gates are
+expired here (sweep) and nowhere else.
 
 Run with `python -m devflow_agent.worker`; DEVFLOW_DATABASE_URL names the database.
 """
@@ -19,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import psycopg
+from langgraph.types import Command
 from psycopg.types.json import Jsonb
 
 from devflow_agent.checkpoint import postgres_checkpointer
@@ -30,6 +32,8 @@ LOGGER = logging.getLogger(__name__)
 LEASE_SECONDS = 300.0  # must outlast one graph run, or a second worker reclaims the job
 BACKOFF_SECONDS = 30.0
 POLL_SECONDS = 2.0
+APPROVAL_HOURS = 24  # accepted default, docs/API_CONTRACTS.md section 6.4
+DEMO_SCOPE = "demo:no_side_effect"  # the mock model's gated step changes nothing
 
 EDGES = {
     (edge["from"], edge["to"], reason)
@@ -57,6 +61,11 @@ class Task:
     attempt: int
     attempt_id: int | None
     description: str
+    cancel_requested: bool
+
+
+class LeaseLost(Exception):
+    """Another worker took the job over, or it is gone: this worker must write nothing."""
 
 
 def connect(url: str) -> psycopg.Connection:
@@ -72,7 +81,7 @@ def claim(conn: psycopg.Connection, worker: str, lease_seconds: float) -> Job | 
     row = conn.execute(
         "UPDATE outbox SET status = 'claimed', attempt_count = attempt_count + 1, "
         "claimed_at = now(), lease_owner = %s, lease_expires_at = now() + make_interval(secs => %s) "
-        "WHERE id = (SELECT id FROM outbox WHERE intent_type = 'dispatch' AND "
+        "WHERE id = (SELECT id FROM outbox WHERE "
         "((status = 'pending' AND next_attempt_at <= now()) "
         "OR (status = 'claimed' AND lease_expires_at <= now())) "
         "ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) "
@@ -85,8 +94,8 @@ def claim(conn: psycopg.Connection, worker: str, lease_seconds: float) -> Job | 
 def lock_task(conn: psycopg.Connection, task_id: int) -> Task | None:
     """Call inside a transaction; the lock holds until it ends."""
     row = conn.execute(
-        "SELECT id, public_id, state, attempt_count, current_attempt_id, description "
-        "FROM tasks WHERE id = %s FOR UPDATE",
+        "SELECT id, public_id, state, attempt_count, current_attempt_id, description, "
+        "cancel_requested_at IS NOT NULL FROM tasks WHERE id = %s FOR UPDATE",
         (task_id,),
     ).fetchone()
     return Task(*row) if row else None
@@ -206,42 +215,145 @@ def give_up(conn: psycopg.Connection, job: Job, worker: str, code: str) -> None:
     """Dead-letters the job; a running task fails instead of staying running."""
     with conn.transaction():
         task = lock_task(conn, job.task_id)
-        if task is not None and task.state == "running":
-            advance(conn, task, "failed", "retries_exhausted")
-        conn.execute(
+        ours = conn.execute(
             "UPDATE outbox SET status = 'dead_letter', dead_lettered_at = now(), "
-            f"last_error_code = %s {OURS}",
+            f"last_error_code = %s {OURS} RETURNING id",
             (code, job.id, worker),
-        )
+        ).fetchone()
+        if ours and task is not None and task.state == "running":
+            advance(conn, task, "failed", "retries_exhausted")
 
 
-def run_graph(graph: Any, task: Task) -> dict[str, Any]:
-    """Continues the task's thread from its last checkpoint, so redelivery is harmless."""
-    config = {"configurable": {"thread_id": str(task.public_id)}}
+def heartbeat(conn: psycopg.Connection, job: Job, worker: str, lease_seconds: float) -> bool:
+    """Extends the lease; False once the task should stop. Raises LeaseLost."""
+    # ponytail: renewed between graph nodes only; one step longer than the lease loses it.
+    row = conn.execute(
+        f"UPDATE outbox SET lease_expires_at = now() + make_interval(secs => %s) {OURS} "
+        "RETURNING (SELECT state = 'running' AND cancel_requested_at IS NULL "
+        "FROM tasks WHERE id = outbox.task_id)",
+        (lease_seconds, job.id, worker),
+    ).fetchone()
+    if row is None:
+        raise LeaseLost
+    return bool(row[0])
+
+
+def pause(conn: psycopg.Connection, task: Task, gate: dict[str, Any]) -> None:
+    """Opens the gate the graph waits at, under the graph's own approval ID."""
+    approval_id = uuid.UUID(gate["approval_id"])
+    row = conn.execute(
+        "INSERT INTO approvals (task_id, attempt_id, public_id, requested_action, "
+        "requested_scope, requested_by_type, expires_at) "
+        "VALUES (%s, %s, %s, %s, %s, 'worker', now() + make_interval(hours => %s)) "
+        f"RETURNING {TIMESTAMP.format('requested_at')}, {TIMESTAMP.format('expires_at')}",
+        (task.id, task.attempt_id, approval_id, gate["action"], Jsonb(DEMO_SCOPE), APPROVAL_HOURS),
+    ).fetchone()
+    assert row is not None
+    advance(conn, task, "needs_approval")
+    payload = {
+        "approval_id": "appr_" + approval_id.hex,
+        "scope": DEMO_SCOPE,
+        "requested_at": row[0],
+        "expires_at": row[1],
+        "summary": gate["action"][:200],
+    }
+    event(conn, task, "approval.requested", payload)
+
+
+def sweep(conn: psycopg.Connection) -> int:
+    """Fails tasks whose gate expired undecided: the only place expiry is judged."""
+    overdue = conn.execute(
+        "SELECT a.task_id FROM approvals a JOIN tasks t ON t.id = a.task_id "
+        "WHERE t.state = 'needs_approval' AND a.decision IS NULL AND a.expired_at IS NULL "
+        "AND a.expires_at <= now() ORDER BY a.expires_at LIMIT 100"
+    ).fetchall()
+    expired = 0
+    for (task_id,) in overdue:
+        with conn.transaction():
+            task = lock_task(conn, task_id)
+            if task is None or task.state != "needs_approval":
+                continue  # decided or cancelled meanwhile
+            row = conn.execute(
+                "UPDATE approvals SET expired_at = now() WHERE task_id = %s AND decision IS NULL "
+                "AND expired_at IS NULL AND expires_at <= now() "
+                f"RETURNING public_id, requested_scope, {TIMESTAMP.format('expired_at')}",
+                (task_id,),
+            ).fetchone()
+            if row is None:
+                continue
+            payload = {"approval_id": "appr_" + row[0].hex, "expired_at": row[2], "scope": row[1]}
+            event(conn, task, "approval.expired", payload)
+            advance(conn, task, "failed", "approval_expired")
+            expired += 1
+    return expired
+
+
+def approved(conn: psycopg.Connection, task: Task, gate: dict[str, Any]) -> Command | None:
+    """The API's recorded approval of this gate, if any; its timing is not re-judged."""
+    row = conn.execute(
+        "SELECT decided_by FROM approvals WHERE task_id = %s AND public_id = %s "
+        "AND decision = 'approved'",
+        (task.id, uuid.UUID(gate["approval_id"])),
+    ).fetchone()
+    if row is None:
+        return None
+    answer = {"approval_id": gate["approval_id"], "decision": "approved", "decided_by": str(row[0])}
+    return Command(resume=answer)
+
+
+def run_graph(
+    conn: psycopg.Connection, graph: Any, task: Task, live: Any, config: dict[str, Any]
+) -> None:
+    """Continues the task's thread from its last checkpoint, so redelivery is harmless.
+
+    Stops between nodes once `live()` is False; the caller reads the outcome from the thread.
+    """
     snapshot = graph.get_state(config)
-    if snapshot.next:
-        return graph.invoke(None, config)
-    if snapshot.values:
-        return snapshot.values  # finished, but the outcome was never recorded
-    return graph.invoke({"task": task.description}, config)
+    if snapshot.next == ("approval",):
+        start: Any = approved(conn, task, snapshot.values["approval"])
+        if start is None:
+            return  # still waiting for a decision
+    elif snapshot.next:
+        start = None
+    elif snapshot.values:
+        return  # finished, but the outcome was never recorded
+    else:
+        start = {"task": task.description}
+    if not live():
+        return
+    for _ in graph.stream(start, config, stream_mode="updates"):
+        if not live():
+            return
 
 
-def dispatch(conn: psycopg.Connection, graph: Any, job: Job, worker: str) -> None:
+def dispatch(conn: psycopg.Connection, graph: Any, job: Job, worker: str, lease: float) -> None:
+    """Handles every intent: `dispatch` starts the task, `resume` continues it after an
+    approval, `cancel` only records the outcome."""
+    expected = ("queued", "running") if job.intent == "dispatch" else ("running",)
     with conn.transaction():
         task = lock_task(conn, job.task_id)
-        if task is None or task.state not in ("queued", "running"):
+        if task is None or task.state not in expected:
             deliver(conn, job, worker)  # cancelled, or otherwise moved on: nothing to do
             return
         if task.state == "queued":
             start(conn, task, worker)
-    values = run_graph(graph, task)
+    config = {"configurable": {"thread_id": str(task.public_id)}}
+    if job.intent != "cancel":
+        run_graph(conn, graph, task, lambda: heartbeat(conn, job, worker, lease), config)
+    snapshot = graph.get_state(config)
     with conn.transaction():
         task = lock_task(conn, job.task_id)
         if task is not None and task.state == "running":
-            status, reason = values.get("status"), values.get("terminal_reason")
-            if status not in ("completed", "failed"):
-                raise RuntimeError(f"unhandled graph outcome {status}")
-            advance(conn, task, status, reason, summary=str(values.get("report", "")))
+            values = snapshot.values
+            if task.cancel_requested:
+                advance(conn, task, "cancelled", "cancelled_by_request")
+            elif snapshot.next == ("approval",):
+                pause(conn, task, values["approval"])
+            elif snapshot.next or values.get("status") not in ("completed", "failed"):
+                raise RuntimeError("unhandled graph outcome")
+            else:
+                summary = str(values.get("report", ""))
+                advance(conn, task, values["status"], values.get("terminal_reason"), summary)
         deliver(conn, job, worker)
 
 
@@ -262,7 +374,9 @@ def run_once(
         give_up(conn, job, worker, "lease_expired")  # earlier workers died holding it
         return True
     try:
-        dispatch(conn, graph, job, worker)
+        dispatch(conn, graph, job, worker, lease_seconds)
+    except LeaseLost:
+        LOGGER.warning("job %s: lease lost, leaving it to its new owner", job.id)
     except Exception as error:  # noqa: BLE001 - detail may contain secrets: keep the type only.
         code = type(error).__name__
         LOGGER.warning("job %s failed (%s)", job.id, code)
@@ -280,6 +394,8 @@ def run(url: str, stop: threading.Event) -> None:
         # Mock model only: ADR 0005 is Proposed.
         graph = build_graph(MockModel([Step("plan the change")]), saver)
         while not stop.is_set():
+            if sweep(conn):
+                LOGGER.info("expired overdue approvals")
             if not run_once(conn, graph, worker):
                 stop.wait(POLL_SECONDS)
 

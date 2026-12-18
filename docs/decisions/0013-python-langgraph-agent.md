@@ -30,6 +30,16 @@ A graph with an in-memory checkpointer and tests. There is no running worker pro
 - Who owns the checkpoint tables. LangGraph's PostgreSQL checkpointer creates its own tables with `setup()`, which conflicts with SQLx migrations being the only schema path.
 - Whether the Python worker connects to PostgreSQL directly or through the Rust API.
 
+## Amendment (2026-12-19): the worker and how tasks reach it
+
+**Owner decision 2026-12-19.** The Python worker connects to PostgreSQL directly; it does not call the Rust API.
+
+- Accepted tasks reach it through the `outbox` table (ADR 0002). It claims `dispatch`, `resume` and `cancel` rows with `FOR UPDATE SKIP LOCKED` and a lease, holds no row lock while the graph runs, renews the lease between graph nodes, and marks a row `delivered`, or `dead_letter` at `max_attempts`.
+- It writes task state, `task_transitions`, `task_events`, `approvals` and `audit_events` itself, locking the task row first as `backend/src/decisions.rs` does. Its edges and terminal reasons are in `agent/devflow_agent/edges.json`, which a Rust test checks against the transition function.
+- An approval's ID is the UUIDv7 the graph stored before pausing; the `approvals` row holds the deadline. Only the worker's sweep of overdue gates expires one: the graph never re-judges a decision the API recorded.
+- The first two unresolved decisions above are settled: this amendment, and ADR 0014 (SQLx migrations own the checkpoint tables).
+- Lease, poll interval and backoff are **Proposed** values in `agent/devflow_agent/worker.py`. The model is still the mock (ADR 0005 Proposed). No Compose service or container image runs the worker yet.
+
 ## Alternatives considered
 
 - **Rust state machine (ADR 0012).** One language and one runtime, but checkpoint and resume logic is ours to write. Superseded by the owner's direction.
