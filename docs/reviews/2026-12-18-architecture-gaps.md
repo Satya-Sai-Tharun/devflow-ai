@@ -4,6 +4,8 @@ Date: 2026-12-18. Follows [`2026-12-18-repository-review.md`](2026-12-18-reposit
 
 > **Update, 2026-12-18:** the recommendation below to write the orchestrator in Rust was superseded by [ADR 0013](../decisions/0013-python-langgraph-agent.md): orchestration is Python with LangGraph. The rest of this snapshot is unchanged.
 
+> **Update, 2026-12-18:** the owner accepted the proposals on roles, cancellation, expiry and event sequencing ([ADR 0015](../decisions/0015-roles-cancellation-expiry-events.md)).
+
 ## Status of the earlier review
 
 | Finding | Status on 2026-12-18 |

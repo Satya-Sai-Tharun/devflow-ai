@@ -54,6 +54,8 @@ The repository layout and local Compose workflow are developer infrastructure. T
 
 ### PR-003 — Lifecycle integrity
 
+Local evidence, 2026-12-18: `cargo test --test task` checks every state pair and terminal reason against `backend/src/task.rs`. Nothing stores or serves tasks yet.
+
 | Field | Detail |
 |---|---|
 | **Requirement** | State transitions are validated centrally; invalid transitions are rejected and tested. |

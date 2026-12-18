@@ -66,6 +66,8 @@
 **Exit:** Reproducible setup and baseline checks.
 
 ## Milestone 2 — Core task domain
+Partly started: the lifecycle transition function and its tests are in `backend/src/task.rs`. The task model, history, schema and retry semantics are not built.
+
 - Resolve the schema gaps listed in `docs/reviews/2026-12-18-architecture-gaps.md`.
 - Implement task model and explicit lifecycle transition function.
 - Add task attempts, transition history, timestamps, and stable error semantics.
