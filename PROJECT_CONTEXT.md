@@ -2,7 +2,7 @@
 
 **Version:** 1.4
 **Status:** Repository-reconciled, with owner decisions recorded and the backend/frontend boundaries reflected. Supersedes v1.2 and earlier briefings.
-**Last reconciled:** 2026-12-18 on `feature/rust-backend`, based on `dev` at `fa80f94`; changes are uncommitted.
+**Last reconciled:** 2026-12-18, `dev` at `ad727a9` (not pushed).
 **Purpose:** A single portable briefing and navigation hub for any coding agent or human developer working on DevFlow AI.
 
 > **Read order for agents:** this file, then `AGENTS.md`, then the subject documents listed in [§4 Source of truth](#4-source-of-truth-model).
@@ -37,7 +37,7 @@ The problem it addresses is not simply "how to generate code." Developers using 
 
 ## 2. Verified repository state
 
-**Verified implementation base:** `dev` at `fa80f94`. The Rust port and documentation update are uncommitted on `feature/rust-backend`; verify Git status before relying on them.
+**Verified implementation base:** `dev` at `ad727a9`. Verify Git status before relying on later changes.
 
 | Fact | Verified value |
 |---|---|
@@ -385,7 +385,7 @@ Record durable decisions as ADRs in `docs/decisions/NNNN-short-title.md` contain
 ## 12. Current status and next step
 
 - The owner has approved the MVP direction in [§3](#3-owner-approved-mvp-direction), including the 2026-12-18 move to Rust and Tauri.
-- The Rust API foundation is on `feature/rust-backend`. Product workflows and the app remain unimplemented.
+- The Rust API foundation and an unconnected LangGraph graph (`agent/`) are on `dev`. Product workflows and the app remain unimplemented.
 - Implementation status, Git state, package managers, dependencies, and measurements must always be verified locally.
 - **No production-readiness, security-audit, or performance claim is implied by this document.**
 

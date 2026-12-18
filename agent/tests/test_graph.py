@@ -4,7 +4,7 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
-from devflow_agent.graph import MockModel, Step, build_graph
+from devflow_agent.graph import MockModel, Step, build_graph, expire_if_overdue, resume
 
 SAFE = Step("read the repository")
 RISKY = Step("write to the repository", consequential=True)
@@ -130,3 +130,61 @@ def test_malformed_decision_keeps_waiting_then_accepts_the_real_one(answer: obje
     assert still_paused["__interrupt__"]
     assert model.executed == []
     assert decide(graph, config, still_paused, "approved")["status"] == "completed"
+
+
+def answer_for(paused: Any, **changes: Any) -> dict[str, Any]:
+    request = paused["__interrupt__"][0].value
+    base = {"approval_id": request["approval_id"], "decision": "approved", "decided_by": "user-1"}
+    return {**base, **changes}
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"approval_id": ""}, {"decision": "yes"}, {"decision": "expired"}, {"decided_by": ""}],
+)
+def test_resume_refuses_an_incomplete_decision(changes: dict[str, Any]) -> None:
+    model = MockModel([RISKY])
+    graph, config, paused = start(model)
+    with pytest.raises(ValueError):
+        resume(graph, config, answer_for(paused, **changes))
+    assert model.executed == []
+
+
+@pytest.mark.parametrize("answer", [None, 42])
+def test_resume_refuses_a_non_mapping(answer: object) -> None:
+    graph, config, _ = start(MockModel([RISKY]))
+    with pytest.raises(ValueError):
+        resume(graph, config, answer)
+
+
+def test_resume_records_who_decided() -> None:
+    model = MockModel([RISKY])
+    graph, config, paused = start(model)
+    state = resume(graph, config, answer_for(paused))
+    assert (state["status"], state["decided_by"]) == ("completed", "user-1")
+
+
+def test_resume_refuses_a_thread_that_is_not_waiting() -> None:
+    graph, config, paused = start(MockModel([RISKY]))
+    answer = answer_for(paused)
+    resume(graph, config, answer)
+    with pytest.raises(ValueError):
+        resume(graph, config, answer)
+
+
+def test_overdue_approval_is_expired_without_a_human() -> None:
+    model = MockModel([RISKY])
+    graph, config, _ = start(model)
+    state = expire_if_overdue(graph, config, now=1000.0 + 86400)
+    assert state is not None
+    assert (state["status"], state["terminal_reason"]) == ("failed", "approval_expired")
+    assert state["decided_by"] == "system"
+    assert model.executed == []
+
+
+def test_expiry_leaves_other_threads_alone() -> None:
+    graph, config, _ = start(MockModel([RISKY]))
+    assert expire_if_overdue(graph, config, now=1000.0) is None
+    assert graph.get_state(config).next == ("approval",)
+    done, done_config, _ = start(MockModel([SAFE]))
+    assert expire_if_overdue(done, done_config, now=1e12) is None

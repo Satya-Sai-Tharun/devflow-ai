@@ -33,7 +33,7 @@
 
 | Decision | ADR | Status | Must be resolved before | Why this early |
 |---|---|---|---|---|
-| Runtime versions and package managers | [0007](docs/decisions/0007-runtime-and-package-managers.md) | **Accepted** | Any scaffolding, lockfile, or CI | Rust with `cargo` (amended by 0012); Node 22 LTS + `pnpm` for the UI; single monorepo |
+| Runtime versions and package managers | [0007](docs/decisions/0007-runtime-and-package-managers.md) | **Accepted** | Any scaffolding, lockfile, or CI | Rust with `cargo` (amended by 0012); Python 3.12 with `uv` for `agent/` (0013); Node 22 LTS + `pnpm` for the UI; single monorepo |
 | Authentication and tenancy | [0003](docs/decisions/0003-auth-and-tenancy.md) | **Accepted** | **Milestone 2 schema**, not only Milestone 3 | Argon2id + revocable opaque sessions; scoped PATs for the CLI; **workspace** is the isolation boundary with an owning user. Determines the workspace/owner columns and every scope predicate. **Workspace membership roles still need documenting** before access control is implemented |
 | Database identity, migrations, and data access | [0008](docs/decisions/0008-database-identity-and-migrations.md), [0011](docs/decisions/0011-data-access-layer.md) | **Accepted** | Milestone 2 schema | Internal `bigint` PK + public UUIDv7 `public_id`; SQLx and SQLx migrations (amended by 0012). The ORM choice now has an owning ADR (0011), which previously it did not |
 | Durable job dispatch and recovery | [0002](docs/decisions/0002-durable-job-dispatch.md) | **Accepted** | **Milestone 2 schema** (outbox), enforced in Milestone 5 | PostgreSQL transactional outbox; at-least-once; idempotent; bounded retries; audited dead-letter re-drive. **Redis deferred and never required for correctness.** Freezes the outbox status vocabulary (`pending`, `claimed`, `delivered`, `dead_letter`) |
@@ -61,7 +61,7 @@
 - Minimal CI added on 2026-12-18 (`.github/workflows/ci.yml`); it has not run yet.
 - The documentation validator ([`tools/validate-docs.ps1`](tools/validate-docs.ps1)) is a job in that workflow.
 
-**Current status:** The API foundation was ported to Rust on `feature/rust-backend`. CI has not run yet, so Milestone 1 is not complete.
+**Current status:** The Rust API foundation and the agent graph are on `dev` (not pushed). CI has not run yet, so Milestone 1 is not complete.
 
 **Exit:** Reproducible setup and baseline checks.
 
@@ -96,6 +96,8 @@
 **Exit:** Core flows work against the shared API contract on web and on each of the four platforms.
 
 ## Milestone 5 — Durable background execution and orchestration
+Partly started: `agent/` has the staged graph, approval pause, resume and expiry with an in-memory checkpointer and mock adapter. No item below is complete.
+
 - Choose and document queue, transactional dispatch/outbox, retry, and recovery design.
 - Add worker lifecycle and bounded concurrency.
 - Implement minimal checkpointed stages: plan, execute placeholder/safe adapter, verify, report.
