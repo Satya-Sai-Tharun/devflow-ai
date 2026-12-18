@@ -15,17 +15,18 @@ use crate::extract::JsonBody;
 
 const PROMPT_LIMIT: usize = 10_000;
 /// Proposed; bounded retries are required (ADR 0002) but no number is decided.
-const DISPATCH_ATTEMPTS: i16 = 5;
+pub(crate) const DISPATCH_ATTEMPTS: i16 = 5;
 
 #[derive(sqlx::FromRow)]
-struct Row {
-    public_id: Uuid,
-    state: String,
+pub(crate) struct Row {
+    pub(crate) public_id: Uuid,
+    pub(crate) state: String,
     attempt_count: i32,
     created_at: String,
     updated_at: String,
     started_at: Option<String>,
     finished_at: Option<String>,
+    cancel_requested_at: Option<String>,
 }
 
 /// Every read joins membership, so another workspace's task does not exist.
@@ -33,20 +34,32 @@ const SELECT: &str = "SELECT t.public_id, t.state, t.attempt_count, \
     to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS created_at, \
     to_char(t.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS updated_at, \
     to_char(t.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS started_at, \
-    to_char(t.finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS finished_at \
+    to_char(t.finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS finished_at, \
+    to_char(t.cancel_requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS cancel_requested_at \
     FROM tasks t JOIN workspace_members m ON m.workspace_id = t.workspace_id AND m.user_id = $1";
 
-fn public(id: Uuid) -> String {
-    format!("task_{}", id.simple())
+pub(crate) fn public(prefix: &str, id: Uuid) -> String {
+    format!("{prefix}{}", id.simple())
 }
 
-fn parse(id: &str) -> Option<Uuid> {
-    let hex = id.strip_prefix("task_").filter(|hex| hex.len() == 32)?;
+pub(crate) fn parse(id: &str, prefix: &str) -> Option<Uuid> {
+    let hex = id.strip_prefix(prefix).filter(|hex| hex.len() == 32)?;
     Uuid::try_parse(hex).ok()
 }
 
+/// Confirmed only once the task is actually `cancelled`.
+pub(crate) fn cancellation(row: &Row) -> Value {
+    let confirmed = row.state == "cancelled";
+    json!({
+        "requested": row.cancel_requested_at.is_some(),
+        "requested_at": row.cancel_requested_at,
+        "confirmed": confirmed,
+        "confirmed_at": row.finished_at.as_ref().filter(|_| confirmed),
+    })
+}
+
 fn summary(row: &Row) -> Value {
-    let id = public(row.public_id);
+    let id = public("task_", row.public_id);
     json!({
         "task_id": id,
         "status": row.state,
@@ -57,7 +70,7 @@ fn summary(row: &Row) -> Value {
     })
 }
 
-async fn find(pool: &PgPool, user: i64, id: Uuid) -> Result<Row, ApiError> {
+pub(crate) async fn find(pool: &PgPool, user: i64, id: Uuid) -> Result<Row, ApiError> {
     let sql = sqlx::AssertSqlSafe(format!("{SELECT} WHERE t.public_id = $2"));
     sqlx::query_as::<_, Row>(sql)
         .bind(user)
@@ -149,7 +162,9 @@ pub async fn create(
                 "INSERT INTO task_transitions (task_id, to_state, actor_type, actor_id) \
                  VALUES ($1, 'queued', 'user', $2)",
                 "INSERT INTO task_events (task_id, seq, event_type, actor, to_state) \
-                 VALUES ($1, 1, 'task.status_changed', 'user:' || $2::text, 'queued')",
+                 SELECT $1, 1, 'task.status_changed', \
+                     'principal_' || replace(public_id::text, '-', ''), 'queued' \
+                 FROM users WHERE id = $2",
                 "INSERT INTO audit_events (actor_type, actor_id, action, target_type, target_id, task_id, outcome) \
                  VALUES ('user', $2, 'task.created', 'task', $1, $1, 'success')",
             ] {
@@ -194,15 +209,44 @@ pub async fn get(
     State(pool): State<PgPool>,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    let id = parse(&id).ok_or(ApiError::NOT_FOUND)?;
+    let id = parse(&id, "task_").ok_or(ApiError::NOT_FOUND)?;
     let row = find(&pool, principal.user_id, id).await?;
     let mut body = summary(&row);
     body["attempt"] = json!(row.attempt_count);
     body["started_at"] = json!(row.started_at);
     body["finished_at"] = json!(row.finished_at);
-    body["pending_approval"] = Value::Null;
+    body["cancellation"] = cancellation(&row);
+    body["pending_approval"] = pending_approval(&pool, id).await?;
     body["result"] = Value::Null;
     Ok(Json(body))
+}
+
+/// The gate still open for a decision. The caller has already checked task access.
+async fn pending_approval(pool: &PgPool, task: Uuid) -> Result<Value, ApiError> {
+    let gate: Option<(Uuid, String, String, sqlx::types::Json<Value>, String)> = sqlx::query_as(
+        "SELECT a.public_id, \
+             to_char(a.requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'), \
+             to_char(a.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'), \
+             a.requested_scope, a.requested_action \
+         FROM approvals a JOIN tasks t ON t.id = a.task_id \
+         WHERE t.public_id = $1 AND t.state = 'needs_approval' AND a.decision IS NULL \
+             AND a.expired_at IS NULL AND a.expires_at > now() \
+         ORDER BY a.id DESC LIMIT 1",
+    )
+    .bind(task)
+    .fetch_optional(pool)
+    .await?;
+    Ok(
+        gate.map_or(Value::Null, |(id, requested, expires, scope, summary)| {
+            json!({
+                "approval_id": public("appr_", id),
+                "requested_at": requested,
+                "expires_at": expires,
+                "scope": scope.0,
+                "summary": summary,
+            })
+        }),
+    )
 }
 
 #[derive(Deserialize)]
@@ -220,7 +264,9 @@ pub async fn list(
     let size = page.page_size.unwrap_or(20).clamp(1, 100);
     let after = match page.cursor.as_deref() {
         None => None,
-        Some(cursor) => Some(parse(cursor).ok_or(ApiError::invalid("cursor is not valid."))?),
+        Some(cursor) => {
+            Some(parse(cursor, "task_").ok_or(ApiError::invalid("cursor is not valid."))?)
+        }
     };
     // public_id is a UUIDv7, so its order is creation order.
     let sql = sqlx::AssertSqlSafe(format!(
@@ -237,7 +283,7 @@ pub async fn list(
     let next = rows
         .last()
         .filter(|_| has_more)
-        .map(|row| public(row.public_id));
+        .map(|row| public("task_", row.public_id));
     Ok(Json(json!({
         "items": rows.iter().map(summary).collect::<Vec<_>>(),
         "page": {"next_cursor": next, "has_more": has_more},

@@ -90,7 +90,7 @@ The designs below are **Proposed** except where migration 0003 implements them (
 | `budget_exhausted` | `failed` | Step, time, token, or cost ceiling reached |
 | `policy_denied` | `failed` | A tool or action was denied by policy and the task could not continue |
 | `internal_error` | `failed` | Unrecoverable internal failure |
-| `cancelled_by_request` | `cancelled` | Worker confirmed cancellation requested by an authorized principal |
+| `cancelled_by_request` | `cancelled` | Cancellation requested by an authorized principal took effect: confirmed by the worker, or at once when no worker held the task (ADR 0015) |
 
 Enforce with a `CHECK` constraint over the allowed code set, and a paired constraint that a terminal `state` requires a non-null `terminal_reason`. Expiry and rejection use **distinct** codes so that timeout is observable as its own outcome rather than hidden inside a generic failure.
 
@@ -179,7 +179,7 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 | `requested_by` | `bigint` | yes | FK → `users.id` when a user requested it |
 | `requested_at` | `timestamptz` | no | Default `now()` |
 | `expires_at` | `timestamptz` | yes | An expired request cannot be approved |
-| `decision` | `text` | yes | CHECK in (`approved`,`rejected`); null while pending |
+| `decision` | `text` | yes | CHECK in (`approved`,`rejected`,`superseded`); null while pending |
 | `decided_by` | `bigint` | yes | FK → `users.id`; **must** be a human-authorized user |
 | `decided_at` | `timestamptz` | yes | |
 | `decision_reason` | `text` | yes | Human-supplied reason; the machine-readable outcome code lives on the task/transition (`approval_rejected`, `approval_expired`) |
@@ -279,13 +279,14 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 
 ### Core tables (implemented)
 
-[`../backend/migrations/0003_core_tasks.sql`](../backend/migrations/0003_core_tasks.sql) creates `users`, `workspaces`, `workspace_members`, `tasks`, `task_attempts`, `task_transitions`, `task_steps`, `approvals`, `audit_events`, `task_events` and `outbox`. Task submission writes and reads them; no worker does. Where the migration differs from the sketches in this section, the migration is what exists:
+[`../backend/migrations/0003_core_tasks.sql`](../backend/migrations/0003_core_tasks.sql) creates `users`, `workspaces`, `workspace_members`, `tasks`, `task_attempts`, `task_transitions`, `task_steps`, `approvals`, `audit_events`, `task_events` and `outbox`. Task submission, reads, cancel and approval use them; no worker does. Where the migration differs from the sketches in this section, the migration is what exists:
 
 - `public_id` has no database default, because PostgreSQL 17 cannot generate UUIDv7; the application supplies it.
 - Deleting a task cascades to its rows. `audit_events.task_id` is not a foreign key, so the audit fact survives.
 - History tables refuse `UPDATE`. They do not refuse `DELETE`, which waits for a least-privilege database role; anonymising an audit row will need the trigger lifted by that procedure.
 - Migration `0004_auth.sql` adds `sessions`, `idempotency_keys` and sign-in columns on `users`. The personal data is `users.username` (to sign in) and `display_name` (to show who acted); passwords and session tokens are stored only as hashes.
 - Idempotency keys live as long as their task.
+- Migration `0005_decisions.sql` adds `approvals.public_id` (external form `appr_<hex>`) and the decision value `superseded`, set when a paused task is cancelled. A cancelled task's open outbox rows are deleted, because `dead_letter` means a failure needing recovery. Cancel and approval lock the task row before writing its events, and the worker must do the same.
 - Artifacts, tool invocations and personal access tokens have no tables.
 
 ### 3.9 Proposed tables conditioned on unresolved decisions

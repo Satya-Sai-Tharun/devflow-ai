@@ -16,6 +16,25 @@ pub enum State {
 }
 
 impl State {
+    pub fn parse(text: &str) -> Option<Self> {
+        use State::*;
+        [
+            Queued,
+            Running,
+            NeedsApproval,
+            Completed,
+            Failed,
+            Cancelled,
+            Blocked,
+        ]
+        .into_iter()
+        .find(|state| state.as_str() == text)
+    }
+
+    pub fn is_terminal(self) -> bool {
+        matches!(self, Self::Completed | Self::Failed | Self::Cancelled)
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Queued => "queued",

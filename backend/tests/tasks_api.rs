@@ -103,6 +103,14 @@ async fn every_task_route_requires_a_session(pool: PgPool) {
             ("GET", "/api/v1/tasks"),
             ("GET", "/api/v1/tasks/task_00000000000000000000000000000000"),
             ("POST", "/api/v1/tasks"),
+            (
+                "POST",
+                "/api/v1/tasks/task_00000000000000000000000000000000/cancel",
+            ),
+            (
+                "POST",
+                "/api/v1/tasks/task_00000000000000000000000000000000/approval",
+            ),
             ("DELETE", "/api/v1/session"),
         ] {
             let body = (method == "POST").then(|| json!({"prompt": "x"}));
@@ -310,4 +318,259 @@ async fn accounts_need_a_long_password_and_a_new_name(pool: PgPool) {
     assert!(auth::create_user(&pool, "a b", PASSWORD).await.is_err());
     auth::create_user(&pool, "alice", PASSWORD).await.unwrap();
     assert!(auth::create_user(&pool, "ALICE", PASSWORD).await.is_err());
+}
+
+// ---- cancel and approval. No worker exists, so states and gates are seeded. ----
+
+async fn exec(pool: &PgPool, sql: &'static str) {
+    sqlx::query(sql).execute(pool).await.unwrap();
+}
+
+async fn number(pool: &PgPool, sql: &'static str) -> i64 {
+    sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+}
+
+/// Submits a task and returns its path.
+async fn submit(app: &Router, cookie: &str, key: &str) -> String {
+    let reply = create(app, cookie, key, "Fix the bug").await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED);
+    format!("/api/v1/tasks/{}", reply.body["task_id"].as_str().unwrap())
+}
+
+async fn cancel(app: &Router, cookie: &str, task: &str) -> Reply {
+    let path = format!("{task}/cancel");
+    send(app, "POST", &path, Some(cookie), None, Some(json!({}))).await
+}
+
+async fn decide(app: &Router, cookie: &str, task: &str, approval: &str, decision: &str) -> Reply {
+    let path = format!("{task}/approval");
+    let body = json!({"approval_id": approval, "decision": decision});
+    send(app, "POST", &path, Some(cookie), None, Some(body)).await
+}
+
+async fn read(app: &Router, cookie: &str, task: &str) -> Value {
+    send(app, "GET", task, Some(cookie), None, None).await.body
+}
+
+/// Pauses the task at a gate, as the worker would. Returns the approval ID.
+async fn gate(pool: &PgPool, task: &str, expires_in: &str) -> String {
+    let public = sqlx::types::Uuid::try_parse(task.rsplit('_').next().unwrap()).unwrap();
+    let id: i64 = sqlx::query_scalar(
+        "UPDATE tasks SET state = 'needs_approval', started_at = now() WHERE public_id = $1 RETURNING id",
+    )
+    .bind(public)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let approval = sqlx::types::Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO approvals (public_id, task_id, requested_action, requested_scope, requested_by_type, expires_at) \
+         VALUES ($1, $2, 'Apply patch', '\"tool:repository.write\"', 'worker', now() + $3::interval)",
+    )
+    .bind(approval)
+    .bind(id)
+    .bind(expires_in)
+    .execute(pool)
+    .await
+    .unwrap();
+    format!("appr_{}", approval.simple())
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn cancelling_an_unclaimed_task_finishes_it_at_once(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    let task = submit(&app, &cookie, "k1").await;
+
+    // A bare POST is what a cross-origin form can send.
+    let path = format!("{task}/cancel");
+    let bare = send(&app, "POST", &path, Some(&cookie), None, None).await;
+    assert_eq!(bare.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+
+    let reply = cancel(&app, &cookie, &task).await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "{}", reply.body);
+    assert_eq!(reply.body["status"], "cancelled");
+    assert_eq!(reply.body["cancellation"]["confirmed"], true);
+    let snapshot = read(&app, &cookie, &task).await;
+    assert!(snapshot["finished_at"].is_string());
+    assert_eq!(snapshot["cancellation"], reply.body["cancellation"]);
+    let pending = "SELECT count(*) FROM outbox WHERE status IN ('pending', 'claimed')";
+    assert_eq!(number(&pool, pending).await, 0);
+
+    let again = cancel(&app, &cookie, &task).await;
+    assert_eq!(again.status, StatusCode::CONFLICT);
+    assert_eq!(again.body["error"]["code"], "conflict_task_terminal");
+    assert_eq!(again.body["error"]["meta"]["current_state"], "cancelled");
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn cancelling_a_running_task_only_records_the_request(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    let task = submit(&app, &cookie, "k1").await;
+    exec(
+        &pool,
+        "UPDATE tasks SET state = 'running', started_at = now()",
+    )
+    .await;
+
+    let first = cancel(&app, &cookie, &task).await;
+    assert_eq!(first.status, StatusCode::ACCEPTED, "{}", first.body);
+    assert_eq!(first.body["status"], "running");
+    assert_eq!(first.body["cancellation"]["requested"], true);
+    assert_eq!(first.body["cancellation"]["confirmed"], false);
+    let again = cancel(&app, &cookie, &task).await;
+    assert_eq!(again.body, first.body);
+    let intents = "SELECT count(*) FROM outbox WHERE intent_type = 'cancel'";
+    assert_eq!(number(&pool, intents).await, 1);
+    let events =
+        "SELECT count(*) FROM task_events WHERE event_type = 'task.cancellation_requested'";
+    assert_eq!(number(&pool, events).await, 1);
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn cancel_and_approval_respect_workspace_and_role(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let alice = signed_in(&pool, &app, "alice").await;
+    let bob = signed_in(&pool, &app, "bob").await;
+    let task = submit(&app, &alice, "k1").await;
+    let approval = gate(&pool, &task, "1 hour").await;
+
+    for reply in [
+        cancel(&app, &bob, &task).await,
+        decide(&app, &bob, &task, &approval, "approve").await,
+    ] {
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    }
+    exec(
+        &pool,
+        "INSERT INTO workspace_members (workspace_id, user_id, role) \
+         SELECT t.workspace_id, u.id, 'viewer' FROM tasks t, users u WHERE u.username = 'bob'",
+    )
+    .await;
+    for reply in [
+        cancel(&app, &bob, &task).await,
+        decide(&app, &bob, &task, &approval, "approve").await,
+    ] {
+        assert_eq!(reply.status, StatusCode::FORBIDDEN);
+    }
+    assert_eq!(read(&app, &alice, &task).await["status"], "needs_approval");
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn approval_resumes_once_and_cannot_be_changed(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    let task = submit(&app, &cookie, "k1").await;
+    let approval = gate(&pool, &task, "1 hour").await;
+    let snapshot = read(&app, &cookie, &task).await;
+    assert_eq!(snapshot["pending_approval"]["approval_id"], approval);
+    assert_eq!(
+        snapshot["pending_approval"]["scope"],
+        "tool:repository.write"
+    );
+
+    let (first, second) = tokio::join!(
+        decide(&app, &cookie, &task, &approval, "approve"),
+        decide(&app, &cookie, &task, &approval, "approve"),
+    );
+    for reply in [&first, &second] {
+        assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+        assert_eq!(reply.body["status"], "running");
+        assert_eq!(reply.body["approval"]["decision"], "approve");
+    }
+    assert_eq!(first.body, second.body);
+    let resumes = "SELECT count(*) FROM outbox WHERE intent_type = 'resume'";
+    assert_eq!(number(&pool, resumes).await, 1);
+    let granted: Value = sqlx::query_scalar::<_, sqlx::types::Json<Value>>(
+        "SELECT payload FROM task_events WHERE event_type = 'approval.granted'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap()
+    .0;
+    assert_eq!(granted["approval_id"], approval);
+    assert_eq!(granted["scope"], "tool:repository.write");
+    assert_eq!(granted["decided_by"], first.body["approval"]["decided_by"]);
+    let audited = "SELECT count(*) FROM audit_events WHERE target_type = 'approval' \
+         AND payload ->> 'decision' = 'approve' AND payload ->> 'approval_id' LIKE 'appr_%'";
+    assert_eq!(number(&pool, audited).await, 1);
+    let reasoned = "SELECT count(*) FROM task_transitions WHERE reason = 'approval_granted'";
+    assert_eq!(number(&pool, reasoned).await, 1);
+    assert!(read(&app, &cookie, &task).await["pending_approval"].is_null());
+
+    let flipped = decide(&app, &cookie, &task, &approval, "reject").await;
+    assert_eq!(flipped.status, StatusCode::CONFLICT);
+    assert_eq!(
+        flipped.body["error"]["code"],
+        "conflict_approval_not_pending"
+    );
+    assert_eq!(flipped.body["error"]["meta"]["current_state"], "running");
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn rejection_fails_the_task_and_replays(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    let task = submit(&app, &cookie, "k1").await;
+    let approval = gate(&pool, &task, "1 hour").await;
+
+    let first = decide(&app, &cookie, &task, &approval, "reject").await;
+    assert_eq!(first.status, StatusCode::OK, "{}", first.body);
+    assert_eq!(first.body["status"], "failed");
+    let failed = "SELECT count(*) FROM tasks WHERE terminal_reason = 'approval_rejected'";
+    assert_eq!(number(&pool, failed).await, 1);
+    let again = decide(&app, &cookie, &task, &approval, "reject").await;
+    assert_eq!((again.status, &again.body), (StatusCode::OK, &first.body));
+    let flipped = decide(&app, &cookie, &task, &approval, "approve").await;
+    assert_eq!(flipped.body["error"]["code"], "conflict_task_terminal");
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn only_the_live_gate_of_this_task_can_be_decided(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    let overdue_task = submit(&app, &cookie, "k1").await;
+    let overdue = gate(&pool, &overdue_task, "-1 second").await;
+    let other_task = submit(&app, &cookie, "k2").await;
+    let other = gate(&pool, &other_task, "1 hour").await;
+
+    for (task, approval) in [
+        (&overdue_task, overdue.as_str()),
+        (&overdue_task, other.as_str()),
+        (&other_task, "appr_00000000000000000000000000000000"),
+    ] {
+        let reply = decide(&app, &cookie, task, approval, "approve").await;
+        assert_eq!(reply.status, StatusCode::CONFLICT, "{}", reply.body);
+        assert_eq!(reply.body["error"]["code"], "conflict_approval_not_pending");
+    }
+    assert!(read(&app, &cookie, &overdue_task).await["pending_approval"].is_null());
+    let decided = "SELECT count(*) FROM approvals WHERE decision IS NOT NULL";
+    assert_eq!(number(&pool, decided).await, 0);
+    let bad = decide(&app, &cookie, &other_task, &other, "maybe").await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST);
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn cancelling_a_paused_task_withdraws_its_gate(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    let task = submit(&app, &cookie, "k1").await;
+    let approval = gate(&pool, &task, "1 hour").await;
+
+    assert_eq!(
+        cancel(&app, &cookie, &task).await.body["status"],
+        "cancelled"
+    );
+    let open = "SELECT count(*) FROM approvals WHERE decision IS NULL AND expired_at IS NULL";
+    assert_eq!(number(&pool, open).await, 0);
+    let late = decide(&app, &cookie, &task, &approval, "approve").await;
+    assert_eq!(late.body["error"]["code"], "conflict_task_terminal");
 }

@@ -70,7 +70,7 @@ Local evidence, 2026-12-18: `cargo test --test task` checks every state pair and
 
 ### PR-004 — Shared API
 
-Local evidence, 2026-12-18: the HTTP API serves sign-in and task submit, read and list. No CLI or dashboard uses it yet.
+Local evidence, 2026-12-18: the HTTP API serves sign-in and task submit, read, list, cancel and approval. No CLI or dashboard uses it yet.
 
 | Field | Detail |
 |---|---|

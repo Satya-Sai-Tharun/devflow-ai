@@ -77,7 +77,7 @@ Partly started: the lifecycle transition function (`backend/src/task.rs`) and th
 **Exit:** Domain rules are test-covered and independent of web/CLI presentation.
 
 ## Milestone 3 — API contract and Rust CLI
-Partly started: session sign-in and task submit, read and list exist. Cancel, approve, personal access tokens and the Rust CLI do not, so the exit criterion is not met.
+Partly started: session sign-in and task submit, read, list, cancel and approval exist. Personal access tokens and the Rust CLI do not, so the exit criterion is not met.
 
 - Implement task submission, read, cancellation, and approval API contracts as appropriate.
 - Submission persists task and dispatch intent, then returns `202 Accepted`.

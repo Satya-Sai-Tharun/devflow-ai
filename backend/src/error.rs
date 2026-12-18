@@ -5,12 +5,16 @@ use axum::{Json, extract::Request, middleware::Next};
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::task::State;
+
 #[derive(Debug, Clone, Copy)]
 pub struct ApiError {
     pub status: StatusCode,
     pub code: &'static str,
     pub message: &'static str,
     pub retryable: bool,
+    /// Reported as `meta.current_state` on a lifecycle conflict.
+    pub current_state: Option<State>,
 }
 
 const fn error(status: StatusCode, code: &'static str, message: &'static str) -> ApiError {
@@ -19,6 +23,7 @@ const fn error(status: StatusCode, code: &'static str, message: &'static str) ->
         code,
         message,
         retryable: false,
+        current_state: None,
     }
 }
 
@@ -44,6 +49,16 @@ impl ApiError {
         "conflict_idempotency_key_reuse",
         "This Idempotency-Key was used for a different request.",
     );
+    pub const TASK_TERMINAL: Self = error(
+        StatusCode::CONFLICT,
+        "conflict_task_terminal",
+        "The task has already finished.",
+    );
+    pub const APPROVAL_NOT_PENDING: Self = error(
+        StatusCode::CONFLICT,
+        "conflict_approval_not_pending",
+        "That approval is not waiting for a decision.",
+    );
     pub const TOO_LARGE: Self = error(
         StatusCode::PAYLOAD_TOO_LARGE,
         "payload_too_large",
@@ -62,6 +77,11 @@ impl ApiError {
             "Something went wrong.",
         )
     };
+
+    pub const fn at(mut self, state: State) -> Self {
+        self.current_state = Some(state);
+        self
+    }
 
     pub const fn invalid(message: &'static str) -> Self {
         error(StatusCode::BAD_REQUEST, "validation_failed", message)
@@ -107,12 +127,15 @@ pub async fn request_id(request: Request, next: Next) -> Response {
 
     let mut response = next.run(request).await;
     if let Some(failure) = response.extensions().get::<ApiError>().copied() {
-        let body = json!({"error": {
+        let mut body = json!({"error": {
             "code": failure.code,
             "message": failure.message,
             "request_id": id,
             "retryable": failure.retryable,
         }});
+        if let Some(state) = failure.current_state {
+            body["error"]["meta"] = json!({"current_state": state.as_str()});
+        }
         response = (failure.status, Json(body)).into_response();
         if failure.status == StatusCode::UNAUTHORIZED {
             response
