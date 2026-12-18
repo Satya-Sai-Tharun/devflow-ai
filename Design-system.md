@@ -79,6 +79,16 @@ Define semantic variants for buttons (default, secondary, outline, ghost, destru
 - Avoid fixed widths that cause viewport overflow.
 - Keep focus visible and keyboard navigation predictable.
 
+## Platforms
+One UI ships to the web and, through Tauri 2, to Windows 11, macOS, Android, and iOS.
+
+- Touch targets are at least 44×44 px with at least 8 px between them; nothing depends on hover.
+- Respect safe-area insets and the on-screen keyboard; support the Android back action and the iOS swipe-back gesture.
+- Under 768 px use bottom navigation with at most five items; on desktop use a sidebar and keyboard shortcuts.
+- Follow the system light or dark setting and reduced-motion preference.
+- Approval screens show the exact action, scope and expiry without scrolling past the decision buttons, and never use swipe to approve.
+- Check each release on every shipped platform; system web views render differently.
+
 ## Accessibility
 - Target WCAG 2.2 AA where practical.
 - Use semantic HTML, labels, accessible names, logical heading order, visible focus, keyboard-operable controls, and sufficient contrast.
@@ -87,7 +97,7 @@ Define semantic variants for buttons (default, secondary, outline, ghost, destru
 - Confirm dialogs identify the action and consequence; destructive actions require clear confirmation where appropriate.
 
 ## Performance constraints
-- Prefer Server Components for static/initial content; use Client Components where interactivity requires them.
+- The app is a static export: render what is static at build time and fetch live data in Client Components.
 - Lazy-load expensive editors/graph visualizations.
 - Avoid unnecessary client dependencies and duplicated state.
 - Use stable keys and targeted state updates.

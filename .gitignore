@@ -8,16 +8,8 @@
 secrets/
 credentials.json
 
-# Python
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.venv/
-venv/
-.coverage
-htmlcov/
+# Rust
+target/
 
 # Node.js
 node_modules/

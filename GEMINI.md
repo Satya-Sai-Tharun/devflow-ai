@@ -7,11 +7,6 @@ protocol, engineering rules, documentation rules, security boundaries, and the
 required handoff format. Do not duplicate those rules here; treat this file as a
 pointer so the rules cannot drift apart.
 
-This repository contains **documentation and specifications only** — there is no
-application code, dependency manifest, test suite, migration, or CI. Verify that
-state yourself with `git status --short` and `git ls-files` before asserting
-anything about what exists.
-
 Start with `PROJECT_CONTEXT.md` for orientation and
 `docs/DOCUMENTATION_INDEX.md` to find which document is authoritative for the
 subject you are about to change.

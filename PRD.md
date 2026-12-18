@@ -13,9 +13,10 @@ Using multiple coding agents can create fragmented context, conflicting edits, i
 
 ## MVP interfaces and stack
 - Web dashboard: Next.js App Router, React, TypeScript, Tailwind CSS, shadcn/ui.
-- API: Python, FastAPI, Pydantic.
-- Workflow orchestration: LangGraph.
-- CLI: Python client using the same HTTP API as the dashboard.
+- API: Rust (Axum, Tokio, SQLx).
+- Workflow orchestration: Rust worker with a checkpointed state machine.
+- Platforms: web, Windows 11, macOS, Android, iOS (Tauri 2).
+- CLI: Rust client using the same HTTP API as the UI.
 - Durable data: PostgreSQL.
 - Redis: only where justified for queue coordination, caching, rate limiting, or ephemeral coordination.
 - Long-running agent work runs in a background worker, not in the task-submission request.
@@ -37,7 +38,7 @@ Using multiple coding agents can create fragmented context, conflicting edits, i
 - **PR-002 Task inspection:** Clients can retrieve the authoritative task state, timestamps, attempts, and permitted result details.
 - **PR-003 Lifecycle integrity:** State transitions are validated centrally; invalid transitions are rejected and tested.
 - **PR-004 Shared API:** Dashboard and CLI use the same API contract and authorization rules.
-- **PR-005 Background execution:** Long-running LangGraph workflows execute in a worker, independent of HTTP request lifetime.
+- **PR-005 Background execution:** Long-running agent workflows execute in a worker, independent of HTTP request lifetime.
 - **PR-006 Progress events:** Clients can receive task progress via SSE and recover by fetching the current task snapshot.
 - **PR-007 Approval:** Tasks can pause for an explicit human decision before configured consequential operations.
 - **PR-008 Cancellation and timeout:** Supported tasks can be cancelled; deadlines and timeout outcomes are visible.

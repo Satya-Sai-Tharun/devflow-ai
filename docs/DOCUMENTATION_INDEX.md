@@ -27,22 +27,23 @@ approval-outcome gap in `SPEC.md` stayed invisible (see [`decisions/0010`](decis
 |---|---|---|---|
 | Navigation, orientation, verified repo state, conflict rules | [`../PROJECT_CONTEXT.md`](../PROJECT_CONTEXT.md) | Current | Summarizes and links only; owns nothing else |
 | Product scope, users, goals, non-goals, requirements `PR-001`…`PR-015`, acceptance criteria, success metrics | [`../PRD.md`](../PRD.md) | Current | Requirements unchanged by this audit |
-| Task states, allowed transitions, externally observable behavior, error-semantics baseline | [`../SPEC.md`](../SPEC.md) | Current — **one open gap** | § Known gap: rejected/expired approval has no transition |
-| System components, boundaries, data flow, performance/reliability/security architecture, delivery sequence | [`../ARCHITECTURE.md`](../ARCHITECTURE.md) | Current | Backend exists under `backend/`; frontend is reserved and not scaffolded |
+| Task states, allowed transitions, externally observable behavior, error-semantics baseline | [`../SPEC.md`](../SPEC.md) | Current | Approval outcomes decided by ADR 0010 |
+| System components, boundaries, data flow, performance/reliability/security architecture, delivery sequence | [`../ARCHITECTURE.md`](../ARCHITECTURE.md) | Current | Rust backend under `backend/`; web and native app not scaffolded |
 | Future deployment operations and current server-readiness limits | [`DEPLOYMENT.md`](DEPLOYMENT.md) | Planning guidance | No production deployment configuration or security review exists |
 | HTTP conventions, error envelope, endpoint shapes, SSE protocol, versioning, caching | [`API_CONTRACTS.md`](API_CONTRACTS.md) | Current | Extends `SPEC.md`; extensions are flagged |
-| Agent adapters, workflow stages, execution bounds, failure handling, idempotency | [`AGENT_RUNTIME.md`](AGENT_RUNTIME.md) | Current | § 9.4 cross-references the open approval decision |
+| Agent adapters, workflow stages, execution bounds, failure handling, idempotency | [`AGENT_RUNTIME.md`](AGENT_RUNTIME.md) | Current | § 9.4 covers approval outcomes |
 | Data model, migrations, indexing, retention, data ownership | [`DATABASE.md`](DATABASE.md) | Current | No product-domain schema exists; the empty baseline migration is implemented, and DDL sketches remain illustrative |
 | Security baseline and review checklist | [`SECURITY.md`](SECURITY.md) | Current | Concise checklist; links to the threat model |
 | Threat analysis: assets, trust boundaries, STRIDE, AI-specific threats, `SR-01`…`SR-25`, test plan | [`THREAT_MODEL.md`](THREAT_MODEL.md) | Current | Authoritative for security *analysis* |
 | Test levels, quality gates, performance measurement protocol | [`TESTING.md`](TESTING.md) | Current | |
 | Performance budgets and benchmark protocol | [`PERFORMANCE.md`](PERFORMANCE.md) | Current | **Authoritative for budgets**; other docs must link here |
 | Visual tokens, components, states, accessibility, motion | [`../Design-system.md`](../Design-system.md) | Current | Tokens are provisional until reviewed in the app |
-| Engineering conventions (Python, TypeScript, API, Git) | [`../CODE_STYLE.md`](../CODE_STYLE.md) | Current | |
+| Engineering conventions (Rust, TypeScript, API, Git) | [`../CODE_STYLE.md`](../CODE_STYLE.md) | Current | |
 | Universal agent rules and single-agent development workflow | [`../AGENTS.md`](../AGENTS.md) | Current | Read-first list is authoritative for agents |
 | Milestone sequence and exit criteria | [`../PLAN.md`](../PLAN.md) | Current | Milestone 0 reconciled by this audit |
 | Requirement to component to test to evidence mapping | [`REQUIREMENTS_TRACEABILITY.md`](REQUIREMENTS_TRACEABILITY.md) | Current | Product requirements remain not started; foundation requirements have partial evidence |
-| Durable decision records | [`decisions/`](decisions/README.md) | **8 Accepted, 3 Proposed** | Proposed records are non-binding |
+| Architecture gaps and recommended ways to close them | [`reviews/2026-12-18-architecture-gaps.md`](reviews/2026-12-18-architecture-gaps.md) | Recommendations, not decisions | Dated review; [`repository review`](reviews/2026-12-18-repository-review.md) precedes it |
+| Durable decision records | [`decisions/`](decisions/README.md) | **9 Accepted, 3 Proposed** | Proposed records are non-binding |
 | Verified current milestone and status | [`../.agent-state/CURRENT.md`](../.agent-state/CURRENT.md) | Current | Verified against the real tree |
 | Active bounded task and handoff | [`../.agent-state/ACTIVE-TASK.md`](../.agent-state/ACTIVE-TASK.md) | Current | |
 | Automated documentation validation | [`../tools/validate-docs.ps1`](../tools/validate-docs.ps1) | Current | Passes; see § 7 for its limits |
@@ -71,10 +72,10 @@ Two very different kinds of claim live in these files, and confusing them is the
 |---|---|---|
 | **Owner-approved direction** | `PRD.md`, `SPEC.md`, `ARCHITECTURE.md`, `PROJECT_CONTEXT.md` § 3, `decisions/0001` | Approved — may be built against |
 | **Design specification** | `API_CONTRACTS.md`, `AGENT_RUNTIME.md`, `DATABASE.md`, `THREAT_MODEL.md`, `SECURITY.md`, `TESTING.md`, `Design-system.md` | Product contracts remain planned; the API foundation is partially implemented as summarized under test results and in the state handoff |
-| **Proposal** | `decisions/0002`–`0010` (except `0001`), and anything marked **Proposed** or **Unresolved decision** | **Not binding.** Do not cite as settled |
+| **Proposal** | `decisions/0005`, `0006`, `0009`, and anything marked **Proposed** or **Unresolved decision** | **Not binding.** Do not cite as settled |
 | **Measured performance** | — | **None. Zero measurements exist** |
-| **Test results** | Local handoff reports 15 unit tests and one PostgreSQL migration integration test passing; Pyright, Ruff lint/format, documentation validation, and diff checks passed. Live PostgreSQL acceptance checks were also reported passing. These are local results, not CI results; see [`../.agent-state/ACTIVE-TASK.md`](../.agent-state/ACTIVE-TASK.md) for scope. |
-| **Implemented feature** | Initial API foundation is merged into `dev`; product workflows remain unimplemented |
+| **Test results** | Local, 2026-12-18: 8 Rust tests and the PostgreSQL migration test pass, Clippy is clean, and a Docker Compose smoke test returned 200 from `/healthz` and `/readyz`. Not CI results; see [`../.agent-state/CURRENT.md`](../.agent-state/CURRENT.md). |
+| **Implemented feature** | Rust API foundation on `feature/rust-backend` (uncommitted); product workflows remain unimplemented |
 
 **Rule:** before repeating any claim in a new document or a commit message, check which row it belongs to.
 Never promote a proposal to a decision, or a specification to an implementation, without evidence.

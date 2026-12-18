@@ -1,5 +1,7 @@
 # 0011. Data access layer (ORM, driver, and session conventions)
 
+> **Amended 2026-12-18:** SQLAlchemy and `asyncpg` are replaced by SQLx per [0012](0012-rust-backend-and-tauri-clients.md). Transaction, loading and pooling rules still apply. The record below is kept as written.
+
 - **Status:** **Accepted** — approved by the project owner on 2026-10-13
 - **Date:** 2026-10-13
 - **Deciders:** project owner

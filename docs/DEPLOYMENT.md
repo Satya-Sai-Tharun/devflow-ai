@@ -18,10 +18,17 @@ The backend image is built from the repository root with `backend/Dockerfile`; l
 ## Database and operations
 
 - Persist PostgreSQL data on durable storage and define encrypted, off-host backups plus a tested restore procedure before production use.
-- Apply Alembic migrations as a controlled one-shot release step, not from each backend replica's startup. Confirm the target environment and backup/rollback plan before migration.
+- Apply migrations (`devflow-api migrate`) as a controlled one-shot release step, not from each backend replica's startup. Confirm the target environment and backup/rollback plan before migration.
 - Use `/healthz` for process liveness and `/readyz` for database and migration readiness. Restrict operational access as appropriate for the chosen ingress.
 - Collect container logs centrally, redact credentials and sensitive payloads, and define retention and alerting.
 - Set restart policies and resource bounds to match the server platform; do not treat container restart as database backup or recovery.
+
+## Native application releases (future)
+
+- Sign Windows installers; sign and notarize macOS builds; release Android and iOS through their stores.
+- iOS and macOS builds need a macOS build machine and an Apple developer account.
+- Sign desktop updates and keep the signing key outside the repository.
+- Keep the API compatible with older installed clients and define a minimum supported version.
 
 ## Current limits
 

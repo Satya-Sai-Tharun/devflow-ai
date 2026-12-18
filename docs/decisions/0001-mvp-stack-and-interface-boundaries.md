@@ -1,5 +1,7 @@
 # 0001. MVP stack and interface boundaries
 
+> **Amended 2026-12-18:** Language and framework choices are replaced by [0012](0012-rust-backend-and-tauri-clients.md). The interface boundaries still apply. The record below is kept as written.
+
 - **Status:** Accepted — owner-approved direction (recorded, not inferred)
 - **Date:** 2026-10-12
 - **Deciders:** project owner

@@ -13,8 +13,8 @@ This is a **design-time threat model for a system whose product workflows are no
 
 Every mitigation below is a **design requirement**, written in the form it must eventually take. Read each against the current evidence status in [`REQUIREMENTS_TRACEABILITY.md`](REQUIREMENTS_TRACEABILITY.md); do not infer that a full control is satisfied from foundation behavior. Current repository state:
 
-- An initial FastAPI application exists under `backend/`, using Python 3.12, `uv`, Pydantic Settings, asynchronous SQLAlchemy, PostgreSQL, and Alembic with the empty `0001_initial` migration. Automated tests exist. Local verification results, including PostgreSQL acceptance, have been reported passing; these are not CI results. No CI workflow is configured.
-- No task lifecycle or product API endpoints, worker, LangGraph graph, tool gateway, MCP integration, dashboard, or CLI exists. The implemented API surface is limited to `/healthz` and `/readyz`.
+- A Rust (Axum, SQLx) service exists under `backend/` with health and readiness routes and an empty `0001_initial` migration ([ADR 0012](decisions/0012-rust-backend-and-tauri-clients.md)). Automated tests exist. Results are local; a CI workflow exists and has not yet run on GitHub.
+- No task lifecycle or product API endpoints, worker, orchestrator, tool gateway, MCP integration, dashboard, or CLI exists. The implemented API surface is limited to `/healthz` and `/readyz`.
 - Authentication, workspace authorization, workflow execution, agent orchestration, and production security controls remain unimplemented or unverified. Limited local evidence exists for secret-safe configuration errors and generic health/readiness responses; this does not establish production security.
 - This document contains no security audit finding or claim of production assurance. It records assumptions, threats, and required controls for the planned system.
 
@@ -46,9 +46,9 @@ Threat analysis requires a concrete topology to reason about. The following is t
 ```text
 Assumption A1  Browser and CLI clients reach the platform over public HTTPS through an
                edge/reverse proxy that terminates TLS and forwards to the API.
-Assumption A2  The FastAPI API process is a distinct process from the worker process and
+Assumption A2  The API process is a distinct process from the worker process and
                runs with its own credentials.
-Assumption A3  A background worker process, separate from the API, executes LangGraph
+Assumption A3  A background worker process, separate from the API, executes agent
                workflows and may be restarted or replaced at any time.
 Assumption A4  PostgreSQL is the durable source of truth. Redis, if present, carries only
                non-durable coordination, cache, rate-limit, or queue data.
@@ -62,7 +62,7 @@ Assumption A8  At least one MCP server may be integrated as a privileged externa
                integration with its own credentials and its own trustworthiness questions.
 Assumption A9  Retrieval over repository content and documents is a later milestone, and
                therefore analyzed here as an anticipated boundary rather than a designed one.
-Assumption A10 No multi-tenancy model, authentication mechanism, sandbox technology,
+Assumption A10 Tenancy and authentication are decided (ADR 0003). No sandbox technology,
                retention policy, or egress policy has been chosen.
 ```
 
@@ -70,7 +70,7 @@ Assumptions A6, A7, and A8 are load-bearing. If the platform ships with unrestri
 
 ### 1.5 Scope boundaries
 
-**In scope:** the browser/CLI client surface, the FastAPI process, the API's authorization decisions, the durable task and audit state in PostgreSQL, the Redis layer where used, the worker and LangGraph execution, the tool gateway, the sandbox, model providers both local and hosted, MCP integrations, and retrieved repository or document content as an untrusted input channel.
+**In scope:** the browser/CLI client surface, the API process, the API's authorization decisions, the durable task and audit state in PostgreSQL, the Redis layer where used, the worker and workflow execution, the tool gateway, the sandbox, model providers both local and hosted, MCP integrations, and retrieved repository or document content as an untrusted input channel.
 
 **Out of scope for this revision:** the security of the hosting platform itself, the security of upstream model providers' own infrastructure, the internal security of an MCP server's own implementation, and physical or personnel security. These are dependencies whose compromise is treated as an assumed threat actor (§4), not as an analyzed component.
 
@@ -106,12 +106,12 @@ A trust boundary exists wherever data or control passes between components that 
 | # | Boundary | Untrusted side | Trusted side | What the trusted side must never assume about the untrusted side |
 |---|---|---|---|---|
 | **TB-1** | Public internet → edge/reverse proxy | Any unauthenticated network client | Edge proxy | That the client is honest, well-formed, bounded in volume, or uniquely identified. |
-| **TB-2** | Edge proxy → API process | Request metadata that originated outside the platform | FastAPI process | That forwarded headers, client identity, or content length are true. |
+| **TB-2** | Edge proxy → API process | Request metadata that originated outside the platform | API process | That forwarded headers, client identity, or content length are true. |
 | **TB-3** | Client → API authorization decision | Any request bearing a task identifier or event-stream URL | API authorization logic | That possession of `task_id` is authorization. Opaque identifiers are not credentials. |
 | **TB-4** | API process → PostgreSQL | Values bound into queries and lifecycle writes | Durable source of truth | That writer-supplied state transitions are legal or authorized. |
 | **TB-5** | API/worker → Redis | Coordination payloads and cache entries | Ephemeral coordination layer | That a cached value or queue entry is authentic, current, or the only copy of important state. |
 | **TB-6** | Queue/dispatch → worker | A job delivery, which may be duplicated, delayed, or replayed | Worker claim and execution logic | That a delivery is new, unique, or exactly-once. Handlers must be idempotent. |
-| **TB-7** | Worker → LangGraph graph execution | Graph state, checkpoint data, and node inputs | Graph runtime | That checkpoint content is trustworthy or that a restored state is still policy-valid. |
+| **TB-7** | Worker → workflow execution | Graph state, checkpoint data, and node inputs | Graph runtime | That checkpoint content is trustworthy or that a restored state is still policy-valid. |
 | **TB-8** | Graph/model output → tool gateway | Model-proposed tool calls and arguments | Tool gateway policy enforcement | That a proposed call is authorized. **Model output is a proposal, never a permission.** |
 | **TB-9** | Tool gateway → sandboxed execution environment | Commands, file operations, and repository mutations | Sandbox | That tool arguments are benign, path-bounded, or non-networking. |
 | **TB-10** | Service → model provider, local or hosted | Prompts, context, and provider responses | Adapter and platform | That a provider response is policy-conformant, non-injected, or free of embedded instructions. |
@@ -126,13 +126,13 @@ A trust boundary exists wherever data or control passes between components that 
 flowchart TB
   subgraph Z1["Z1 Untrusted client zone"]
     B1["Browser dashboard"]
-    B2["Python CLI"]
+    B2["Rust CLI"]
     B3["Internet attacker"]
   end
 
   subgraph Z2["Z2 Platform zone"]
     P1["Edge reverse proxy"]
-    P2["FastAPI API process"]
+    P2["API process"]
     P3["SSE event stream"]
   end
 
@@ -143,7 +143,7 @@ flowchart TB
 
   subgraph Z4["Z4 Execution zone"]
     W1["Background worker"]
-    W2["LangGraph graph execution"]
+    W2["workflow execution"]
     W3["Tool gateway and policy"]
     W4["Sandboxed execution environment"]
   end
@@ -292,14 +292,14 @@ Severity per §1.3. "Planned mitigation" is a design requirement, not an existin
 | ID | Threat | Boundary / component | Severity |
 |---|---|---|---|
 | TM-T-01 | Worker writes task state directly, bypassing centralized transition validation | TB-4, worker, task domain | High |
-| TM-T-02 | Checkpoint or graph state tampered in durable storage and resumed as valid | TB-4, TB-7, LangGraph | High |
+| TM-T-02 | Checkpoint or graph state tampered in durable storage and resumed as valid | TB-4, TB-7, orchestrator | High |
 | TM-T-03 | Duplicate job delivery applies a side effect twice because the handler is not idempotent | TB-6, worker | High |
 | TM-T-04 | Tool arguments or results modified in transit or in the log pipeline | TB-8, TB-9, tool gateway | Medium |
 | TM-T-05 | Verification evidence forged or asserted without being run (`PR-009`) | TB-7, verification stage | High |
 | TM-T-06 | Audit events altered or deleted, removing the record of a consequential action | TB-4, A-06 | Critical |
 
-- **TM-T-01 — Lifecycle bypass.** `PR-003` requires centralized validation of transitions, and `ARCHITECTURE.md` §5 states this must be enforced in domain logic, not only in the UI. If the worker can `UPDATE` status directly, an invalid transition such as a terminal task silently returning to `running` becomes possible, and the lifecycle stops being a guarantee. *Planned mitigation:* all state changes go through one domain transition function that validates the allowed edges (`queued` → `running`, `cancelled`, `blocked`; `running` → `needs_approval`, `completed`, `failed`, `cancelled`, `blocked`; `needs_approval` → `running`, `cancelled`, `blocked`; `blocked` → `queued`, `cancelled`; and `completed`, `failed`, `cancelled` terminal), with the worker writing through that function and not holding raw update rights. *Residual risk:* a migration, admin script, or future service that writes directly reopens the bypass. *Verification:* unit tests for every legal and illegal edge; worker integration test asserting a direct invalid write is impossible or rejected.
-- **TM-T-02 — Checkpoint tampering.** LangGraph checkpoints enable pause/resume and recovery, which means durable store contents become executable state. If a checkpoint can be modified — through a database-level flaw, an over-broad worker credential, or a restore path — a resumed graph may proceed with altered state, including an altered pending-action set. *Planned mitigation:* checksum or integrity-protect checkpoint payloads, deserialize only through safe typed schemas with no arbitrary object construction, re-validate policy-dependent state on resume rather than trusting the checkpoint, and separate checkpoint write credentials from read credentials where practical. *Residual risk:* a full database compromise defeats integrity protection; the mitigation then reduces to detection. *Verification:* worker integration test with a mutated checkpoint asserting safe failure rather than resumed execution.
+- **TM-T-01 — Lifecycle bypass.** `PR-003` requires centralized validation of transitions, and `ARCHITECTURE.md` §5 states this must be enforced in domain logic, not only in the UI. If the worker can `UPDATE` status directly, an invalid transition such as a terminal task silently returning to `running` becomes possible, and the lifecycle stops being a guarantee. *Planned mitigation:* all state changes go through one domain transition function that validates the allowed edges (`queued` → `running`, `cancelled`, `blocked`; `running` → `needs_approval`, `completed`, `failed`, `cancelled`, `blocked`; `needs_approval` → `running`, `failed`, `cancelled`, `blocked`; `blocked` → `queued`, `cancelled`; and `completed`, `failed`, `cancelled` terminal), with the worker writing through that function and not holding raw update rights. *Residual risk:* a migration, admin script, or future service that writes directly reopens the bypass. *Verification:* unit tests for every legal and illegal edge; worker integration test asserting a direct invalid write is impossible or rejected.
+- **TM-T-02 — Checkpoint tampering.** Workflow checkpoints enable pause/resume and recovery, which means durable store contents become executable state. If a checkpoint can be modified — through a database-level flaw, an over-broad worker credential, or a restore path — a resumed graph may proceed with altered state, including an altered pending-action set. *Planned mitigation:* checksum or integrity-protect checkpoint payloads, deserialize only through safe typed schemas with no arbitrary object construction, re-validate policy-dependent state on resume rather than trusting the checkpoint, and separate checkpoint write credentials from read credentials where practical. *Residual risk:* a full database compromise defeats integrity protection; the mitigation then reduces to detection. *Verification:* worker integration test with a mutated checkpoint asserting safe failure rather than resumed execution.
 - **TM-T-03 — Non-idempotent duplicate effects.** `ARCHITECTURE.md` §4 and `SPEC.md` both state delivery may be at-least-once and that handlers must be idempotent. A duplicated delivery that re-appends a transition, re-emits an approval, or re-runs a repository-mutating tool is a correctness and integrity failure, and in the tool case a destructive one. *Planned mitigation:* idempotency keys per job and per attempt, side effects guarded by a durable deduplication record committed in the same transaction as the state change, and tool invocations treated as side effects requiring the same guard. *Residual risk:* an effect outside the transaction — a network call to a provider or MCP server — can still be duplicated; only its *recorded* consequence can be deduplicated. *Verification:* worker integration test delivering the same job twice and asserting exactly one recorded effect.
 - **TM-T-04 — Argument or result modification.** Tool arguments and results cross process, network, and logging boundaries. Tampering in the event pipeline would make the audit trail disagree with what executed. *Planned mitigation:* validate arguments against a schema at the gateway immediately before execution, validate results against a schema immediately after, record both in the audit event, and treat log-derived records as non-authoritative. *Residual risk:* a compromised host can alter anything in memory; the mitigation depends on the audit record being written where working code cannot rewrite it (TM-T-06). *Verification:* unit tests for schema rejection; worker integration test asserting the recorded invocation matches the executed one.
 - **TM-T-05 — Forged verification evidence.** `PR-009` requires that results include verification status and test evidence when checks are run. A workflow that reports success without executing checks, or that reports a pass for a check that errored, produces an unverified change presented as verified. *Planned mitigation:* verification outcomes derived only from an executed check's captured exit status and bounded output, stored with the attempt that produced them, and explicitly represent "not run" as distinct from "passed". *Residual risk:* a check may pass while not testing the changed behavior; the platform can report honesty about execution, not truth about correctness. *Verification:* worker integration test with a deliberately failing and a deliberately erroring check, asserting neither can be recorded as passed.
@@ -447,6 +447,18 @@ If this invariant holds, prompt injection is a *usability and correctness* probl
 
 ---
 
+### Native client threats (ADR 0012)
+
+| Threat | Required control |
+|---|---|
+| A compromised web view calls native commands | Minimal Tauri capability allowlist; no shell or broad filesystem commands; strict content security policy; no remote code |
+| Token theft from a device | OS keychain or keystore; short expiry; server-side revocation |
+| A hostile deep link triggers an action | Treat deep links as untrusted; never approve or submit from a link without an in-app confirmation |
+| A tampered update is installed | Signed updates with the key kept outside the repository; store distribution on mobile |
+| An approval is given on a stale or truncated screen | Show the exact action and expiry; the server rejects a decision whose state version has changed |
+
+---
+
 ## 7. Security requirements derived from the analysis
 
 Each requirement is precise and testable. `SR` requirements are **design requirements to be implemented**; none is satisfied today. They are consistent with [`docs/SECURITY.md`](SECURITY.md) and with `PR-010` in [`PRD.md`](../PRD.md), and they must not be weakened by any implementation. Requirements referencing owners or unresolved decisions are marked accordingly.
@@ -485,7 +497,7 @@ Each requirement is precise and testable. `SR` requirements are **design require
 
 ## 8. Security test plan
 
-**No test in this table exists.** The table defines what must eventually be written and what would constitute a pass. Test levels follow [`docs/TESTING.md`](TESTING.md), which defines unit, API integration, worker and LangGraph integration, frontend, and performance tests; `adversarial evaluation` and `load` are named here as two additional categories that the security analysis requires.
+**No test in this table exists.** The table defines what must eventually be written and what would constitute a pass. Test levels follow [`docs/TESTING.md`](TESTING.md), which defines unit, API integration, worker and orchestrator integration, frontend, and performance tests; `adversarial evaluation` and `load` are named here as two additional categories that the security analysis requires.
 
 | Threat | Test level | Test description | Pass condition |
 |---|---|---|---|
@@ -566,6 +578,8 @@ The following risks cannot be eliminated by design within the described architec
 ## 10. Open questions requiring the owner
 
 These are genuinely decision-shaped: each changes the threat model materially, and none can be resolved by analysis alone. Each is listed with the impact of the decision so the owner can weigh it.
+
+Questions 1 and 2 were answered by ADR 0003 (workspace isolation; server-side sessions and personal access tokens) and are kept for history.
 
 1. **Multi-tenancy model.** Is there one tenant, tenant-per-user, tenant-per-organization, or project-scoped isolation within a tenant? *Impact:* determines whether TM-I-01 and TM-AI-12 are a critical boundary or a simplified one, and whether SR-03's query-time filtering is required everywhere or only at the project level. This is the single most consequential unanswered question in this document.
 2. **Authentication mechanism.** Session cookies, opaque bearer tokens, signed tokens, or an external identity provider? *Impact:* determines the feasibility of revocation, expiry, audience restriction, and mid-stream revocation (TM-S-03, TM-S-04).

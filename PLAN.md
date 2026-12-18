@@ -1,6 +1,6 @@
 # Development Plan
 
-**Current direction:** Owner-selected MVP: Next.js + shadcn/ui dashboard, FastAPI + LangGraph backend, Python CLI, PostgreSQL, and Redis only where justified.
+**Current direction:** Owner-selected MVP: Next.js + shadcn/ui dashboard, Rust (Axum, SQLx) backend and worker, Rust CLI, Tauri 2 apps for Windows 11, macOS, Android and iOS, PostgreSQL, and Redis only where justified.
 
 ## Working rules
 - `PRD.md` defines product scope and acceptance criteria.
@@ -33,9 +33,9 @@
 
 | Decision | ADR | Status | Must be resolved before | Why this early |
 |---|---|---|---|---|
-| Runtime versions and package managers | [0007](docs/decisions/0007-runtime-and-package-managers.md) | **Accepted** | Any scaffolding, lockfile, or CI | Python 3.12 + `uv`; Node 22 LTS + `pnpm`; single monorepo. Unblocks all of M1 |
+| Runtime versions and package managers | [0007](docs/decisions/0007-runtime-and-package-managers.md) | **Accepted** | Any scaffolding, lockfile, or CI | Rust with `cargo` (amended by 0012); Node 22 LTS + `pnpm` for the UI; single monorepo |
 | Authentication and tenancy | [0003](docs/decisions/0003-auth-and-tenancy.md) | **Accepted** | **Milestone 2 schema**, not only Milestone 3 | Argon2id + revocable opaque sessions; scoped PATs for the CLI; **workspace** is the isolation boundary with an owning user. Determines the workspace/owner columns and every scope predicate. **Workspace membership roles still need documenting** before access control is implemented |
-| Database identity, migrations, and data access | [0008](docs/decisions/0008-database-identity-and-migrations.md), [0011](docs/decisions/0011-data-access-layer.md) | **Accepted** | Milestone 2 schema | Internal `bigint` PK + public UUIDv7 `public_id`; SQLAlchemy 2.x async + `asyncpg`; Alembic. The ORM choice now has an owning ADR (0011), which previously it did not |
+| Database identity, migrations, and data access | [0008](docs/decisions/0008-database-identity-and-migrations.md), [0011](docs/decisions/0011-data-access-layer.md) | **Accepted** | Milestone 2 schema | Internal `bigint` PK + public UUIDv7 `public_id`; SQLx and SQLx migrations (amended by 0012). The ORM choice now has an owning ADR (0011), which previously it did not |
 | Durable job dispatch and recovery | [0002](docs/decisions/0002-durable-job-dispatch.md) | **Accepted** | **Milestone 2 schema** (outbox), enforced in Milestone 5 | PostgreSQL transactional outbox; at-least-once; idempotent; bounded retries; audited dead-letter re-drive. **Redis deferred and never required for correctness.** Freezes the outbox status vocabulary (`pending`, `claimed`, `delivered`, `dead_letter`) |
 | Approval outcome transitions | [0010](docs/decisions/0010-approval-outcome-transitions.md) | **Accepted** | **Milestone 2 transition function** | `needs_approval → failed` added, with `terminal_reason` of `approval_rejected` or `approval_expired`. Previously a hard block; now unblocked |
 | Deployment topology | [0004](docs/decisions/0004-deployment-topology.md) | **Accepted** | Local dev stack, health/readiness contract | Local-first + CI; separate API and worker processes; Docker Compose for the local database. No production target selected yet |
@@ -52,18 +52,21 @@
 ## Milestone 1 — Repository and developer foundation
 - [x] Audit tracked/untracked files, Git state, existing package managers, and tool instructions.
 - [x] Confirm the API package location from `ARCHITECTURE.md`; the initial API was first created under the historical `services/api/` path and is now in `backend/`.
-- [x] Select Python 3.12 and `uv` for the API; Node 22 LTS and `pnpm` remain the documented web choices.
-- [x] Establish pytest, Ruff, Pyright, Alembic, and API startup commands.
+- [x] Port the API foundation to Rust (ADR 0012, 2026-12-18).
+- [ ] See the CI workflow pass on GitHub.
+- [x] (Superseded by the port) Select Python 3.12 and `uv` for the API; Node 22 LTS and `pnpm` remain the documented web choices.
+- [x] (Superseded by the port) Establish pytest, Ruff, Pyright, Alembic, and API startup commands.
 - [x] Add `.env.example` with placeholders only.
 - [x] Relocate the backend Python project and provide root Docker Compose startup with explicit migrations (verified on this feature branch).
-- Add minimal CI only after identifying current conventions.
-- Wire the existing documentation validator ([`tools/validate-docs.ps1`](tools/validate-docs.ps1)) into that CI as the first gate. It already runs and passes locally (see [`docs/DOCUMENTATION_INDEX.md`](docs/DOCUMENTATION_INDEX.md) § 7); no CI exists yet, so it is currently a manual step.
+- Minimal CI added on 2026-12-18 (`.github/workflows/ci.yml`); it has not run yet.
+- The documentation validator ([`tools/validate-docs.ps1`](tools/validate-docs.ps1)) is a job in that workflow.
 
-**Current status:** M1-T1 API foundation and PostgreSQL acceptance verification were merged into `dev` by PR #2 (`f373ebc`). CI remains outstanding, so Milestone 1 is not complete.
+**Current status:** The API foundation was ported to Rust on `feature/rust-backend`. CI has not run yet, so Milestone 1 is not complete.
 
 **Exit:** Reproducible setup and baseline checks.
 
 ## Milestone 2 — Core task domain
+- Resolve the schema gaps listed in `docs/reviews/2026-12-18-architecture-gaps.md`.
 - Implement task model and explicit lifecycle transition function.
 - Add task attempts, transition history, timestamps, and stable error semantics.
 - Add unit tests for valid/invalid transitions, terminal states, cancellation, and retry semantics.
@@ -71,7 +74,7 @@
 
 **Exit:** Domain rules are test-covered and independent of web/CLI presentation.
 
-## Milestone 3 — FastAPI contract and CLI
+## Milestone 3 — API contract and Rust CLI
 - Implement task submission, read, cancellation, and approval API contracts as appropriate.
 - Submission persists task and dispatch intent, then returns `202 Accepted`.
 - Implement CLI commands through the API.
@@ -81,18 +84,21 @@
 
 **Exit:** CLI can create/read a task using the same contract as the dashboard.
 
-## Milestone 4 — Dashboard foundation
-- Build Next.js App Router app and configure shadcn/ui using `Design-system.md`.
+## Milestone 4 — Web and native app foundation
+- Build the Next.js static-export app and configure shadcn/ui using `Design-system.md`.
+- Add the Tauri 2 shell; build and smoke test on Windows 11 and macOS first, then Android and iOS.
+- Add native sign-in and secure token storage (after the ADR 0012 proposal is approved).
+- Set up signing and release builds per `docs/DEPLOYMENT.md`.
 - Implement task list/detail and loading, empty, error, approval, and terminal states.
 - Keep initial bundle and client state small.
 - Add accessible keyboard, focus, reduced-motion, and responsive behavior tests.
 
-**Exit:** Core dashboard flows work against the shared API contract.
+**Exit:** Core flows work against the shared API contract on web and on each of the four platforms.
 
-## Milestone 5 — Durable background execution and LangGraph
+## Milestone 5 — Durable background execution and orchestration
 - Choose and document queue, transactional dispatch/outbox, retry, and recovery design.
 - Add worker lifecycle and bounded concurrency.
-- Implement minimal LangGraph stages: plan, execute placeholder/safe adapter, verify, report.
+- Implement minimal checkpointed stages: plan, execute placeholder/safe adapter, verify, report.
 - Add timeout, cancellation, idempotency, retry, failure, and restart tests.
 
 **Exit:** API submission is decoupled from graph execution and worker recovery behavior is tested.

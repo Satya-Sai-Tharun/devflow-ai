@@ -35,6 +35,13 @@ This is a design baseline, not a claim that controls are already implemented or 
 - Bound worker concurrency, execution duration, model/tool spend where possible, and result sizes.
 - Protect health and operational endpoints appropriately.
 
+## Native clients
+- Grant the smallest Tauri capability set; no shell or unrestricted filesystem access from the web view.
+- Set a strict content security policy and load no remote code into the app.
+- Keep tokens in the operating system keychain or keystore, never in web storage.
+- Treat deep links as untrusted input.
+- Verify signatures on updates.
+
 ## Audit and incident readiness
 - Record security-relevant decisions and tool invocations with correlation IDs.
 - Avoid storing raw sensitive content in audit records unless justified and governed.

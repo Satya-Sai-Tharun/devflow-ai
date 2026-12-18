@@ -8,13 +8,15 @@
 - Document non-obvious tradeoffs, not self-evident syntax.
 - Do not commit secrets, local environment files, caches, build outputs, or generated data unless explicitly required.
 
-## Python
-- Use type annotations for public functions, domain models, and API contracts.
-- Use Pydantic at request/response boundaries and explicit domain validation for lifecycle transitions.
-- Keep I/O boundaries visible; use async functions for async I/O and avoid blocking the event loop.
-- Use structured exceptions and stable error codes at API boundaries.
-- Configure format/lint/type-check tools after inspecting current project conventions; do not introduce duplicate tooling without reason.
-- Tests should be deterministic and avoid real provider/network calls by default.
+## Rust
+- `cargo fmt` and `cargo clippy --all-targets -- -D warnings` must pass.
+- No `unwrap` or `expect` on request or job paths; return typed errors and map them to stable error codes at the API boundary.
+- Deserialize into typed request structs and validate domain rules explicitly, including lifecycle transitions.
+- Do not block the Tokio runtime. Bound every queue, pool, retry and timeout.
+- Bind SQL parameters; never build SQL from user text.
+- Do not derive `Debug` or `Serialize` on types that hold secrets.
+- Add a crate only when the standard library or an existing dependency does not cover the need.
+- Tests are deterministic and make no real provider or network calls by default.
 
 ## TypeScript and React
 - Use strict TypeScript and explicit types for API contracts.

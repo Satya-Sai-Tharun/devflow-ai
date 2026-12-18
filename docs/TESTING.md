@@ -6,7 +6,7 @@
 - Run the relevant checks for every change and report exact commands/results.
 - Performance targets remain unverified until benchmark output is recorded with environment and load details.
 
-The Python project and test suite live in `backend/`. From that directory, install with `uv sync --locked`, run unit tests with `uv run pytest`, and run the isolated PostgreSQL integration test with `uv run pytest -m integration` only after setting `DEVFLOW_DATABASE_URL` to a dedicated local `_test` database. The integration test rejects non-local, production, wrong-suffix, and non-empty databases; it does not drop or recreate databases. Root Docker Compose commands and the explicit migration step are documented in [`../README.md`](../README.md).
+The Cargo package and tests live in `backend/`. From that directory run `cargo test` for tests that need no database. The PostgreSQL migration test is ignored by default: set `DEVFLOW_DATABASE_URL` to a dedicated, empty, local database whose name ends in `_test`, then run `cargo test --test migrations -- --ignored`. It rejects non-local, production, wrong-suffix, and non-empty databases, and does not drop or recreate databases. Root Docker Compose commands and the explicit migration step are documented in [`../README.md`](../README.md).
 
 ## Unit tests
 - Task lifecycle: valid and invalid transitions, terminal states, blocked tasks, cancellation, approval, retry/attempt semantics.
@@ -23,7 +23,7 @@ The Python project and test suite live in `backend/`. From that directory, insta
 - Approval is accepted only when the task is awaiting the decision.
 - SSE reconnects can recover the current task state.
 
-## Worker and LangGraph integration tests
+## Worker and orchestrator integration tests
 - Successful completion and verification.
 - Tool/model failure, timeout, retry exhaustion, cancellation, and blocked state.
 - Approval pause and resume.
@@ -36,6 +36,7 @@ The Python project and test suite live in `backend/`. From that directory, insta
 - Task creation and detail view.
 - Loading, empty, success, error, blocked, approval, cancelled, and reconnecting states.
 - Keyboard navigation, focus handling, accessible names, responsive layout, reduced motion.
+- On each shipped platform: safe areas, system back, app resume and reconnect, secure token storage, deep links.
 - SSE reconnect and state reconciliation.
 - Avoid tests that depend on arbitrary fixed delays when event/state assertions are possible.
 
@@ -64,18 +65,17 @@ Do not combine LLM wait time with API server latency when assessing the submissi
 
 ## Quality gates and tooling
 
-**Tooling decided by the project owner on 2026-10-13** ([`decisions/0007`](decisions/0007-runtime-and-package-managers.md)). This list is binding; do not introduce a second tool for the same purpose without recording the reason.
+**Tooling decided by the project owner on 2026-10-13** ([`decisions/0007`](decisions/0007-runtime-and-package-managers.md)), amended on 2026-12-18 by [`decisions/0012`](decisions/0012-rust-backend-and-tauri-clients.md). This list is binding; do not introduce a second tool for the same purpose without recording the reason.
 
 | Concern | Tool | Notes |
 |---|---|---|
-| Python test runner | **pytest** | Deterministic; the default suite makes no network calls |
-| Python lint + format | **Ruff** | One tool for both, configured once |
-| Python type checking | **Pyright** | **Not** mypy — one type checker only, to avoid conflicting diagnostics |
+| Rust tests | **`cargo test`** | Deterministic; the default suite makes no network calls |
+| Rust lint + format | **Clippy**, **rustfmt** | Warnings are errors in CI |
 | TypeScript lint | **ESLint** | Shared config across the monorepo |
 | TypeScript type checking | **`tsc --noEmit`** | Strict mode |
 | Frontend unit/component tests | **Vitest** | **Not** Jest |
 | Browser end-to-end tests | **Playwright** | Only where a browser flow genuinely needs it |
-| API testing | FastAPI TestClient / HTTPX | In-process where possible |
+| API testing | `tower::ServiceExt::oneshot` | In-process where possible |
 | Performance | Not yet chosen | Deferred until Milestone 9; see [`PERFORMANCE.md`](PERFORMANCE.md). Do not adopt a load-testing tool speculatively |
 
 **Do not install every candidate automatically.** Install only the tools above, and record in `CODE_STYLE.md` the commands they run so local and CI invocations match.

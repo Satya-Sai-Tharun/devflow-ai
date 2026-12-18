@@ -1,0 +1,74 @@
+//! `devflow-api [serve|migrate|healthcheck]`
+use std::error::Error;
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::time::Duration;
+
+use devflow_api::config::Settings;
+use devflow_api::{db, http};
+
+#[tokio::main]
+async fn main() -> Result<(), String> {
+    let settings = Settings::load().map_err(|error| error.to_string())?;
+    let logs = tracing_subscriber::fmt().with_max_level(settings.log_level);
+    if settings.json_logs {
+        logs.json().init();
+    } else {
+        logs.init();
+    }
+
+    if let Err(error) = run(settings).await {
+        tracing::error!(%error, "command failed");
+        std::process::exit(1);
+    }
+    Ok(())
+}
+
+async fn run(settings: Settings) -> Result<(), Box<dyn Error>> {
+    match std::env::args().nth(1).as_deref() {
+        None | Some("serve") => serve(settings).await,
+        Some("migrate") => Ok(db::MIGRATOR.run(&db::pool(&settings.database_url)?).await?),
+        Some("healthcheck") => healthcheck(settings.api_port),
+        Some(_) => Err("usage: devflow-api [serve|migrate|healthcheck]".into()),
+    }
+}
+
+async fn serve(settings: Settings) -> Result<(), Box<dyn Error>> {
+    let pool = db::pool(&settings.database_url)?;
+    let address = (settings.api_host.as_str(), settings.api_port);
+    let listener = tokio::net::TcpListener::bind(address).await?;
+    tracing::info!(address = %listener.local_addr()?, "listening");
+    axum::serve(listener, http::router(pool.clone()))
+        .with_graceful_shutdown(shutdown())
+        .await?;
+    pool.close().await;
+    Ok(())
+}
+
+async fn shutdown() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let mut terminate = signal(SignalKind::terminate()).expect("SIGTERM handler");
+        tokio::select! {
+            _ = terminate.recv() => {}
+            _ = tokio::signal::ctrl_c() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = tokio::signal::ctrl_c().await;
+}
+
+/// Container probe; the runtime image has no curl.
+fn healthcheck(port: u16) -> Result<(), Box<dyn Error>> {
+    let mut stream = TcpStream::connect(("127.0.0.1", port))?;
+    stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+    stream.write_all(b"GET /healthz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")?;
+    let mut response = String::new();
+    stream.read_to_string(&mut response)?;
+    if response.starts_with("HTTP/1.1 200") {
+        Ok(())
+    } else {
+        Err("unhealthy".into())
+    }
+}

@@ -313,8 +313,7 @@ foreach ($doc in $allMarkdown) {
     $fullPath = Join-Path $RepoRoot $doc
     if (-not (Test-Path -LiteralPath $fullPath)) { continue }
 
-    $lines = @(Read-TextFile -Path $fullPath -split "?
-")
+    $lines = @((Read-TextFile -Path $fullPath) -split '\r?\n')
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
 
@@ -572,7 +571,7 @@ else {
     Push-Location -LiteralPath $RepoRoot
     try {
         $manifests = @(& git ls-files -co --exclude-standard 2>$null | Where-Object {
-            $_ -match '(^|/)(pyproject\.toml|package\.json|requirements\.txt|poetry\.lock|uv\.lock|pnpm-lock\.yaml|package-lock\.json)$' -and
+            $_ -match '(^|/)(Cargo\.toml|Cargo\.lock|pyproject\.toml|package\.json|requirements\.txt|poetry\.lock|uv\.lock|pnpm-lock\.yaml|package-lock\.json)$' -and
             $_ -notmatch $ExcludedPathPattern
         })
     }
@@ -606,8 +605,7 @@ $absPathHits = 0
 foreach ($doc in $allMarkdown) {
     $fullPath = Join-Path $RepoRoot $doc
     if (-not (Test-Path -LiteralPath $fullPath)) { continue }
-    $lines = @(Read-TextFile -Path $fullPath -split "?
-")
+    $lines = @((Read-TextFile -Path $fullPath) -split '\r?\n')
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if ($lines[$i] -match '[A-Za-z]:\\Users\\|[A-Za-z]:\\Program Files\\') {
             Write-Fail 'portability' "$doc line $($i + 1) contains a machine-specific absolute path"
