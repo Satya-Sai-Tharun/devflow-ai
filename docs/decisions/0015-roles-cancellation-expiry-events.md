@@ -9,12 +9,20 @@
 
 > **Owner decision (2026-12-18):** Accept the four proposals in `docs/reviews/2026-12-18-architecture-gaps.md` set out below.
 
+## Context
+
+The Milestone 2 task tables depend on four points that earlier records left open.
+
 ## Decision
 
 1. **Workspace roles** are `owner`, `member` and `viewer`. Only `owner` and `member` may approve or reject.
 2. **Cancellation:** the API cancels `queued`, `blocked` and `needs_approval` tasks itself, in the request transaction. Only `running` tasks wait for the worker to confirm.
 3. **Approval expiry:** the worker runs a periodic query that moves overdue approvals to `failed` (`approval_expired`) in one transaction.
 4. **Events:** only stored events take a sequence number. Progress events have no `seq` and no SSE `id`, are not stored, and may be dropped.
+
+## Alternatives considered
+
+None recorded beyond the proposals themselves.
 
 ## Consequences
 
