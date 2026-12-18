@@ -220,15 +220,19 @@ pub async fn get(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let row = readable(&pool, &principal, &id).await?;
-    let id = row.public_id;
-    let mut body = summary(&row);
+    Ok(Json(snapshot(&pool, &row).await?))
+}
+
+/// The task as `GET` returns it; the event stream sends the same body as `task.snapshot`.
+pub(crate) async fn snapshot(pool: &PgPool, row: &Row) -> Result<Value, ApiError> {
+    let mut body = summary(row);
     body["attempt"] = json!(row.attempt_count);
     body["started_at"] = json!(row.started_at);
     body["finished_at"] = json!(row.finished_at);
-    body["cancellation"] = cancellation(&row);
-    body["pending_approval"] = pending_approval(&pool, id).await?;
+    body["cancellation"] = cancellation(row);
+    body["pending_approval"] = pending_approval(pool, row.public_id).await?;
     body["result"] = Value::Null;
-    Ok(Json(body))
+    Ok(body)
 }
 
 /// The gate still open for a decision. The caller has already checked task access.

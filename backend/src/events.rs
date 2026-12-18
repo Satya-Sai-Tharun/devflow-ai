@@ -1,12 +1,12 @@
 //! Task event stream over SSE (docs/API_CONTRACTS.md section 7). It reads stored
 //! `task_events` and polls PostgreSQL for new ones, so restarts and replicas need nothing.
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::convert::Infallible;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::Extension;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, header};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
@@ -21,14 +21,66 @@ use crate::tasks::{public, readable};
 
 /// Proposed: open streams per API process; one more is refused, not queued.
 pub const STREAM_LIMIT: usize = 100;
+/// Proposed: open streams per user per API process, so one user cannot take every slot.
+pub const USER_STREAM_LIMIT: usize = 10;
 /// Proposed: how often an open stream re-checks its grant and looks for new events.
 const POLL: Duration = Duration::from_secs(1);
 const HEARTBEAT: Duration = Duration::from_secs(15);
+// ponytail: no write deadline. While a client stalls, hyper stops polling the body, so a timer
+// in this stream never fires; one would wrap the connection's writer in `axum::serve`. Until
+// then the TCP stack ends a dead peer, and the caps bound how many slots one can hold.
 const BATCH: usize = 100;
 
-/// The slots shared by one router.
-pub fn slots() -> Arc<Semaphore> {
-    Arc::new(Semaphore::new(STREAM_LIMIT))
+/// The stream slots shared by one router: one cap per process and one per user.
+#[derive(Clone)]
+pub struct Slots {
+    all: Arc<Semaphore>,
+    users: Arc<Mutex<HashMap<i64, usize>>>,
+}
+
+pub fn slots() -> Slots {
+    Slots {
+        all: Arc::new(Semaphore::new(STREAM_LIMIT)),
+        users: Arc::default(),
+    }
+}
+
+impl Slots {
+    /// A refused stream is not queued.
+    fn take(&self, user: i64) -> Result<Slot, ApiError> {
+        let all = self.all.clone().try_acquire_owned();
+        let all = all.map_err(|_| ApiError::UNAVAILABLE)?;
+        let mut users = self.users.lock().unwrap_or_else(PoisonError::into_inner);
+        let open = users.entry(user).or_default();
+        if *open >= USER_STREAM_LIMIT {
+            return Err(ApiError::UNAVAILABLE);
+        }
+        *open += 1;
+        Ok(Slot {
+            _all: all,
+            users: self.users.clone(),
+            user,
+        })
+    }
+}
+
+/// One stream's share of both caps. Dropping the stream drops it and frees both.
+struct Slot {
+    _all: OwnedSemaphorePermit,
+    users: Arc<Mutex<HashMap<i64, usize>>>,
+    user: i64,
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        let mut users = self.users.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(open) = users.get_mut(&self.user) {
+            *open -= 1;
+            if *open == 0 {
+                users.remove(&self.user);
+            }
+        }
+    }
 }
 
 /// One open stream. It holds no database connection between polls.
@@ -41,20 +93,22 @@ struct Live {
     queue: VecDeque<Event>,
     hurry: bool,
     done: bool,
-    _slot: OwnedSemaphorePermit,
+    _slot: Slot,
 }
 
 pub async fn stream(
     principal: Principal,
     State(pool): State<PgPool>,
-    Extension(slots): Extension<Arc<Semaphore>>,
+    Extension(slots): Extension<Slots>,
     Path(path_id): Path<String>,
+    Query(query): Query<HashMap<String, String>>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let row = readable(&pool, &principal, &path_id).await?;
-    let slot = slots
-        .try_acquire_owned()
-        .map_err(|_| ApiError::UNAVAILABLE)?;
+    let slot = slots.take(principal.user_id)?;
+    // Sent at connect only, not stored, so no `id` (ADR 0015): `devflow watch` still
+    // ends on the stored terminal event.
+    let snapshot = crate::tasks::snapshot(&pool, &row).await?;
     let newest: i64 = sqlx::query_scalar(
         "SELECT coalesce(max(e.seq), 0) FROM task_events e \
          JOIN tasks t ON t.id = e.task_id WHERE t.public_id = $1",
@@ -63,11 +117,16 @@ pub async fn stream(
     .fetch_one(&pool)
     .await?;
 
-    let mut queue = VecDeque::new();
-    let cursor = match headers.get("last-event-id") {
+    let mut queue = VecDeque::from([notice(row.public_id, "task.snapshot", snapshot)]);
+    // The header wins; the query parameter is for clients that cannot set one.
+    let resume = match headers.get("last-event-id") {
+        Some(value) => Some(value.to_str().unwrap_or_default()),
+        None => query.get("last_event_id").map(String::as_str),
+    };
+    let cursor = match resume {
         None => 0,
         Some(value) => {
-            let resume = value.to_str().ok().and_then(|v| v.parse::<i64>().ok());
+            let resume = value.parse::<i64>().ok();
             match resume.filter(|seq| (0..=newest).contains(seq)) {
                 Some(seq) => seq,
                 // Never a guess: continue live from the present.

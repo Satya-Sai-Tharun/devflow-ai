@@ -110,7 +110,7 @@ Partly started: `agent/` has the staged graph with PostgreSQL checkpoints and a 
 **Exit:** API submission is decoupled from graph execution and worker recovery behavior is tested.
 
 ## Milestone 6 — SSE and human approval
-Partly started: `GET /api/v1/tasks/{task_id}/events` replays and polls stored events with re-authorization, and `devflow watch` follows it; cancel and approval endpoints exist. No progress events, dashboard or `task.snapshot` event yet (`docs/API_CONTRACTS.md` § 4.3).
+Partly started: `GET /api/v1/tasks/{task_id}/events` sends a `task.snapshot` on connect, replays and polls stored events with re-authorization, resumes from the `Last-Event-ID` header or a `last_event_id` query parameter, and caps open streams per process and per user; `devflow watch` follows it; cancel and approval endpoints exist. No progress events, dashboard or write deadline yet (`docs/API_CONTRACTS.md` § 4.3).
 
 - Publish task progress and lifecycle events.
 - Add event IDs, reconnect behavior, snapshot reconciliation, and authorization.

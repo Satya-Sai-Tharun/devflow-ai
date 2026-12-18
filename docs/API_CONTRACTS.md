@@ -688,16 +688,18 @@ Errors **before** the stream is established are ordinary JSON errors (`401`, `40
 terminal task if the client asked for live-only — see §11, `429`, `503`). Errors after the stream is
 established are delivered **as stream events**, not as a mid-stream HTTP status change (§7.6).
 
-**Implemented so far** (`backend/src/events.rs`): stored events are replayed in `seq` order from `Last-Event-ID + 1`, or from the first event without the header. The stream then polls PostgreSQL every second (**Proposed**), so it needs no in-memory fan-out, and it holds no database connection between polls. Once the task is terminal and no newer event is stored, the stream closes. `id` equals `seq`. `data` is the § 7.3 envelope merged with the stored payload; a `task.status_changed` event also carries `from_status`, `to_status`, `actor`, `attempt` and `reason`. The route uses the same read decision as `GET /api/v1/tasks/{task_id}`, so a read token may stream. Each poll re-checks the session or token and the workspace membership. If either check fails, the server sends `task.stream_error` with the error `code` and closes the stream. The re-check does not refresh a session's idle timer (**Proposed**).
+**Implemented so far** (`backend/src/events.rs`): the first event on every connect is `task.snapshot`, the `GET /api/v1/tasks/{task_id}` body built by the same code, with the § 7.3 envelope. Stored events are then replayed in `seq` order from `Last-Event-ID + 1`, or from the first event without the header. The stream then polls PostgreSQL every second (**Proposed**), so it needs no in-memory fan-out, and it holds no database connection between polls. Once the task is terminal and no newer event is stored, the stream closes. `id` equals `seq`. `data` is the § 7.3 envelope merged with the stored payload; a `task.status_changed` event also carries `from_status`, `to_status`, `actor`, `attempt` and `reason`. The route uses the same read decision as `GET /api/v1/tasks/{task_id}`, so a read token may stream. Each poll re-checks the session or token and the workspace membership. If either check fails, the server sends `task.stream_error` with the error `code` and closes the stream. The re-check does not refresh a session's idle timer (**Proposed**).
 
 These choices are also **Proposed**:
 
+- `task.snapshot` is sent at connect only, never at close, so the last event before a clean close is the stored terminal event.
+- A `last_event_id` query parameter is read like the header. When both are sent, the header wins, even if it is malformed.
 - A malformed, negative or too-large `Last-Event-ID` gets `snapshot_required` with `reason` `unknown_event_id`. The stream then continues from the newest event.
-- `snapshot_required` and `task.stream_error` are not stored, so they carry no `id`, `event_id` or `seq` (ADR 0015).
+- `task.snapshot`, `snapshot_required` and `task.stream_error` are not stored, so they carry no `id`, `event_id` or `seq` (ADR 0015).
 - The heartbeat is a `: keepalive` comment, without a timestamp, after 15 s of idle time.
-- Each API process allows at most 100 open streams. Another request gets `503 service_unavailable` and is not queued.
+- Each API process allows at most 100 open streams, and at most 10 per user, so one user at their cap does not block another. Another request gets `503 service_unavailable` and is not queued. A stream frees its slots when it ends or its client goes away.
 
-Not implemented: `task.snapshot`, the `last_event_id` query parameter, progress events, a write deadline, stream rate limits and event retention.
+Not implemented: progress events, stream rate limits, event retention and the § 7.5 write deadline. The deadline is not built because a timer inside the stream cannot fire while a client is stalled: hyper stops polling the body. It needs a deadline on the connection's writer, inside `axum::serve`. Until then the operating system's TCP timeouts end a dead connection, and the stream caps bound how many slots stalled clients can hold.
 
 ### 4.4 `POST /api/v1/tasks/{task_id}/cancel` — request cancellation
 
