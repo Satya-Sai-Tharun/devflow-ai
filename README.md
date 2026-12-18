@@ -13,6 +13,9 @@ DevFlow AI is a controlled agentic software-engineering platform for coordinatin
 
 The API should accept a task, persist task/dispatch intent, and return `202 Accepted` with a task ID. The background worker runs the longer agent workflow. Do not hold task-submission requests open while waiting for LLMs or tools.
 
+## Contributing setup
+Once per clone, run `git config core.hooksPath .githooks` so a commit stops when `tools/validate-docs.ps1` fails.
+
 ## Current implementation status
 The backend contains the initial Rust (Axum) service, PostgreSQL connectivity, an empty baseline migration, and automated checks. Docker Compose starts PostgreSQL and the backend; the database migration remains an explicit step. The `frontend/` directory is reserved for the future Next.js and Tauri application and has no application code or development server. Authentication, workspace authorization, and workflow execution remain unimplemented. A CI workflow exists and has not yet run on GitHub. No performance target has been measured. Verified repository facts are recorded in [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) § 2 and [`.agent-state/CURRENT.md`](.agent-state/CURRENT.md).
 
