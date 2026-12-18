@@ -42,7 +42,7 @@ The problem it addresses is not simply "how to generate code." Developers using 
 | Fact | Verified value |
 |---|---|
 | Branch | `dev`, after merging sign-in, task submission, cancel and approval |
-| Application source code | Rust service under `backend/src/`; `frontend/` is reserved with a README only; a LangGraph graph in `agent/` with a mock adapter and PostgreSQL checkpoints; no running worker or API connection; no app |
+| Application source code | Rust service under `backend/src/`; Rust CLI under `cli/src/` (branch `feature/cli`); `frontend/` is reserved with a README only; a LangGraph graph in `agent/` with a mock adapter and PostgreSQL checkpoints; no running worker or API connection; no app |
 | Dependency manifests / lockfiles | `backend/Cargo.toml`, `backend/Cargo.lock`, `agent/pyproject.toml`, `agent/uv.lock`; no frontend package manifest |
 | Test suites | `backend/tests/api.rs`, `task.rs`, `tasks_api.rs` (needs PostgreSQL), the ignored `migrations.rs`; `agent/tests/test_graph.py` and `test_postgres.py` |
 | CI/CD workflows | `.github/workflows/ci.yml` exists and has not yet run on GitHub |
@@ -82,7 +82,7 @@ git ls-files
 **Rules:** placeholders only in `.env.example` — never a real value; production secrets come from a secret manager, not a file; secrets are never logged (`SR-15`); and no agent may invent a variable name outside this table without updating it in the same change set.
 
 ### Consequences you must not ignore
-- **Most product capabilities remain planned.** The API has health/readiness, session sign-in, scoped personal access tokens, workspace roles, and task submit, read, list, cancel and approval. There is no running worker, CLI, app or SSE stream.
+- **Most product capabilities remain planned.** The API has health/readiness, session sign-in, scoped personal access tokens, workspace roles, and task submit, read, list, cancel and approval. A `devflow` CLI in `cli/` (branch `feature/cli`, not merged) covers sign-in to a token and those task calls. There is no running worker, app or SSE stream.
 - Milestone 0 documentation reconciliation is complete; Milestone 1 developer foundation is in progress. Do not describe later milestone work as existing.
 - **No performance number has ever been measured.** All budgets are unverified targets. Never report one as achieved without recorded evidence (environment, load, percentiles, command).
 - `graphify-out/` is local to one machine and can fall behind the code (see [§8](#8-known-caveats-and-traps)).
@@ -266,7 +266,7 @@ Authoritative detail: `SPEC.md` and `docs/API_CONTRACTS.md`.
 
 ### Rust CLI
 - Uses the same authenticated HTTP API and task contracts as the dashboard.
-- Covers submit, status, follow progress, cancellation, and approval where authorized.
+- Covers submit, status, follow progress, cancellation, and approval where authorized. Implemented in `cli/` except following progress, which waits for SSE.
 - Does not duplicate backend business logic.
 
 ### Agent adapters, tool gateway, MCP, and RAG

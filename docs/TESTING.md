@@ -11,6 +11,8 @@ The Cargo package and tests live in `backend/`. From that directory run `cargo t
 - `DEVFLOW_DATABASE_URL`: an empty, local database whose name ends in `_test`, used by `tests/migrations.rs`.
 - `DATABASE_URL`: a different database on a local server, with a role that may create databases; `tests/tasks_api.rs` makes one per test.
 
+The CLI lives in `cli/`. Run the same `cargo test -- --include-ignored` there with `DATABASE_URL` set as above; `tests/cli.rs` runs the built `devflow` binary against the backend router on an ephemeral port.
+
 The agent graph lives in `agent/`. From that directory run `uv sync --locked`, `uv run pytest`, `uv run ruff format --check .`, `uv run ruff check .` and `uv run pyright`. They cover the approval path: incomplete decisions, decisions for another action, and expiry.
 
 The PostgreSQL checkpoint tests in `agent/tests/test_postgres.py` are skipped unless `DEVFLOW_DATABASE_URL` names a local database ending in `_test` that `devflow-api migrate` has already migrated. CI applies `0002_langgraph_checkpoints.sql` before running them.
