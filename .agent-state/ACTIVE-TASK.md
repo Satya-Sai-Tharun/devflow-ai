@@ -1,7 +1,7 @@
 # Active Task
 
 **Task ID:** SSE-001
-**Status:** Implemented and checked locally; committed on `feature/task-events`, not merged.
+**Status:** Implemented and checked locally; merged into `dev` at the owner's request, not pushed.
 **Branch/base:** `feature/task-events` from `dev` at `6515992`.
 **Objective:** `GET /api/v1/tasks/{task_id}/events` over SSE and `devflow watch TASK_ID` (plan: `docs/superpowers/plans/2026-12-19-task-events.md`).
 **Scope exclusions:** progress events, `task.snapshot`, the `last_event_id` query parameter, retention, rate limits, commit, merge, push.
