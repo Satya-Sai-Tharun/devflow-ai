@@ -1,7 +1,21 @@
 # Active Task
 
+**Task ID:** REVIEW-LOAD-001
+**Status:** Committed on `feature/worker-concurrency`; not merged, not pushed.
+**Objective:** Task 4 of `docs/superpowers/plans/2026-12-19-pending-work.md`: a review of the batch and a local load test.
+
+The pending-work batch is six commits on stacked branches above `dev`: milestone status, stream completion, retention, worker concurrency, two Compose fixes, load test. This record is committed on top.
+
+## Verification on 2026-12-19 (REVIEW-LOAD-001)
+- A reviewer subagent reviewed `224b9cf..9f3640a` read-only: no defect of medium severity or higher, two low findings, both fixed in `597b36b`. The `security-review` skill was not run on this batch, and the two commits after `9f3640a` were not reviewed.
+- Load test of task reads and submission: results, setup and limits in `docs/PERFORMANCE.md`.
+- Compose run on a throwaway project: with 300 tasks queued, the worker was stopped with 4 running; it exited 0 in under 1 s with none left running, and after a restart all 300 completed with no error line in its log. The mock model's steps are short, so a step outlasting the 30 s wait was not exercised.
+- `docker compose config` shows a `DEVFLOW_RETAIN_*_DAYS` value from the env file reaching the backend; unset ones stay unset.
+- Not run: CI on GitHub.
+
+## Previous task: WORKER-002
 **Task ID:** WORKER-002
-**Status:** Implemented and checked locally; not committed.
+**Status:** Committed at `9f3640a`.
 **Branch/base:** `feature/worker-concurrency` from `7e6a5fe`.
 **Objective:** Task 3 of `docs/superpowers/plans/2026-12-19-pending-work.md`: job threads with a bounded shutdown; a `cancel` job confirms only when no other job of the task holds a live lease.
 **Scope exclusions:** retries as new attempts, real models, commit, merge, push.

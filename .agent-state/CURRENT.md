@@ -34,6 +34,7 @@ When more than one commit has landed since the recorded commit, re-run `git rev-
 | Retention checks, 2026-12-19 | On `feature/retention`, uncommitted: in `backend/` and `cli/`, `cargo test -- --include-ignored` on PostgreSQL 17, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`; a dry and an applied `devflow-api prune` on a scratch database; documentation validator; see `ACTIVE-TASK.md` |
 | Worker concurrency checks, 2026-12-19 | On `feature/worker-concurrency`, uncommitted: in `agent/`, `uv run pytest -q` on PostgreSQL 17 with every migration applied (53 passed), Ruff, Pyright; documentation validator; see `ACTIVE-TASK.md` |
 | Stream completion checks, 2026-12-19 | On `feature/stream-completion`, uncommitted: in `backend/` and `cli/`, `cargo test -- --include-ignored` on PostgreSQL 17, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`; documentation validator; see `ACTIVE-TASK.md` |
+| Pending-work batch, 2026-12-19 | Stacked branches ending at `feature/worker-concurrency`, not merged into `dev` and not pushed; local load test in `docs/PERFORMANCE.md`; Compose run of the threaded worker; see `ACTIVE-TASK.md` |
 | Local checks, 2026-12-19 | On `feature/access-tokens`: `cargo test -- --include-ignored`, `cargo fmt --check`, `cargo clippy`, documentation validator; see `ACTIVE-TASK.md` |
 
 ### ADR approval status at this commit

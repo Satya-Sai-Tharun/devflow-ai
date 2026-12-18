@@ -44,5 +44,5 @@
 
 ### Task 4: Review and measure
 
-- [ ] Security review of everything added since the token review.
-- [ ] Load test of task reads and submission from a container on a throwaway Compose network, unique `Idempotency-Key` per request; record environment, concurrency, duration, p50, p95, p99 and the exact command in `docs/PERFORMANCE.md`, labelled local.
+- [x] Security review of everything added since the token review (reviewer subagent).
+- [x] Load test of task reads and submission from a container on a throwaway Compose network, unique `Idempotency-Key` per request; record environment, concurrency, duration, p50, p95, p99 and the exact command in `docs/PERFORMANCE.md`, labelled local.
