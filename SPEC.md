@@ -46,7 +46,8 @@ Records an authorized approval/rejection decision for a task paused in `needs_ap
 States: `queued`, `running`, `needs_approval`, `completed`, `failed`, `cancelled`, `blocked`.
 
 Allowed transitions:
-- `queued` → `running`, `cancelled`, `blocked`
+- `queued` → `running`, `failed`, `cancelled`, `blocked`
+  (`failed` only with `retries_exhausted`: the dispatch dead-lettered before the work started; ADR 0010 amendment, 2026-12-19)
 - `running` → `needs_approval`, `completed`, `failed`, `cancelled`, `blocked`
 - `needs_approval` → `running`, `failed`, `cancelled`, `blocked`
 - `blocked` → `queued`, `cancelled`

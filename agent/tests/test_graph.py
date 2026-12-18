@@ -1,24 +1,18 @@
+import uuid
 from typing import Any
 
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
-from devflow_agent.graph import MockModel, Step, build_graph, expire_if_overdue, resume
+from devflow_agent.graph import MockModel, Step, build_graph, resume
 
 SAFE = Step("read the repository")
 RISKY = Step("write to the repository", consequential=True)
 
 
-class Clock:
-    now = 1000.0
-
-    def __call__(self) -> float:
-        return self.now
-
-
-def start(model: MockModel, clock: Clock | None = None, **limits: Any):
-    graph = build_graph(model, InMemorySaver(), clock=clock or Clock(), **limits)
+def start(model: MockModel, **limits: Any):
+    graph = build_graph(model, InMemorySaver(), **limits)
     config: Any = {"configurable": {"thread_id": "task-1"}}
     return graph, config, graph.invoke({"task": "demo"}, config)
 
@@ -42,7 +36,8 @@ def test_consequential_step_pauses_before_running() -> None:
     _, _, paused = start(model)
     request = paused["__interrupt__"][0].value
     assert request["action"] == RISKY.description
-    assert request["expires_at"] == 1000.0 + 86400
+    assert uuid.UUID(request["approval_id"]).version == 7  # the approvals row's public_id
+    assert "expires_at" not in request  # the database owns expiry
     assert paused["status"] == "needs_approval"
     assert model.executed == []
 
@@ -59,7 +54,6 @@ def test_approval_resumes_and_runs_the_step_once() -> None:
     ("decision", "reason"),
     [
         ("rejected", "approval_rejected"),
-        ("expired", "approval_expired"),
         ("yes", "approval_rejected"),
     ],
 )
@@ -71,13 +65,10 @@ def test_anything_but_approval_fails_without_running(decision: str, reason: str)
     assert model.executed == []
 
 
-def test_late_approval_is_expired() -> None:
-    model, clock = MockModel([RISKY]), Clock()
-    graph, config, paused = start(model, clock)
-    clock.now += 86400
-    state = decide(graph, config, paused, "approved")
-    assert state["terminal_reason"] == "approval_expired"
-    assert model.executed == []
+def test_the_demo_switch_adds_a_consequential_step() -> None:
+    model = MockModel([SAFE])
+    assert model.plan("[approval] demo") == [SAFE, Step("apply the change", consequential=True)]
+    assert model.plan("demo [approval]") == [SAFE]
 
 
 def test_approval_for_another_action_is_ignored() -> None:
@@ -170,21 +161,3 @@ def test_resume_refuses_a_thread_that_is_not_waiting() -> None:
     resume(graph, config, answer)
     with pytest.raises(ValueError):
         resume(graph, config, answer)
-
-
-def test_overdue_approval_is_expired_without_a_human() -> None:
-    model = MockModel([RISKY])
-    graph, config, _ = start(model)
-    state = expire_if_overdue(graph, config, now=1000.0 + 86400)
-    assert state is not None
-    assert (state["status"], state["terminal_reason"]) == ("failed", "approval_expired")
-    assert state["decided_by"] == "system"
-    assert model.executed == []
-
-
-def test_expiry_leaves_other_threads_alone() -> None:
-    graph, config, _ = start(MockModel([RISKY]))
-    assert expire_if_overdue(graph, config, now=1000.0) is None
-    assert graph.get_state(config).next == ("approval",)
-    done, done_config, _ = start(MockModel([SAFE]))
-    assert expire_if_overdue(done, done_config, now=1e12) is None

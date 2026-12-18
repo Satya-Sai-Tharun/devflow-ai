@@ -5,7 +5,7 @@ DevFlow AI is a controlled agentic software-engineering platform for coordinatin
 ## MVP direction
 - **Apps:** one Next.js (static export) + React + shadcn/ui interface for the web and, through Tauri 2, Windows 11, macOS, Android, and iOS.
 - **API:** Rust with Axum, Tokio, and SQLx.
-- **Orchestration:** a checkpointed LangGraph graph in a separate Python worker. Today: a LangGraph graph in `agent/` with a mock adapter and PostgreSQL checkpoints; no running worker or API connection.
+- **Orchestration:** a checkpointed LangGraph graph in a separate Python worker. Today: a LangGraph graph and a worker in `agent/` with a mock adapter; the worker reads and writes PostgreSQL directly.
 - **CLI:** Rust client using the same HTTP API.
 - **Durable state:** PostgreSQL.
 - **Redis:** only for justified queue coordination, caching, rate limiting, or ephemeral coordination.
@@ -20,7 +20,7 @@ After `devflow-api migrate`, create a sign-in with `devflow-api create-user NAME
 Once per clone, run `git config core.hooksPath .githooks` so a commit stops when `tools/validate-docs.ps1` fails.
 
 ## Current implementation status
-The backend contains the initial Rust (Axum) service, PostgreSQL connectivity, migrations for core tasks and sign-in, session sign-in, personal access tokens, task submit, read, list, cancel and approval endpoints, and automated checks. Docker Compose starts PostgreSQL and the backend; the database migration remains an explicit step. The `frontend/` directory is reserved for the future Next.js and Tauri application and has no application code or development server. `agent/` holds a LangGraph graph with a mock adapter; no worker runs it, so no task is executed yet. A `devflow` CLI and the SSE task event stream exist; the stream carries stored events only, with no progress events. A CI workflow exists and has not yet run on GitHub. No performance target has been measured. Verified repository facts are recorded in [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) § 2 and [`.agent-state/CURRENT.md`](.agent-state/CURRENT.md).
+The backend contains the initial Rust (Axum) service, PostgreSQL connectivity, migrations for core tasks and sign-in, session sign-in, personal access tokens, task submit, read, list, cancel and approval endpoints, and automated checks. Docker Compose starts PostgreSQL, the backend and the worker; the database migration remains an explicit step. The `frontend/` directory is reserved for the future Next.js and Tauri application and has no application code or development server. `agent/` holds a LangGraph graph and a worker that runs accepted tasks with a mock model: no real model or tool is called. A prompt that starts with `[approval]` adds a gated step with no side effect, to try `devflow approve`. A `devflow` CLI and the SSE task event stream exist; the stream carries stored events only, with no progress events. A CI workflow exists and has not yet run on GitHub. No performance target has been measured. Verified repository facts are recorded in [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) § 2 and [`.agent-state/CURRENT.md`](.agent-state/CURRENT.md).
 
 ## Source-of-truth documents
 Start with [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) — the master briefing, verified repository state, and navigation hub. [`docs/DOCUMENTATION_INDEX.md`](docs/DOCUMENTATION_INDEX.md) is authoritative for *which document governs which subject* and for the change-management protocol.
@@ -62,12 +62,12 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 docker compose up --build -d
 docker compose ps
 docker compose run --rm backend devflow-api migrate
-docker compose logs -f backend
+docker compose logs -f backend worker
 # Run after exiting the log view, when you want to stop the services:
 docker compose down
 ```
 
-`docker compose down` keeps the `devflow-postgres` volume. Do not add `-v` when stopping local services. PostgreSQL and the API are published on localhost only; the backend reaches PostgreSQL by the Compose service name `postgres`. Apply the migration before expecting `/readyz` to return `200`. `/healthz` checks process liveness, `/readyz` checks database connectivity and the current migration head.
+`docker compose down` keeps the `devflow-postgres` volume. Do not add `-v` when stopping local services. PostgreSQL and the API are published on localhost only; the worker publishes no port. The backend and the worker reach PostgreSQL by the Compose service name `postgres`, with the password in `PGPASSWORD` rather than the URL. A worker started before the migration logs that it is waiting and retries every 2 seconds. Apply the migration before expecting `/readyz` to return `200`. `/healthz` checks process liveness, `/readyz` checks database connectivity and the current migration head.
 
 `start-dev.bat` can start Compose from File Explorer and creates `.env` from development-only placeholders when missing. It does not apply migrations; run the migration command above in PowerShell. To run backend checks without a container, use a current stable Rust toolchain from `backend/`:
 
@@ -99,6 +99,19 @@ devflow revoke TOKEN_ID
 ```
 
 `login` prints the token once, on standard output; its ID and expiry go to standard error. A failed `submit` names its `Idempotency-Key`; retry with `--key` to avoid a duplicate task.
+
+### Worker
+
+The worker in `agent/` runs accepted tasks with the mock model. Compose runs it as the `worker` service, built from `agent/Dockerfile`. To run it outside Compose instead, after the migration, run it from `agent/` with the same database URL as the API, and stop it with Ctrl+C:
+
+```powershell
+Set-Location agent
+uv sync --locked
+$env:DEVFLOW_DATABASE_URL = "postgres://USER:PASSWORD@127.0.0.1:5432/devflow"
+uv run python -m devflow_agent.worker
+```
+
+Its tests need a migrated local database whose name ends in `_test` (`uv run pytest -rs`).
 
 ## Repository layout
 

@@ -10,7 +10,7 @@ import pytest
 from langgraph.checkpoint.postgres.base import MIGRATIONS
 
 from devflow_agent.checkpoint import postgres_checkpointer
-from devflow_agent.graph import MockModel, Step, build_graph, expire_if_overdue, resume
+from devflow_agent.graph import MockModel, Step, build_graph, resume
 
 RISKY = Step("write to the repository", consequential=True)
 URL = os.environ.get("DEVFLOW_DATABASE_URL", "")
@@ -28,6 +28,9 @@ def is_disposable(url: str) -> bool:
     return local and not production and parts.path.endswith("_test")
 
 
+if os.environ.get("CI") and not is_disposable(URL):
+    # In CI a missing database fails the run rather than skipping its tests.
+    raise RuntimeError("CI needs a local *_test database in DEVFLOW_DATABASE_URL")
 needs_database = pytest.mark.skipif(not is_disposable(URL), reason="needs a local *_test database")
 
 
@@ -37,7 +40,7 @@ def new_config() -> Any:
 
 def pause(config: Any) -> Any:
     with postgres_checkpointer(URL) as saver:
-        graph = build_graph(MockModel([RISKY]), saver, clock=lambda: 1000.0)
+        graph = build_graph(MockModel([RISKY]), saver)
         return graph.invoke({"task": "demo"}, config)["__interrupt__"][0].value
 
 
@@ -54,7 +57,7 @@ def test_paused_task_resumes_after_a_restart() -> None:
     request = pause(config)
     model = MockModel([RISKY])
     with postgres_checkpointer(URL) as saver:
-        graph = build_graph(model, saver, clock=lambda: 1001.0)
+        graph = build_graph(model, saver)
         answer = {
             "approval_id": request["approval_id"],
             "decision": "approved",
@@ -63,19 +66,6 @@ def test_paused_task_resumes_after_a_restart() -> None:
         state = resume(graph, config, answer)
     assert state["status"] == "completed"
     assert model.executed == [RISKY]
-
-
-@needs_database
-def test_overdue_task_expires_after_a_restart() -> None:
-    config = new_config()
-    request = pause(config)
-    model = MockModel([RISKY])
-    with postgres_checkpointer(URL) as saver:
-        graph = build_graph(model, saver, clock=lambda: request["expires_at"])
-        state = expire_if_overdue(graph, config, now=request["expires_at"])
-    assert state is not None
-    assert state["terminal_reason"] == "approval_expired"
-    assert model.executed == []
 
 
 @needs_database

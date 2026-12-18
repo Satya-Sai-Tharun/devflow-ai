@@ -112,8 +112,8 @@ async fn advance(
     .execute(&mut *conn)
     .await?;
     sqlx::query(
-        "INSERT INTO task_transitions (task_id, from_state, to_state, actor_type, actor_id, reason) \
-         VALUES ($1, $2, $3, 'user', $4, $5)",
+        "INSERT INTO task_transitions (task_id, attempt_id, from_state, to_state, actor_type, actor_id, reason) \
+         SELECT id, current_attempt_id, $2, $3, 'user', $4, $5 FROM tasks WHERE id = $1",
     )
     .bind(task.id)
     .bind(task.state.as_str())
@@ -122,6 +122,23 @@ async fn advance(
     .bind(why)
     .execute(&mut *conn)
     .await?;
+    // The worker leaves the attempt of a paused task open; ending the task closes it.
+    if to.is_terminal() {
+        sqlx::query(
+            "UPDATE task_attempts SET ended_at = now(), outcome = $2, error_code = $3 \
+             WHERE task_id = $1 AND ended_at IS NULL",
+        )
+        .bind(task.id)
+        // `task_attempts` says `succeeded` where the task says `completed`.
+        .bind(if to == State::Completed {
+            "succeeded"
+        } else {
+            to.as_str()
+        })
+        .bind(reason.map(TerminalReason::as_str))
+        .execute(&mut *conn)
+        .await?;
+    }
     let change = Some((task.state, to));
     event(
         conn,

@@ -12,7 +12,7 @@ The MVP includes:
 - A Python worker that orchestrates agent workflows as an explicit, checkpointed LangGraph graph.
 - A Rust CLI that uses the same HTTP API as the UI.
 
-The API and CLI were changed from Python to Rust on 2026-12-18 ([`docs/decisions/0012-rust-backend-and-tauri-clients.md`](docs/decisions/0012-rust-backend-and-tauri-clients.md)); orchestration stays in Python with LangGraph ([`docs/decisions/0013-python-langgraph-agent.md`](docs/decisions/0013-python-langgraph-agent.md)). Today there is only a LangGraph graph in `agent/` with a mock adapter and PostgreSQL checkpoints; no running worker or API connection.
+The API and CLI were changed from Python to Rust on 2026-12-18 ([`docs/decisions/0012-rust-backend-and-tauri-clients.md`](docs/decisions/0012-rust-backend-and-tauri-clients.md)); orchestration stays in Python with LangGraph ([`docs/decisions/0013-python-langgraph-agent.md`](docs/decisions/0013-python-langgraph-agent.md)). Today `agent/` holds the graph with a mock adapter and PostgreSQL checkpoints, and a worker that claims outbox rows and writes task state to PostgreSQL directly, without calling the API (ADR 0013 amendment of 2026-12-19).
 - PostgreSQL for durable task, workflow, and audit data.
 - Redis only where justified for queue coordination, caching, rate limiting, or ephemeral coordination.
 - A background worker for long-running workflow execution.
@@ -44,12 +44,12 @@ devflow-ai/
 ├── tools/                   # Documentation validator
 ├── docs/                    # Shared specifications and deployment guidance
 ├── .agent-state/            # Verified status and active task handoff
-├── compose.yaml             # Local PostgreSQL and backend services
+├── compose.yaml             # Local PostgreSQL, backend and worker services
 ├── .env.example             # Development-only configuration placeholders
 └── project source-of-truth documents
 ```
 
-`backend/` contains the API as one Cargo package, with the task domain as modules in it; they become separate crates only when a second binary needs them. `cli/` is a separate Cargo package that only speaks HTTP to the API and uses the backend only in its tests. `agent/` holds the Python graph; the worker that runs it is not built. `frontend/` is only a reserved directory with a README; no frontend app or server exists. Compose and shared documentation remain at the repository root. A shared-types directory remains future work. Avoid creating empty abstractions without a concrete use. Generate TypeScript contracts from the API's OpenAPI document rather than copying types by hand.
+`backend/` contains the API as one Cargo package, with the task domain as modules in it; they become separate crates only when a second binary needs them. `cli/` is a separate Cargo package that only speaks HTTP to the API and uses the backend only in its tests. `agent/` holds the Python graph and the worker that runs it (`python -m devflow_agent.worker`). `frontend/` is only a reserved directory with a README; no frontend app or server exists. Compose and shared documentation remain at the repository root. A shared-types directory remains future work. Avoid creating empty abstractions without a concrete use. Generate TypeScript contracts from the API's OpenAPI document rather than copying types by hand.
 
 ## 4. Logical components
 
@@ -88,7 +88,7 @@ devflow-ai/
 - Use connection pooling and bounded query timeouts.
 
 ### Worker and orchestrator
-- A separately managed worker claims jobs from the PostgreSQL outbox (ADR 0002).
+- A separately managed worker claims jobs from the PostgreSQL outbox (ADR 0002). While a job runs, a thread with its own connection renews the lease every third of its length, so a long step keeps it; if renewal fails, the job writes nothing further. Compose runs it as the `worker` service.
 - Workflow state is a typed, bounded LangGraph state; the PostgreSQL checkpointer (ADR 0014) stores each step so a paused task survives a restart.
 - Keep planning, execution, verification, and reporting as explicit stages.
 - Add bounded retries, deadlines, cancellation checks, idempotency, and failure handling.
@@ -124,7 +124,7 @@ Approved states:
 Transition model (**owner-approved 2026-10-13**; enforce centrally in domain logic, not only in UI):
 
 ```text
-queued          -> running | cancelled | blocked
+queued          -> running | failed | cancelled | blocked   (failed: retries_exhausted only)
 running         -> needs_approval | completed | failed | cancelled | blocked
 needs_approval  -> running | failed | cancelled | blocked
 blocked         -> queued | cancelled

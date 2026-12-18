@@ -3,7 +3,7 @@
 **Last verified base:** 2026-12-19, `dev` at commit `33a75a5` (ahead of `origin/dev`, not pushed). Review follow-ups from `docs/review-followups` were merged into `dev` afterwards.
 **Product direction:** Owner-approved, including the 2026-12-18 move to Rust and Tauri (ADR 0012) and Python LangGraph orchestration (ADR 0013).
 **Active milestone:** Milestone 1. CI has been added and has not yet run on GitHub.
-**Implementation status:** Rust API with health, session sign-in, personal access tokens, task submit, read, list, cancel and approval, and a task event stream (branch `feature/task-events`, not merged); core tables; lifecycle function. A `devflow` CLI in `cli/`, with `watch` on `feature/task-events`. No running worker or app. `agent/` holds a LangGraph graph with a mock adapter.
+**Implementation status:** Rust API with health, session sign-in, personal access tokens, task submit, read, list, cancel and approval, and a task event stream (branch `feature/task-events`, not merged); core tables; lifecycle function. A `devflow` CLI in `cli/`, with `watch` on `feature/task-events`. No app. `agent/` holds a LangGraph graph with a mock adapter, and a worker that runs accepted tasks through it (branch `feature/worker`, not merged).
 
 ### How the verification commit is checked
 
@@ -22,13 +22,15 @@ When more than one commit has landed since the recorded commit, re-run `git rev-
 | Application source | `backend/src/`, `agent/devflow_agent/` |
 | Migrations | `backend/migrations/0001` to `0005` on `dev`; `0006_access_tokens.sql` on `feature/access-tokens` |
 | Dependency manifests | `backend/Cargo.toml`, `backend/Cargo.lock`, `cli/Cargo.toml`, `cli/Cargo.lock`, `agent/uv.lock` |
-| Tests | 8 tests in `backend/tests/api.rs`; 2 lifecycle tests in `backend/tests/task.rs`; 26 database API tests in `backend/tests/tasks_api.rs` on `feature/task-events`; 1 unit test in `backend/src/events.rs`; 1 PostgreSQL migration test, ignored by default; 2 unit tests in `cli/src/main.rs` and 5 in `cli/tests/cli.rs`, 1 of them needing PostgreSQL; 31 tests in `agent/tests/`, 4 of them needing PostgreSQL |
+| Tests | 8 tests in `backend/tests/api.rs`; 2 lifecycle tests in `backend/tests/task.rs`; 26 database API tests in `backend/tests/tasks_api.rs` on `feature/task-events`; 1 unit test in `backend/src/events.rs`; 1 PostgreSQL migration test, ignored by default; 2 unit tests in `cli/src/main.rs` and 5 in `cli/tests/cli.rs`, 1 of them needing PostgreSQL; 49 tests in `agent/tests/` on `feature/worker`, 25 of them needing PostgreSQL |
 | Local checks, 2026-12-18 | Run locally on the branch before commit with `cargo test`, `cargo clippy`, the migration test on PostgreSQL 17, and a Compose smoke test; agent: `uv run pytest`, Ruff and Pyright; see `ACTIVE-TASK.md` for results |
 | CI/CD workflows | `.github/workflows/ci.yml`, not yet run |
 | Deployment | Planning guidance only; no production target |
 | Documentation validator | `tools/validate-docs.ps1`; run after documentation edits |
 | CLI checks, 2026-12-19 | On `feature/cli`: in `cli/`, `cargo test --locked -- --include-ignored` (2 unit, 4 binary tests, 1 of them on PostgreSQL 17), `cargo fmt --check`, `cargo clippy`; a smoke run of the real binaries; documentation validator; see `ACTIVE-TASK.md` |
 | Event stream checks, 2026-12-19 | On `feature/task-events`: in `backend/` and `cli/`, `cargo test -- --include-ignored` on PostgreSQL 17, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`; documentation validator; see `ACTIVE-TASK.md` |
+| Worker checks, 2026-12-19 | On `feature/worker`: in `agent/`, `uv run pytest -rs` on PostgreSQL 17 with every migration applied (45 passed, 0 skipped), Ruff, Pyright; an end-to-end run of the API, worker and CLI; documentation validator; see `ACTIVE-TASK.md` |
+| Worker follow-up checks, 2026-12-19 | On `feature/worker`, uncommitted: `backend/` and `cli/` `cargo test -- --include-ignored` on PostgreSQL 17, `cargo fmt --check`, `cargo clippy`; `agent/` `uv run pytest -rs` (49 passed), Ruff, Pyright; a Compose run of PostgreSQL, backend and worker; documentation validator; see `ACTIVE-TASK.md` |
 | Local checks, 2026-12-19 | On `feature/access-tokens`: `cargo test -- --include-ignored`, `cargo fmt --check`, `cargo clippy`, documentation validator; see `ACTIVE-TASK.md` |
 
 ### ADR approval status at this commit

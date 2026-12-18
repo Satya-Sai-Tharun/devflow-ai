@@ -42,9 +42,9 @@ The problem it addresses is not simply "how to generate code." Developers using 
 | Fact | Verified value |
 |---|---|
 | Branch | `dev`, after merging sign-in, task submission, cancel and approval |
-| Application source code | Rust service under `backend/src/`; Rust CLI under `cli/src/`; `frontend/` is reserved with a README only; a LangGraph graph in `agent/` with a mock adapter and PostgreSQL checkpoints; no running worker or API connection; no app |
+| Application source code | Rust service under `backend/src/`; Rust CLI under `cli/src/`; `frontend/` is reserved with a README only; a LangGraph graph and a worker in `agent/` with a mock adapter and PostgreSQL checkpoints; the worker writes PostgreSQL directly; no app |
 | Dependency manifests / lockfiles | `backend/Cargo.toml`, `backend/Cargo.lock`, `agent/pyproject.toml`, `agent/uv.lock`; no frontend package manifest |
-| Test suites | `backend/tests/api.rs`, `task.rs`, `tasks_api.rs` (needs PostgreSQL), the ignored `migrations.rs`; `agent/tests/test_graph.py` and `test_postgres.py` |
+| Test suites | `backend/tests/api.rs`, `task.rs`, `tasks_api.rs` (needs PostgreSQL), the ignored `migrations.rs`; `agent/tests/test_graph.py`, `test_postgres.py` and `test_worker.py` |
 | CI/CD workflows | `.github/workflows/ci.yml` exists and has not yet run on GitHub |
 | Docker / deployment files | Root `compose.yaml` starts PostgreSQL and backend; migration is explicit. No production deployment is configured |
 | Executables | `devflow-api` (`serve`, `migrate`, `create-user`, `healthcheck`) and the documentation validator |
@@ -82,7 +82,7 @@ git ls-files
 **Rules:** placeholders only in `.env.example` — never a real value; production secrets come from a secret manager, not a file; secrets are never logged (`SR-15`); and no agent may invent a variable name outside this table without updating it in the same change set.
 
 ### Consequences you must not ignore
-- **Most product capabilities remain planned.** The API has health/readiness, session sign-in, scoped personal access tokens, workspace roles, and task submit, read, list, cancel and approval. A `devflow` CLI in `cli/` covers sign-in to a token, those task calls and `watch`. A task event stream replays and polls stored events. There is no running worker, app or progress event.
+- **Most product capabilities remain planned.** The API has health/readiness, session sign-in, scoped personal access tokens, workspace roles, and task submit, read, list, cancel and approval. A `devflow` CLI in `cli/` covers sign-in to a token, those task calls and `watch`. A task event stream replays and polls stored events. A worker runs accepted tasks with a mock model (no real model or tool), including approval pause, resume, expiry and cancellation. There is no app or progress event.
 - Milestone 0 documentation reconciliation is complete; Milestone 1 developer foundation is in progress. Do not describe later milestone work as existing.
 - **No performance number has ever been measured.** All budgets are unverified targets. Never report one as achieved without recorded evidence (environment, load, percentiles, command).
 - `graphify-out/` is local to one machine and can fall behind the code (see [§8](#8-known-caveats-and-traps)).
@@ -209,7 +209,7 @@ A user submits: "Add password reset to this repository and test it."
 - `blocked`: a dependency or policy condition prevents progress.
 
 Allowed transitions (**owner-approved 2026-10-13**):
-- `queued` → `running`, `cancelled`, `blocked`
+- `queued` → `running`, `failed` (only `retries_exhausted`, amended 2026-12-19), `cancelled`, `blocked`
 - `running` → `needs_approval`, `completed`, `failed`, `cancelled`, `blocked`
 - `needs_approval` → `running`, `failed`, `cancelled`, `blocked`
 - `blocked` → `queued`, `cancelled`
@@ -385,7 +385,7 @@ Record durable decisions as ADRs in `docs/decisions/NNNN-short-title.md` contain
 ## 12. Current status and next step
 
 - The owner has approved the MVP direction in [§3](#3-owner-approved-mvp-direction), including the 2026-12-18 move to Rust and Tauri.
-- The Rust API foundation and an unconnected LangGraph graph (`agent/`) are on `dev`. Product workflows and the app remain unimplemented.
+- The Rust API foundation and the LangGraph graph (`agent/`) are on `dev`; the worker is on `feature/worker`. Product workflows and the app remain unimplemented.
 - Implementation status, Git state, package managers, dependencies, and measurements must always be verified locally.
 - **No production-readiness, security-audit, or performance claim is implied by this document.**
 

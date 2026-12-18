@@ -89,8 +89,10 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run pyright
-      - run: psql "$DEVFLOW_DATABASE_URL" -v ON_ERROR_STOP=1 -f ../backend/migrations/0002_langgraph_checkpoints.sql
-      - run: uv run pytest
+      # Every migration, in order: the worker tests need the whole schema, and `CI` turns
+      # a missing database into a failure instead of a skip.
+      - run: for f in $(ls ../backend/migrations/*.sql | sort); do psql "$DEVFLOW_DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$f"; done
+      - run: uv run pytest -rs
 
   docs:
     runs-on: windows-latest

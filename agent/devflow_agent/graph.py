@@ -1,11 +1,11 @@
 """Task workflow: plan, execute step by step with approval gates, verify, report.
 
-Every task is one LangGraph thread. Resume a paused thread with resume(), and close
-overdue ones with expire_if_overdue(). The caller owns authorization: it must check
-who may approve before calling resume().
+Every task is one LangGraph thread. Resume a paused thread with resume(). The caller owns
+authorization and expiry: it checks who may approve, and never resumes an expired gate.
 """
 
 import logging
+import secrets
 import time
 import uuid
 from collections.abc import Callable
@@ -40,7 +40,9 @@ class MockModel:
         self.executed: list[Step] = []
 
     def plan(self, task: str) -> list[Step]:
-        return list(self.steps)
+        # Demo switch with no side effect: lets a person try an approval gate.
+        gated = task.startswith("[approval]")
+        return [*self.steps, *([Step("apply the change", consequential=True)] if gated else [])]
 
     def execute(self, step: Step) -> str:
         self.executed.append(step)
@@ -63,6 +65,14 @@ class State(TypedDict):
     report: NotRequired[str]
 
 
+def uuid7() -> uuid.UUID:
+    """RFC 9562 version 7: millisecond time, then random bits. Python 3.14 has uuid.uuid7."""
+    value = (time.time_ns() // 1_000_000) << 80 | secrets.randbits(76)
+    value = value & ~(0xF << 76) | 0x7 << 76  # version
+    value = value & ~(0x3 << 62) | 0x2 << 62  # variant
+    return uuid.UUID(int=value)
+
+
 def _failed(reason: str) -> dict[str, Any]:
     return {"status": "failed", "terminal_reason": reason, "approval": None}
 
@@ -71,8 +81,6 @@ def build_graph(
     model: Model,
     checkpointer: BaseCheckpointSaver,
     *,
-    clock: Callable[[], float] = time.time,
-    approval_ttl_seconds: float = 86400,
     max_steps: int = 10,
 ):
     def planner(state: State) -> dict[str, Any]:
@@ -87,15 +95,11 @@ def build_graph(
         step = state.get("steps", [])[len(state.get("results", []))]
         if not step["consequential"]:
             return {"approval": None, "approved": False}
-        # Stored before pausing, so id and deadline survive a restart.
+        # Stored before pausing, so the id survives a restart.
         return {
             "status": "needs_approval",
             "approved": False,
-            "approval": {
-                "approval_id": str(uuid.uuid4()),
-                "action": step["description"],
-                "expires_at": clock() + approval_ttl_seconds,
-            },
+            "approval": {"approval_id": str(uuid7()), "action": step["description"]},
         }
 
     def approval(state: State) -> dict[str, Any]:
@@ -105,8 +109,6 @@ def build_graph(
         if not isinstance(answer, dict) or answer.get("approval_id") != request["approval_id"]:
             return {}  # Malformed, or for some other action: keep waiting.
         audit = {"decided_by": str(answer.get("decided_by", ""))}
-        if answer.get("decision") == "expired" or clock() >= request["expires_at"]:
-            return {**_failed("approval_expired"), **audit}
         if answer.get("decision") != "approved":
             return {**_failed("approval_rejected"), **audit}
         return {"approved": True, "status": "running", **audit}
@@ -187,13 +189,4 @@ def resume(graph: Any, config: Any, answer: object) -> dict[str, Any]:
             raise ValueError(f"{key} is required")
     if _pending_approval(graph, config) is None:
         raise ValueError("this task is not waiting for approval")
-    return graph.invoke(Command(resume=answer), config)
-
-
-def expire_if_overdue(graph: Any, config: Any, now: float) -> dict[str, Any] | None:
-    """Fail a paused thread whose decision window has closed; None if nothing was due."""
-    request = _pending_approval(graph, config)
-    if request is None or now < request["expires_at"]:
-        return None
-    answer = {"approval_id": request["approval_id"], "decision": "expired", "decided_by": "system"}
     return graph.invoke(Command(resume=answer), config)

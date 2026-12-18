@@ -24,8 +24,9 @@ const REASONS: [TerminalReason; 10] = [
 ];
 
 /// The accepted table in SPEC.md, written out so the code cannot define its own truth.
-const ALLOWED: [(State, State); 14] = [
+const ALLOWED: [(State, State); 15] = [
     (Queued, Running),
+    (Queued, Failed),
     (Queued, Cancelled),
     (Queued, Blocked),
     (Running, NeedsApproval),
@@ -46,6 +47,7 @@ fn allowed_reasons(from: State, to: State) -> Vec<Option<TerminalReason>> {
         (_, Completed) => &[CompletedVerified, CompletedPartial],
         (_, Cancelled) => &[CancelledByRequest],
         (NeedsApproval, Failed) => &[ApprovalRejected, ApprovalExpired],
+        (Queued, Failed) => &[RetriesExhausted],
         (_, Failed) => &[
             VerificationFailed,
             RetriesExhausted,
@@ -71,6 +73,37 @@ fn only_the_accepted_transitions_and_reasons_pass() {
                     "{from:?} -> {to:?} ({reason:?})"
                 );
             }
+        }
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct Edge {
+    from: String,
+    to: String,
+    reasons: Vec<Option<String>>,
+}
+
+/// The Python worker writes task states itself, so every edge it may take must be legal here.
+#[test]
+fn every_worker_edge_is_a_legal_transition() {
+    let edges: Vec<Edge> =
+        serde_json::from_str(include_str!("../../agent/devflow_agent/edges.json")).unwrap();
+    assert!(!edges.is_empty());
+    for edge in edges {
+        let from = State::parse(&edge.from).expect("known state");
+        let to = State::parse(&edge.to).expect("known state");
+        for reason in edge.reasons {
+            let reason = reason.map(|name| {
+                *REASONS
+                    .iter()
+                    .find(|known| known.as_str() == name)
+                    .expect("known reason")
+            });
+            assert!(
+                transition(from, to, reason).is_ok(),
+                "{from:?} -> {to:?} ({reason:?})"
+            );
         }
     }
 }
