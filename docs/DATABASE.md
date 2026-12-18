@@ -43,7 +43,7 @@ Redis may hold **ephemeral coordination only**: rate-limit counters, bounded-TTL
 
 ## 3. Entity model
 
-All tables are **Proposed**. Keys follow ADR 0008: internal `bigint` identity primary and foreign keys; a UUIDv7 `public_id` wherever an identifier leaves the server.
+The designs below are **Proposed** except where migration 0003 implements them (see Core tables below). Keys follow ADR 0008: internal `bigint` identity primary and foreign keys; a UUIDv7 `public_id` wherever an identifier leaves the server.
 
 ### 3.1 `tasks` — identity and current lifecycle position
 
@@ -275,7 +275,17 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 
 ### Agent checkpoint tables (implemented)
 
-`checkpoints`, `checkpoint_blobs`, `checkpoint_writes` and `checkpoint_migrations` hold the LangGraph agent's paused and completed state. Their definition is [`../backend/migrations/0002_langgraph_checkpoints.sql`](../backend/migrations/0002_langgraph_checkpoints.sql) and their ownership rules are in [ADR 0014](decisions/0014-agent-checkpoint-storage.md). They are the only tables that exist today; the entities above and below are designs.
+`checkpoints`, `checkpoint_blobs`, `checkpoint_writes` and `checkpoint_migrations` hold the LangGraph agent's paused and completed state. Their definition is [`../backend/migrations/0002_langgraph_checkpoints.sql`](../backend/migrations/0002_langgraph_checkpoints.sql) and their ownership rules are in [ADR 0014](decisions/0014-agent-checkpoint-storage.md). 
+
+### Core tables (implemented)
+
+[`../backend/migrations/0003_core_tasks.sql`](../backend/migrations/0003_core_tasks.sql) creates `users`, `workspaces`, `workspace_members`, `tasks`, `task_attempts`, `task_transitions`, `task_steps`, `approvals`, `audit_events`, `task_events` and `outbox`. No code reads or writes them yet. Where the migration differs from the sketches in this section, the migration is what exists:
+
+- `public_id` has no database default, because PostgreSQL 17 cannot generate UUIDv7; the application supplies it.
+- Deleting a task cascades to its rows. `audit_events.task_id` is not a foreign key, so the audit fact survives.
+- History tables refuse `UPDATE`. They do not refuse `DELETE`, which waits for a least-privilege database role; anonymising an audit row will need the trigger lifted by that procedure.
+- The only personal data is `users.display_name`, needed to show who acted. Sign-in credentials arrive with Milestone 3.
+- Artifacts, tool invocations, sessions, tokens and idempotency keys have no tables.
 
 ### 3.9 Proposed tables conditioned on unresolved decisions
 
@@ -704,11 +714,11 @@ Changed on 2026-12-18 by [`decisions/0012`](decisions/0012-rust-backend-and-taur
 
 ## 9. Retention, deletion and privacy
 
-**Every number here is a Proposed starting point — not an approved policy and not legal advice.** `SECURITY.md` requires retention and deletion behavior for prompts, repository content, checkpoints, results, and audit events to be defined **before production**; `ARCHITECTURE.md` lists the retention/privacy policy among decisions to record before production. **Retention is an Unresolved decision requiring the owner.**
+**The windows below were accepted by the owner on 2026-12-18** ([`decisions/0006`](decisions/0006-data-retention-and-privacy.md)). This is not legal advice. Raw prompts and model replies are not retained, and erasure keeps the anonymised decision fact. No retention or erasure job exists yet; legal hold, operator access and regulatory obligations remain open.
 
 ### 9.1 Data classification
 
-Classification uses the vocabulary from [`decisions/0006`](decisions/0006-data-retention-and-privacy.md) (**Proposed**): Secret, Highly sensitive, Sensitive, Operational. That record defines the classes and the minimization rules; the **per-class window values below are owned by this document**.
+Classification uses the vocabulary from [`decisions/0006`](decisions/0006-data-retention-and-privacy.md) (Accepted): Secret, Highly sensitive, Sensitive, Operational. That record defines the classes and the minimization rules; the **per-class window values below are owned by this document**.
 
 | Table / data | Classification | Default handling |
 |---|---|---|
@@ -724,7 +734,7 @@ Classification uses the vocabulary from [`decisions/0006`](decisions/0006-data-r
 | `audit_events.payload` | Operational, content-free by default | Redacted by construction; retained longest; append-only by default |
 | Credentials, provider keys, tokens | Secret | Prohibited in any table (`SECURITY.md`) |
 
-### 9.2 Proposed retention windows
+### 9.2 Accepted retention windows
 
 | Data | Proposed window (from terminal state) | Rationale |
 |---|---|---|
@@ -846,8 +856,8 @@ None may be resolved implicitly in code, and none is resolved by this document. 
 | 2 | **Migration tool** | **ACCEPTED 2026-12-18** | **SQLx migrations** (§8.5) |
 | 3 | **Tenancy model** | **ACCEPTED 2026-10-13** | **A workspace is the isolation boundary, with an owning user.** `tasks.workspace_id` is non-null and every query is scoped by it; a client never supplies it. See [`decisions/0003`](decisions/0003-auth-and-tenancy.md). Roles are `owner`, `member`, `viewer` (ADR 0015). |
 | 4 | **Row-level security** | **Open** | Whether RLS is adopted in addition to application-level scoping. If used, every table needs policies and every pooled connection needs correct workspace context — a misconfiguration leaks across workspaces. Not required for the MVP; application-level scoping is the accepted mechanism |
-| 5 | **Retention windows** | **Open** — [`decisions/0006`](decisions/0006-data-retention-and-privacy.md) Proposed | `SECURITY.md` requires retention before production; otherwise data accumulates indefinitely and erasure requests cannot be satisfied defensibly |
-| 6 | **Audit append-only, with or without legal hold** | **Open** — [`decisions/0006`](decisions/0006-data-retention-and-privacy.md) Proposed | Determines whether erasure requests can be satisfied at all; a compliance question, not an engineering preference |
+| 5 | **Retention windows** | **ACCEPTED 2026-12-18** | §9.2 ([`decisions/0006`](decisions/0006-data-retention-and-privacy.md)). The job that enforces them is not built |
+| 6 | **Audit append-only, with or without legal hold** | **Partly open** | Erasure anonymises the decision fact (ADR 0006); legal hold is undecided |
 | 7 | **Primary-key strategy** | **ACCEPTED 2026-10-13** | **Internal `bigint` identity primary key plus a separate public UUIDv7 `public_id`.** The internal key is never exposed. See §3.1 and [`decisions/0008`](decisions/0008-database-identity-and-migrations.md) |
 | 8 | **Request/result payload storage** | **Open** | Inline `jsonb` vs object storage by reference vs hybrid by size threshold. Affects backup size, restore time, deletion completeness (§9.3), and retention scope |
 | 9 | **Redis usage** | **DEFERRED 2026-10-13** | **Redis is not required for correctness** and is not used in the first implementation. Anything later placed in Redis must stay reconstructible from PostgreSQL (§2.2). See [`decisions/0002`](decisions/0002-durable-job-dispatch.md) |

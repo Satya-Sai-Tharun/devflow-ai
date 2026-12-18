@@ -29,4 +29,4 @@ When more than one commit has landed since the recorded commit, re-run `git rev-
 
 ### ADR approval status at this commit
 
-Twelve ADRs are **Accepted**: `0001`–`0004`, `0007`, `0008`, `0010`–`0015`. `0005`, `0006`, and `0009` remain **Proposed** and are not binding. See `docs/decisions/README.md`.
+Thirteen ADRs are **Accepted**: `0001`–`0004`, `0006`, `0007`, `0008`, `0010`–`0015`. `0005` and `0009` remain **Proposed** and are not binding. See `docs/decisions/README.md`.

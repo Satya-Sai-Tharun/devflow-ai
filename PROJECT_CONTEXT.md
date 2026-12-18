@@ -9,7 +9,7 @@
 > This file is an **index and orientation document**. It summarizes and links; it does not replace the detailed specifications.
 > If documents conflict, follow the [conflict-resolution order](#9-conflict-resolution) instead of guessing.
 >
-> **Decision status (2026-10-13):** ADRs `0001`, `0002`, `0003`, `0004`, `0007`, `0008`, `0010`, `0011`, and `0012` are **Accepted** and binding (`0012` moved the stack to Rust and Tauri on 2026-12-18). ADRs `0005`, `0006`, and `0009` remain **Proposed** and are **not** binding. See [`docs/decisions/README.md`](docs/decisions/README.md).
+> **Decision status (2026-12-18):** ADRs `0001`–`0004`, `0006`–`0008` and `0010`–`0015` are **Accepted** and binding (`0012` moved the stack to Rust and Tauri). ADRs `0005` and `0009` remain **Proposed** and are **not** binding. See [`docs/decisions/README.md`](docs/decisions/README.md).
 
 ---
 
