@@ -2,7 +2,7 @@
 
 ## Status and scope
 
-**This document specifies the product API and transport conventions; most contracts below remain planned.** The initial API foundation exists under `backend/`; `/healthz` and `/readyz` are implemented. It does not implement the task, authentication, authorization, workflow, or SSE contracts below.
+**This document specifies the product API and transport conventions; most contracts below remain planned.** The initial API foundation exists under `backend/`; `/healthz` and `/readyz` are implemented. Parts of the task, authentication and SSE contracts are implemented; each section says which (§ 4, § 4.3). The workflow contracts are not.
 
 The repository has a Rust (Axum, SQLx) service with an embedded `0001_initial` baseline migration ([ADR 0012](decisions/0012-rust-backend-and-tauri-clients.md)). `/healthz` is database-independent; `/readyz` checks database connectivity and migration state and returns a generic degraded 503 when readiness fails. Startup does not apply migrations. Evidence is local only; see [`REQUIREMENTS_TRACEABILITY.md`](REQUIREMENTS_TRACEABILITY.md).
 
@@ -687,6 +687,17 @@ authorization, and a replay/snapshot strategy. The full contract is §7.
 Errors **before** the stream is established are ordinary JSON errors (`401`, `404`, `409` for a
 terminal task if the client asked for live-only — see §11, `429`, `503`). Errors after the stream is
 established are delivered **as stream events**, not as a mid-stream HTTP status change (§7.6).
+
+**Implemented so far** (`backend/src/events.rs`): stored events are replayed in `seq` order from `Last-Event-ID + 1`, or from the first event without the header. The stream then polls PostgreSQL every second (**Proposed**), so it needs no in-memory fan-out, and it holds no database connection between polls. Once the task is terminal and no newer event is stored, the stream closes. `id` equals `seq`. `data` is the § 7.3 envelope merged with the stored payload; a `task.status_changed` event also carries `from_status`, `to_status`, `actor`, `attempt` and `reason`. The route uses the same read decision as `GET /api/v1/tasks/{task_id}`, so a read token may stream. Each poll re-checks the session or token and the workspace membership. If either check fails, the server sends `task.stream_error` with the error `code` and closes the stream. The re-check does not refresh a session's idle timer (**Proposed**).
+
+These choices are also **Proposed**:
+
+- A malformed, negative or too-large `Last-Event-ID` gets `snapshot_required` with `reason` `unknown_event_id`. The stream then continues from the newest event.
+- `snapshot_required` and `task.stream_error` are not stored, so they carry no `id`, `event_id` or `seq` (ADR 0015).
+- The heartbeat is a `: keepalive` comment, without a timestamp, after 15 s of idle time.
+- Each API process allows at most 100 open streams. Another request gets `503 service_unavailable` and is not queued.
+
+Not implemented: `task.snapshot`, the `last_event_id` query parameter, progress events, a write deadline, stream rate limits and event retention.
 
 ### 4.4 `POST /api/v1/tasks/{task_id}/cancel` — request cancellation
 

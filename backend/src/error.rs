@@ -69,6 +69,14 @@ impl ApiError {
         "unsupported_media_type",
         "Content-Type must be application/json.",
     );
+    pub const UNAVAILABLE: Self = ApiError {
+        retryable: true,
+        ..error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "service_unavailable",
+            "Too many open streams; try again shortly.",
+        )
+    };
     pub const INTERNAL: Self = ApiError {
         retryable: true,
         ..error(

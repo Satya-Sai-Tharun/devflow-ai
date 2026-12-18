@@ -1,6 +1,6 @@
 //! `devflow`: a client of the DevFlow API. It only speaks HTTP and holds no business logic.
 //! Configuration comes from the process environment only; no file is read or written.
-use std::io::IsTerminal;
+use std::io::{BufRead, BufReader, IsTerminal};
 use std::net::IpAddr;
 use std::process::ExitCode;
 use std::time::Duration;
@@ -13,6 +13,7 @@ const USAGE: &str = "usage:
   devflow submit PROMPT [--key KEY]
   devflow list
   devflow get TASK_ID
+  devflow watch TASK_ID
   devflow cancel TASK_ID [--reason TEXT]
   devflow approve|reject TASK_ID APPROVAL_ID [--reason TEXT]
   devflow revoke TOKEN_ID
@@ -63,6 +64,11 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             let [task] = positional(args)?;
             let path = format!("/api/v1/tasks/{}", id(&task)?);
             api.call("GET", &path, &token()?, &[], None)?
+        }
+        "watch" => {
+            let [task] = positional(args)?;
+            let path = format!("/api/v1/tasks/{}/events", id(&task)?);
+            return watch(&api, &path, &token()?);
         }
         "cancel" => {
             let reason = reason(&mut args)?;
@@ -137,6 +143,33 @@ fn login(api: &Api, username: &str, scope: &str, days: Option<u32>) -> Result<()
     );
     println!("{token}");
     Ok(())
+}
+
+/// Prints each event's `data` line. Succeeds only if the stream ends after a terminal event.
+fn watch(api: &Api, path: &str, token: &str) -> Result<(), String> {
+    let response = api.send("GET", path, token, &[], None, false)?;
+    let dropped = "the event stream dropped before the task finished";
+    let (mut event, mut last) = (String::new(), String::new());
+    for line in BufReader::new(response.into_body().into_reader()).lines() {
+        let line = line.map_err(|_| dropped)?;
+        if let Some(name) = line.strip_prefix("event:") {
+            event = name.trim_start().to_owned();
+        } else if let Some(data) = line.strip_prefix("data:") {
+            let data = data.strip_prefix(' ').unwrap_or(data);
+            println!("{data}");
+            if event == "task.stream_error" {
+                let error: Value = serde_json::from_str(data).unwrap_or(Value::Null);
+                let field = |name: &str| error[name].as_str().unwrap_or("?").to_owned();
+                return Err(format!("{}: {}", field("code"), field("message")));
+            }
+        } else if line.is_empty() {
+            last = std::mem::take(&mut event);
+        }
+    }
+    match last.as_str() {
+        "task.completed" | "task.failed" | "task.cancelled" => Ok(()),
+        _ => Err(dropped.into()),
+    }
 }
 
 fn token() -> Result<String, String> {
@@ -238,7 +271,6 @@ impl Api {
         Self { agent, base }
     }
 
-    /// Any status but 2xx, redirects included, is an error.
     fn call(
         &self,
         method: &str,
@@ -247,6 +279,25 @@ impl Api {
         headers: &[(&str, &str)],
         body: Option<Value>,
     ) -> Result<Reply, String> {
+        let mut response = self.send(method, path, token, headers, body, true)?;
+        let text = response.body_mut().read_to_string().unwrap_or_default();
+        Ok(Reply {
+            headers: response.headers().clone(),
+            body: serde_json::from_str(&text).unwrap_or(Value::Null),
+        })
+    }
+
+    /// Any status but 2xx, redirects included, is an error. Without `bounded`, the
+    /// request has no overall deadline, for a stream that stays open.
+    fn send(
+        &self,
+        method: &str,
+        path: &str,
+        token: &str,
+        headers: &[(&str, &str)],
+        body: Option<Value>,
+        bounded: bool,
+    ) -> Result<ureq::http::Response<ureq::Body>, String> {
         let mut request = Request::builder()
             .method(method)
             .uri(format!("{}{path}", self.base));
@@ -263,15 +314,25 @@ impl Api {
                     .body(body.to_string())
                     .map_err(|_| "invalid request")?,
             ),
-            None => self
-                .agent
-                .run(request.body(()).map_err(|_| "invalid request")?),
+            None => {
+                let request = request.body(()).map_err(|_| "invalid request")?;
+                if bounded {
+                    self.agent.run(request)
+                } else {
+                    let request = self
+                        .agent
+                        .configure_request(request)
+                        .timeout_global(None)
+                        .build();
+                    self.agent.run(request)
+                }
+            }
         };
         let mut response = sent.map_err(|error| format!("request failed: {error}"))?;
         let status = response.status();
-        let text = response.body_mut().read_to_string().unwrap_or_default();
-        let body = serde_json::from_str(&text).unwrap_or(Value::Null);
         if !status.is_success() {
+            let text = response.body_mut().read_to_string().unwrap_or_default();
+            let body: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
             let error = &body["error"];
             return Err(match (error["code"].as_str(), error["message"].as_str()) {
                 (Some(code), Some(message)) => format!(
@@ -282,10 +343,7 @@ impl Api {
                 _ => format!("unexpected HTTP {}", status.as_u16()),
             });
         }
-        Ok(Reply {
-            headers: response.headers().clone(),
-            body,
-        })
+        Ok(response)
     }
 }
 

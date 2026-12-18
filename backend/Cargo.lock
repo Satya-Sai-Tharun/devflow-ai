@@ -281,6 +281,7 @@ dependencies = [
  "argon2",
  "axum",
  "dotenvy",
+ "futures-util",
  "getrandom 0.4.4",
  "http-body-util",
  "serde",

@@ -4,6 +4,7 @@
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::process::{Command, Output, Stdio};
+use std::time::Duration;
 
 use devflow_api::{auth, http};
 use serde_json::Value;
@@ -104,6 +105,34 @@ fn a_redirect_is_not_followed() {
 }
 
 #[test]
+fn a_stream_that_drops_before_the_task_ends_fails() {
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", server.local_addr().unwrap());
+    // Not joined, as above.
+    std::thread::spawn(move || {
+        let (mut stream, _) = server.accept().unwrap();
+        let mut buffer = [0; 4096];
+        let _ = stream.read(&mut buffer).unwrap();
+        let reply = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n\
+            : keepalive\n\nid: 1\nevent: task.status_changed\ndata: {\"seq\":1}\n\n";
+        stream.write_all(reply.as_bytes()).unwrap();
+    });
+
+    let token = format!("dfp_{}", "0".repeat(64));
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let id = format!("task_{}", "0".repeat(32));
+        let _ = done.send(devflow(&url, Some(&token), "", &["watch", &id]));
+    });
+    let output = finished
+        .recv_timeout(Duration::from_secs(30))
+        .expect("watch did not finish within 30 s");
+
+    assert_eq!(text(&output.stdout), "{\"seq\":1}\n");
+    fails_with(&output, "stream");
+}
+
+#[test]
 fn an_insecure_api_url_is_refused() {
     let output = devflow("http://example.com", None, "", &["list"]);
     fails_with(&output, "DEVFLOW_API_URL");
@@ -188,6 +217,25 @@ async fn the_cli_drives_the_api(pool: PgPool) {
             .unwrap(),
     );
     assert_eq!(cancelled["cancellation"]["requested"], true);
+
+    // The task is cancelled now, so the server replays its events and closes.
+    let watch = run(auth(), "", vec!["watch", id]);
+    let watched = tokio::time::timeout(Duration::from_secs(30), watch)
+        .await
+        .expect("watch did not finish within 30 s")
+        .unwrap();
+    assert!(watched.status.success(), "{}", text(&watched.stderr));
+    let lines: Vec<Value> = text(&watched.stdout)
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let seqs: Vec<i64> = lines.iter().map(|e| e["seq"].as_i64().unwrap()).collect();
+    assert_eq!(seqs, [1, 2, 3, 4]);
+    assert_eq!(lines[3]["event"], "task.cancelled");
+    let nobody = format!("task_{}", "0".repeat(32));
+    let nobody: &'static str = Box::leak(nobody.into_boxed_str());
+    let missing = run(auth(), "", vec!["watch", nobody]);
+    fails_with(&missing.await.unwrap(), "not_found");
 
     let token_id: &'static str = Box::leak(token_id.into_boxed_str());
     let revoked = run(auth(), "", vec!["revoke", token_id]).await.unwrap();

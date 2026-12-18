@@ -121,6 +121,10 @@ async fn every_task_route_requires_a_session(pool: PgPool) {
                 "/api/v1/tasks/task_00000000000000000000000000000000/approval",
             ),
             ("DELETE", "/api/v1/session"),
+            (
+                "GET",
+                "/api/v1/tasks/task_00000000000000000000000000000000/events",
+            ),
         ] {
             let body = (method == "POST").then(|| json!({"prompt": "x"}));
             let reply = send(&app, method, path, cookie, Some("k"), body).await;
@@ -816,4 +820,284 @@ async fn tokens_end_by_expiry_revocation_and_a_disabled_user(pool: PgPool) {
     )
     .await;
     assert_eq!(works(other).await, StatusCode::UNAUTHORIZED);
+}
+
+// ---- the event stream ----
+
+/// An open `text/event-stream` body. Every read has a deadline, so a stuck stream fails the test.
+struct Events {
+    body: Body,
+    buffer: String,
+}
+
+/// One event: its `id` line, if any, its `event` name and its `data` JSON.
+type Event = (Option<i64>, String, Value);
+
+impl Events {
+    /// The next event, skipping heartbeats; `None` once the server ends the stream.
+    async fn next(&mut self) -> Option<Event> {
+        loop {
+            if let Some(end) = self.buffer.find("\n\n") {
+                let block: String = self.buffer.drain(..end + 2).collect();
+                let (mut id, mut name, mut data) = (None, String::new(), Value::Null);
+                for line in block.lines() {
+                    let Some((field, value)) = line.split_once(':') else {
+                        continue;
+                    };
+                    let value = value.strip_prefix(' ').unwrap_or(value);
+                    match field {
+                        "id" => id = Some(value.parse().unwrap()),
+                        "event" => name = value.to_owned(),
+                        "data" => data = serde_json::from_str(value).unwrap(),
+                        _ => {}
+                    }
+                }
+                if !name.is_empty() {
+                    return Some((id, name, data));
+                }
+                continue;
+            }
+            let frame = tokio::time::timeout(std::time::Duration::from_secs(10), self.body.frame())
+                .await
+                .expect("no event within 10 s")?
+                .unwrap();
+            if let Ok(bytes) = frame.into_data() {
+                self.buffer.push_str(std::str::from_utf8(&bytes).unwrap());
+            }
+        }
+    }
+
+    async fn all(&mut self) -> Vec<Event> {
+        let mut events = Vec::new();
+        while let Some(event) = self.next().await {
+            events.push(event);
+        }
+        events
+    }
+}
+
+/// Opens `{task}/events`. An error reply is returned as `Err`.
+async fn stream(
+    app: &Router,
+    credential: &str,
+    task: &str,
+    last: Option<&str>,
+) -> Result<(axum::http::HeaderMap, Events), Reply> {
+    let name = if credential.starts_with("Bearer ") {
+        header::AUTHORIZATION
+    } else {
+        header::COOKIE
+    };
+    let mut request = Request::get(format!("{task}/events")).header(name, credential);
+    if let Some(last) = last {
+        request = request.header("last-event-id", last);
+    }
+    let response = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        app.clone().oneshot(request.body(Body::empty()).unwrap()),
+    )
+    .await
+    .expect("no reply within 10 s")
+    .unwrap();
+    let (parts, body) = response.into_parts();
+    if parts.status != StatusCode::OK {
+        let bytes = body.collect().await.unwrap().to_bytes();
+        return Err(Reply {
+            status: parts.status,
+            headers: parts.headers,
+            body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        });
+    }
+    let events = Events {
+        body,
+        buffer: String::new(),
+    };
+    Ok((parts.headers, events))
+}
+
+fn ids(events: &[Event]) -> Vec<i64> {
+    events.iter().map(|(id, _, _)| id.unwrap()).collect()
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_finished_task_replays_in_order_then_the_stream_closes(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    let task = submit(&app, &cookie, "k1").await;
+    assert_eq!(
+        cancel(&app, &cookie, &task).await.status,
+        StatusCode::ACCEPTED
+    );
+    let task_id = task.rsplit('/').next().unwrap();
+
+    let (headers, mut events) = stream(&app, &cookie, &task, None).await.ok().unwrap();
+    assert_eq!(headers[header::CONTENT_TYPE], "text/event-stream");
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    let events = events.all().await;
+    assert_eq!(ids(&events), [1, 2, 3, 4]);
+    let names: Vec<&str> = events.iter().map(|(_, name, _)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "task.status_changed",
+            "task.cancellation_requested",
+            "task.status_changed",
+            "task.cancelled"
+        ]
+    );
+    for (id, name, data) in &events {
+        assert_eq!(data["schema_version"], 1);
+        assert_eq!(data["event"], name.as_str());
+        assert_eq!(data["task_id"], task_id);
+        assert_eq!(data["event_id"], id.unwrap());
+        assert_eq!(data["seq"], id.unwrap());
+        assert!(data["occurred_at"].as_str().unwrap().ends_with('Z'));
+    }
+    assert_eq!(events[0].2["to_status"], "queued");
+    assert!(
+        events[0].2["actor"]
+            .as_str()
+            .unwrap()
+            .starts_with("principal_")
+    );
+    assert_eq!(events[2].2["from_status"], "queued");
+    assert_eq!(events[2].2["to_status"], "cancelled");
+    assert!(events[3].2["confirmed_at"].is_string());
+
+    let (_, mut resumed) = stream(&app, &cookie, &task, Some("2")).await.ok().unwrap();
+    assert_eq!(ids(&resumed.all().await), [3, 4]);
+    let (_, mut done) = stream(&app, &cookie, &task, Some("4")).await.ok().unwrap();
+    assert!(done.all().await.is_empty());
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_bad_last_event_id_asks_for_a_snapshot(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    let task = submit(&app, &cookie, "k1").await;
+    cancel(&app, &cookie, &task).await;
+
+    for bad in ["abc", "-1", "5", "1.5", ""] {
+        let (_, mut events) = stream(&app, &cookie, &task, Some(bad)).await.ok().unwrap();
+        let events = events.all().await;
+        assert_eq!(events.len(), 1, "{bad}");
+        let (id, name, data) = &events[0];
+        assert_eq!((id, name.as_str()), (&None, "snapshot_required"), "{bad}");
+        assert!(data["reason"].is_string());
+        assert!(data.get("seq").is_none());
+    }
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn an_open_stream_shows_a_cancel_and_then_closes(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    let task = submit(&app, &cookie, "k1").await;
+
+    let (_, mut events) = stream(&app, &cookie, &task, None).await.ok().unwrap();
+    assert_eq!(events.next().await.unwrap().0, Some(1));
+    assert_eq!(
+        cancel(&app, &cookie, &task).await.status,
+        StatusCode::ACCEPTED
+    );
+    let rest = events.all().await;
+    assert_eq!(ids(&rest), [2, 3, 4]);
+    assert_eq!(rest[1].2["to_status"], "cancelled");
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn only_a_member_may_stream_and_a_read_token_may(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let alice = signed_in(&pool, &app, "alice").await;
+    let bob = signed_in(&pool, &app, "bob").await;
+    let task = submit(&app, &alice, "k1").await;
+
+    let foreign = stream(&app, &bob, &task, None).await.err().unwrap();
+    let missing = format!("/api/v1/tasks/task_{}", "0".repeat(32));
+    let missing = stream(&app, &alice, &missing, None).await.err().unwrap();
+    let malformed = stream(&app, &alice, "/api/v1/tasks/nope", None)
+        .await
+        .err()
+        .unwrap();
+    for reply in [foreign, missing, malformed] {
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+        assert_eq!(reply.body["error"]["code"], "not_found");
+    }
+
+    let (read, _) = token(&app, &alice, "read").await;
+    let (_, mut events) = stream(&app, &read, &task, None).await.ok().unwrap();
+    assert_eq!(events.next().await.unwrap().0, Some(1));
+}
+
+/// Opens a stream, reads the first event, runs `end`, and expects a stream error then a close.
+async fn ends_with(
+    app: &Router,
+    credential: &str,
+    task: &str,
+    code: &str,
+    end: impl AsyncFnOnce(),
+) {
+    let (_, mut events) = stream(app, credential, task, None).await.ok().unwrap();
+    assert_eq!(events.next().await.unwrap().0, Some(1));
+    end().await;
+    let rest = events.all().await;
+    assert_eq!(rest.len(), 1, "{rest:?}");
+    let (id, name, data) = &rest[0];
+    assert_eq!((id, name.as_str()), (&None, "task.stream_error"));
+    assert_eq!(data["code"], code);
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_stream_ends_when_its_grant_does(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let alice = signed_in(&pool, &app, "alice").await;
+    let task = submit(&app, &alice, "k1").await;
+
+    let session = login(&app, "alice", PASSWORD).await;
+    let other = session.headers[header::SET_COOKIE].to_str().unwrap();
+    let other = other.split(';').next().unwrap().to_owned();
+    ends_with(&app, &other, &task, "unauthenticated", async || {
+        let out = send(&app, "DELETE", "/api/v1/session", Some(&other), None, None).await;
+        assert_eq!(out.status, StatusCode::NO_CONTENT);
+    })
+    .await;
+
+    let (bearer, token_id) = token(&app, &alice, "read").await;
+    ends_with(&app, &bearer, &task, "unauthenticated", async || {
+        let path = format!("/api/v1/tokens/{token_id}");
+        let out = send(&app, "DELETE", &path, Some(&alice), None, None).await;
+        assert_eq!(out.status, StatusCode::NO_CONTENT);
+    })
+    .await;
+
+    ends_with(&app, &alice, &task, "not_found", async || {
+        exec(&pool, "DELETE FROM workspace_members").await;
+    })
+    .await;
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn open_streams_are_capped_and_a_dropped_one_frees_its_slot(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    let task = submit(&app, &cookie, "k1").await;
+
+    let mut open = Vec::new();
+    for _ in 0..devflow_api::events::STREAM_LIMIT {
+        open.push(stream(&app, &cookie, &task, None).await.ok().unwrap());
+    }
+    let refused = stream(&app, &cookie, &task, None).await.err().unwrap();
+    assert_eq!(refused.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(refused.body["error"]["code"], "service_unavailable");
+    assert_eq!(refused.body["error"]["retryable"], true);
+
+    open.pop();
+    let (_, mut events) = stream(&app, &cookie, &task, None).await.ok().unwrap();
+    assert_eq!(events.next().await.unwrap().0, Some(1));
 }

@@ -20,7 +20,7 @@ After `devflow-api migrate`, create a sign-in with `devflow-api create-user NAME
 Once per clone, run `git config core.hooksPath .githooks` so a commit stops when `tools/validate-docs.ps1` fails.
 
 ## Current implementation status
-The backend contains the initial Rust (Axum) service, PostgreSQL connectivity, migrations for core tasks and sign-in, session sign-in, personal access tokens, task submit, read, list, cancel and approval endpoints, and automated checks. Docker Compose starts PostgreSQL and the backend; the database migration remains an explicit step. The `frontend/` directory is reserved for the future Next.js and Tauri application and has no application code or development server. `agent/` holds a LangGraph graph with a mock adapter; no worker runs it, so no task is executed yet. A `devflow` CLI exists on branch `feature/cli`; SSE remains unimplemented. A CI workflow exists and has not yet run on GitHub. No performance target has been measured. Verified repository facts are recorded in [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) § 2 and [`.agent-state/CURRENT.md`](.agent-state/CURRENT.md).
+The backend contains the initial Rust (Axum) service, PostgreSQL connectivity, migrations for core tasks and sign-in, session sign-in, personal access tokens, task submit, read, list, cancel and approval endpoints, and automated checks. Docker Compose starts PostgreSQL and the backend; the database migration remains an explicit step. The `frontend/` directory is reserved for the future Next.js and Tauri application and has no application code or development server. `agent/` holds a LangGraph graph with a mock adapter; no worker runs it, so no task is executed yet. A `devflow` CLI and the SSE task event stream exist; the stream carries stored events only, with no progress events. A CI workflow exists and has not yet run on GitHub. No performance target has been measured. Verified repository facts are recorded in [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) § 2 and [`.agent-state/CURRENT.md`](.agent-state/CURRENT.md).
 
 ## Source-of-truth documents
 Start with [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) — the master briefing, verified repository state, and navigation hub. [`docs/DOCUMENTATION_INDEX.md`](docs/DOCUMENTATION_INDEX.md) is authoritative for *which document governs which subject* and for the change-management protocol.
@@ -92,6 +92,7 @@ $env:DEVFLOW_TOKEN = devflow login alice --scope write --days 30   # asks for th
 devflow submit "Add a health check" [--key KEY]
 devflow list
 devflow get TASK_ID
+devflow watch TASK_ID                                  # one JSON event per line; exits 0 when the task ends
 devflow cancel TASK_ID [--reason TEXT]
 devflow approve TASK_ID APPROVAL_ID [--reason TEXT]   # or reject
 devflow revoke TOKEN_ID
