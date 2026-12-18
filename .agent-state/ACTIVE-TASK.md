@@ -1,7 +1,7 @@
 # Active Task
 
 **Task ID:** API-CANCEL-APPROVE-001
-**Status:** Implemented and locally checked; uncommitted, awaiting owner review.
+**Status:** Implemented and locally checked; merged into `dev` at the owner's request, not pushed.
 **Branch/base:** `feature/api-cancel-approve` from `dev`.
 **Objective:** `POST .../cancel` and `POST .../approval` (ADR 0010, ADR 0015), migration 0005.
 **Scope exclusions:** Personal access tokens, CLI, SSE, rate limits, worker, approval expiry.
