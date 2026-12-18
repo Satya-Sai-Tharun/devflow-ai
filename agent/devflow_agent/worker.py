@@ -14,6 +14,7 @@ import os
 import signal
 import socket
 import threading
+import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,6 +34,10 @@ LEASE_SECONDS = 300.0  # renewed every third of it while a job runs
 BACKOFF_SECONDS = 30.0
 POLL_SECONDS = 2.0
 APPROVAL_HOURS = 24  # accepted default, docs/API_CONTRACTS.md section 6.4
+# Each job thread holds up to three connections (jobs, checkpoints, lease renewal), so
+# four threads use at most 12 per worker process, well under PostgreSQL's default 100.
+JOB_THREADS = 4
+JOIN_SECONDS = 30.0  # how long shutdown waits for running jobs
 DEMO_SCOPE = "demo:no_side_effect"  # the mock model's gated step changes nothing
 
 EDGES = {
@@ -211,6 +216,26 @@ def release(conn: psycopg.Connection, job: Job, worker: str, code: str, backoff:
     )
 
 
+def busy(conn: psycopg.Connection, job: Job) -> bool:
+    """Whether another job of the task holds a live lease. Call under the task lock."""
+    row = conn.execute(
+        "SELECT 1 FROM outbox WHERE task_id = %s AND id <> %s AND status = 'claimed' "
+        "AND lease_expires_at > now()",
+        (job.task_id, job.id),
+    ).fetchone()
+    return row is not None
+
+
+def defer(conn: psycopg.Connection, job: Job, worker: str) -> None:
+    """Hands the job back for later without counting this claim towards dead-lettering."""
+    conn.execute(
+        "UPDATE outbox SET status = 'pending', attempt_count = attempt_count - 1, "
+        "next_attempt_at = now() + make_interval(secs => %s), lease_owner = NULL, "
+        f"lease_expires_at = NULL {OURS}",
+        (BACKOFF_SECONDS, job.id, worker),
+    )
+
+
 def give_up(conn: psycopg.Connection, job: Job, worker: str, code: str) -> None:
     """Dead-letters the job; a queued or running task fails instead of staying put."""
     with conn.transaction():
@@ -380,6 +405,10 @@ def dispatch(
     snapshot = graph.get_state(config)
     with conn.transaction():
         task = lock_task(conn, job.task_id)
+        if job.intent == "cancel" and busy(conn, job):
+            # Another job still runs the task: it sees the request and confirms the cancel.
+            defer(conn, job, worker)
+            return
         if task is not None and task.state == "running":
             values = snapshot.values
             if task.cancel_requested:
@@ -426,7 +455,7 @@ def run_once(
 
 
 def run(url: str, stop: threading.Event) -> None:
-    """One job at a time until `stop` is set; a database error other than a missing
+    """One job at a time on this thread until `stop` is set; a database error other than a missing
     table ends the process."""
     # The suffix keeps leases apart when replicas share a hostname and PID.
     worker = f"{socket.gethostname()}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
@@ -445,6 +474,36 @@ def run(url: str, stop: threading.Event) -> None:
                 stop.wait(POLL_SECONDS)
 
 
+def serve(
+    url: str, stop: threading.Event, threads: int = JOB_THREADS, join_seconds: float = JOIN_SECONDS
+) -> bool:
+    """Runs `run` on `threads` threads until `stop`; False if one of them failed.
+
+    One failure stops them all. Waits at most `join_seconds` for running jobs: a thread
+    still busy after that is abandoned, and its lease runs out for another worker.
+    """
+    failed: list[str] = []
+
+    def job() -> None:
+        try:
+            run(url, stop)
+        except Exception as error:  # noqa: BLE001 - detail may contain secrets: keep the type only.
+            LOGGER.error("job thread stopped (%s)", type(error).__name__)
+            failed.append(type(error).__name__)
+        finally:
+            stop.set()
+
+    pool = [threading.Thread(target=job, daemon=True) for _ in range(threads)]
+    for thread in pool:
+        thread.start()
+    while not stop.wait(POLL_SECONDS):  # timed, so Ctrl+C reaches the handler on Windows
+        pass
+    deadline = time.monotonic() + join_seconds
+    for thread in pool:
+        thread.join(max(0.0, deadline - time.monotonic()))
+    return not failed
+
+
 def main() -> None:
     url = os.environ.get("DEVFLOW_DATABASE_URL")
     if not url:
@@ -452,8 +511,9 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     stop = threading.Event()
     for name in (signal.SIGINT, signal.SIGTERM):
-        signal.signal(name, lambda *_: stop.set())  # finish the current job, then stop
-    run(url, stop)
+        signal.signal(name, lambda *_: stop.set())  # finish the current jobs, then stop
+    if not serve(url, stop):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

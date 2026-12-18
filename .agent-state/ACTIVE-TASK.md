@@ -1,7 +1,20 @@
 # Active Task
 
-**Task ID:** RETENTION-001
+**Task ID:** WORKER-002
 **Status:** Implemented and checked locally; not committed.
+**Branch/base:** `feature/worker-concurrency` from `7e6a5fe`.
+**Objective:** Task 3 of `docs/superpowers/plans/2026-12-19-pending-work.md`: job threads with a bounded shutdown; a `cancel` job confirms only when no other job of the task holds a live lease.
+**Scope exclusions:** retries as new attempts, real models, commit, merge, push.
+
+## Verification on 2026-12-19 (WORKER-002)
+- Tests written first. The race test (thread A mid-step, thread B claims the `cancel` job) failed with the code unchanged: B confirmed `cancelled` while A was still running. The `serve` tests first failed at import.
+- After: on the throwaway PostgreSQL 17 container, with `0001` to `0006` applied to `devflow_test`, `uv run pytest -q` in `agent/` gave 53 passed; `uv run ruff check .`, `uv run ruff format --check .` and `uv run pyright` clean.
+- Behaviour change: a cancel of a task whose worker died is confirmed only after that worker's lease expires; `test_a_cancel_intent_ends_a_task_whose_worker_died` now expires the lease first.
+- Job threads (4), shutdown wait (30 s) and the cancel deferral (`BACKOFF_SECONDS`) are **Proposed** values.
+- Not run: CI on GitHub; a Compose run; the Rust tests (no Rust file changed).
+
+## Previous task: RETENTION-001
+**Status:** Implemented and checked locally; not committed at the time.
 **Branch/base:** `feature/retention` from `47a78b1`.
 **Objective:** Task 2 of `docs/superpowers/plans/2026-12-19-pending-work.md`: `devflow-api prune`, a dry run unless `--apply` (`docs/DATABASE.md` § 9.6).
 **Scope exclusions:** erasure, the per-task event cap, session and token cleanup, scheduling, commit, merge, push.

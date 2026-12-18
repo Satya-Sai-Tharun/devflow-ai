@@ -89,6 +89,8 @@ devflow-ai/
 
 ### Worker and orchestrator
 - A separately managed worker claims jobs from the PostgreSQL outbox (ADR 0002). While a job runs, a thread with its own connection renews the lease every third of its length, so a long step keeps it; if renewal fails, the job writes nothing further. Compose runs it as the `worker` service.
+- The worker runs a fixed number of job threads (**Proposed:** 4), each with its own connection, checkpointer and worker ID; each holds up to 3 connections, so 12 per worker process, shared under PostgreSQL's `max_connections` (default 100) with the API's pool and any other worker process. Shutdown waits for running jobs at most 30 s (**Proposed**); a job still running is abandoned and its lease runs out.
+- A `cancel` job confirms `cancelled` only when no other job of that task holds an unexpired lease; otherwise it hands its row back without counting the claim, and the running job confirms at its next step boundary. A task whose worker died is therefore confirmed cancelled only after that worker's lease expires (**Proposed:** 300 s).
 - Workflow state is a typed, bounded LangGraph state; the PostgreSQL checkpointer (ADR 0014) stores each step so a paused task survives a restart.
 - Keep planning, execution, verification, and reporting as explicit stages.
 - Add bounded retries, deadlines, cancellation checks, idempotency, and failure handling.
