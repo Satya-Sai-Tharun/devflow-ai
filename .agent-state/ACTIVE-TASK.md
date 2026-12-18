@@ -1,18 +1,20 @@
 # Active Task
 
-**Task ID:** REVIEW-FOLLOWUPS-001
-**Status:** Checked; merged into `dev` at the owner's request, not pushed.
-**Branch/base:** `docs/review-followups` from `dev` at `33a75a5`.
-**Objective:** Close what is open from `docs/reviews/2026-12-18-repository-review.md` (plan: `docs/superpowers/plans/2026-12-19-review-followups.md`): Compose passes the database password through `PGPASSWORD`, and stale documentation is corrected.
-**Scope exclusions:** Code changes, owner decisions, push.
+**Task ID:** API-ACCESS-TOKENS-001
+**Status:** Implemented, checked and security reviewed (no findings); merged into `dev` at the owner's request, not pushed.
+**Branch/base:** `feature/access-tokens` from `dev` at `eedbacd`.
+**Objective:** Scoped, revocable personal access tokens (plan: `docs/superpowers/plans/2026-12-19-access-tokens.md`; owner decision 2026-12-19: scopes `read` and `write`, at most 90 days).
+**Scope exclusions:** The Rust CLI, SSE, push, merge.
 
 ## Verification on 2026-12-19
-- `docker compose --env-file .env.example config --quiet`: exit 0.
+- New tests in `backend/tests/tasks_api.rs` run before the code existed: 4 failed, 16 passed.
+- `cargo test -- --include-ignored` against a throwaway PostgreSQL 17 container: 31 passed, 0 failed (api 8, migrations 1, task 2, tasks_api 20).
+- `cargo fmt --check`: clean. `cargo clippy --all-targets -- -D warnings`: clean.
 - `powershell -File tools/validate-docs.ps1`: `RESULT: PASS`.
-- Not run: Compose startup (the Docker daemon is not running), `cargo` tests, agent tests.
+- Not run: Compose, agent tests, CI.
 
 ## Previous task
-API-CANCEL-APPROVE-001 (cancel and approval, migration 0005) is merged into `dev`. Its `cargo test` results are in Git history at `33a75a5`.
+REVIEW-FOLLOWUPS-001 is merged into `dev`.
 
 ## Handoff
-Next slices: personal access tokens with the CLI, then SSE and the worker. The worker must lock the task row before writing events, and must expire only gates whose task is `needs_approval`.
+Next slices: the Rust CLI using these tokens, then SSE and the worker. The migration test needs an empty `devflow_test` database, so a rerun needs it recreated.

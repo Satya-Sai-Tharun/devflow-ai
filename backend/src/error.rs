@@ -125,6 +125,7 @@ pub async fn request_id(request: Request, next: Next) -> Response {
         })
         .map_or_else(|| Uuid::new_v4().to_string(), str::to_owned);
 
+    let bearer = request.headers().contains_key(header::AUTHORIZATION);
     let mut response = next.run(request).await;
     if let Some(failure) = response.extensions().get::<ApiError>().copied() {
         let mut body = json!({"error": {
@@ -138,9 +139,10 @@ pub async fn request_id(request: Request, next: Next) -> Response {
         }
         response = (failure.status, Json(body)).into_response();
         if failure.status == StatusCode::UNAUTHORIZED {
+            let scheme = if bearer { "Bearer" } else { "Cookie" };
             response
                 .headers_mut()
-                .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Cookie"));
+                .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static(scheme));
         }
     }
     if let Ok(value) = HeaderValue::from_str(&id) {

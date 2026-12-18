@@ -287,7 +287,8 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 - Migration `0004_auth.sql` adds `sessions`, `idempotency_keys` and sign-in columns on `users`. The personal data is `users.username` (to sign in) and `display_name` (to show who acted); passwords and session tokens are stored only as hashes.
 - Idempotency keys live as long as their task.
 - Migration `0005_decisions.sql` adds `approvals.public_id` (external form `appr_<hex>`) and the decision value `superseded`, set when a paused task is cancelled. A cancelled task's open outbox rows are deleted, because `dead_letter` means a failure needing recovery. Cancel and approval lock the task row before writing its events, and the worker must do the same.
-- Artifacts, tool invocations and personal access tokens have no tables.
+- Migration `0006_access_tokens.sql` adds `personal_access_tokens`: a SHA-256 `token_hash`, `scope` `read` or `write`, and `expires_at` after `created_at` and at most 90 days later (CHECK constraints). Revocation sets `revoked_at`; rows are not deleted.
+- Artifacts and tool invocations have no tables.
 
 ### 3.9 Proposed tables conditioned on unresolved decisions
 
@@ -299,7 +300,7 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 
 `tool_invocations` and `artifacts` are **Proposed** and must not be implemented before the corresponding owner decision. `users` exists (migrations `0003` and `0004`).
 
-**Tables required by accepted decisions:** `users`, `sessions`, `workspaces`, `workspace_members` (roles `owner`, `member`, `viewer`; ADR 0015, ADR 0016) and `idempotency_keys` exist (see Core tables above). `personal_access_tokens` (token hash, scopes, expiry, revocation) is still **Proposed** and has no table.
+**Tables required by accepted decisions:** `users`, `sessions`, `workspaces`, `workspace_members` (roles `owner`, `member`, `viewer`; ADR 0015, ADR 0016), `idempotency_keys` and `personal_access_tokens` exist (see Core tables above).
 
 ### 3.10 Entity relationship diagram
 
