@@ -12,6 +12,7 @@ use uuid::Uuid;
 use crate::auth::Principal;
 use crate::error::ApiError;
 use crate::extract::JsonBody;
+use crate::schema::{CancelAccepted, Decided, DecidedApproval, ErrorReply};
 use crate::task::{State, TerminalReason, transition};
 use crate::tasks::{DISPATCH_ATTEMPTS, cancellation, find, parse, public};
 
@@ -197,9 +198,9 @@ fn check_reason(reason: Option<&str>) -> Result<(), ApiError> {
     }
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Default, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
-struct CancelRequest {
+pub struct CancelRequest {
     reason: Option<String>,
 }
 
@@ -223,13 +224,19 @@ fn cancel_body(headers: &HeaderMap, body: &Bytes) -> Result<CancelRequest, ApiEr
 
 /// A running task is only asked to stop. Any other live task has no worker, so it is
 /// cancelled here (ADR 0015).
+#[utoipa::path(
+    post, path = "/api/v1/tasks/{task_id}/cancel", summary = "Request cancellation",
+    request_body(content = CancelRequest, description = "May be empty; the JSON content type is required"),
+    params(("task_id" = String, Path)),
+    responses((status = 202, body = CancelAccepted, description = "Recorded"), (status = "default", description = "Refused", body = ErrorReply))
+)]
 pub async fn cancel(
     principal: Principal,
     AppState(pool): AppState<PgPool>,
     Path(id): Path<String>,
     headers: HeaderMap,
     body: Bytes,
-) -> Result<(StatusCode, Json<Value>), ApiError> {
+) -> Result<(StatusCode, Json<CancelAccepted>), ApiError> {
     let request = cancel_body(&headers, &body)?;
     let user = principal.user_id;
     let mut tx = pool.begin().await?;
@@ -286,22 +293,22 @@ pub async fn cancel(
     tx.commit().await?;
 
     let row = find(&pool, user, task.public_id).await?;
-    let body = json!({
-        "task_id": public("task_", row.public_id),
-        "status": row.state,
-        "cancellation": cancellation(&row),
-    });
+    let body = CancelAccepted {
+        task_id: public("task_", row.public_id),
+        cancellation: cancellation(&row),
+        status: row.state,
+    };
     Ok((StatusCode::ACCEPTED, Json(body)))
 }
 
-#[derive(Deserialize, Clone, Copy, PartialEq)]
+#[derive(Deserialize, Clone, Copy, PartialEq, utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
-enum Decision {
+pub enum Decision {
     Approve,
     Reject,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ApprovalRequest {
     approval_id: String,
@@ -339,12 +346,18 @@ async fn find_gate(
     .await?)
 }
 
+#[utoipa::path(
+    post, path = "/api/v1/tasks/{task_id}/approval", summary = "Approve or reject a pending step",
+    request_body = ApprovalRequest,
+    params(("task_id" = String, Path)),
+    responses((status = 200, body = Decided, description = "The recorded decision"), (status = "default", description = "Refused", body = ErrorReply))
+)]
 pub async fn approve(
     principal: Principal,
     AppState(pool): AppState<PgPool>,
     Path(id): Path<String>,
     JsonBody(request): JsonBody<ApprovalRequest>,
-) -> Result<Json<Value>, ApiError> {
+) -> Result<Json<Decided>, ApiError> {
     check_reason(request.reason.as_deref())?;
     let approval = parse(&request.approval_id, "appr_");
     let (stored, word) = match request.decision {
@@ -442,15 +455,15 @@ pub async fn approve(
         }
     }
     tx.commit().await?;
-    Ok(Json(json!({
-        "task_id": public("task_", task.public_id),
-        "status": task.state.as_str(),
-        "approval": {
-            "approval_id": request.approval_id,
-            "decision": word,
-            "decided_at": gate.decided_at,
-            "decided_by": gate.decided_by,
-            "scope": gate.scope.0,
+    Ok(Json(Decided {
+        task_id: public("task_", task.public_id),
+        status: task.state.as_str().to_owned(),
+        approval: DecidedApproval {
+            approval_id: request.approval_id,
+            decision: word,
+            decided_at: gate.decided_at,
+            decided_by: gate.decided_by,
+            scope: gate.scope.0,
         },
-    })))
+    }))
 }

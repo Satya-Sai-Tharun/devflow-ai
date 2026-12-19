@@ -155,6 +155,8 @@ array cannot carry a next-page cursor or total.
   cursor cannot loop.
 - SSE is not paginated. The event stream is bounded by replay-window and rate rules (§7), not by pages.
 
+**Machine-readable form (2026-12-19):** [`openapi.json`](openapi.json) describes the operations and bodies that exist today. It is generated from the handlers' types and a test fails when it is out of date; regenerate it with `DEVFLOW_WRITE_OPENAPI=1 cargo test --test openapi` in `backend/`. This document stays authoritative for behaviour the file cannot express. The API does not serve it.
+
 ### 1.7 Request and correlation IDs
 
 - Clients **may** send `X-Request-ID` on any request. Servers **must** send `X-Request-ID` on every

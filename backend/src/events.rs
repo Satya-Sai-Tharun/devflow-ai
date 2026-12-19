@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 use crate::auth::Principal;
 use crate::error::ApiError;
+use crate::schema::ErrorReply;
 use crate::tasks::{public, readable};
 
 /// Proposed: open streams per API process; one more is refused, not queued.
@@ -100,6 +101,11 @@ struct Live {
     _slot: Slot,
 }
 
+#[utoipa::path(
+    get, path = "/api/v1/tasks/{task_id}/events", summary = "Follow a task (server-sent events)",
+    params(("task_id" = String, Path), ("Last-Event-ID" = Option<i64>, Header), ("last_event_id" = Option<i64>, Query)),
+    responses((status = 200, content_type = "text/event-stream", body = String, description = "See docs/API_CONTRACTS.md section 7"), (status = "default", description = "Refused", body = ErrorReply))
+)]
 pub async fn stream(
     principal: Principal,
     State(pool): State<PgPool>,
@@ -114,6 +120,7 @@ pub async fn stream(
     // Sent at connect only, not stored, so no `id` (ADR 0015): `devflow watch` still
     // ends on the stored terminal event.
     let snapshot = crate::tasks::snapshot(&pool, &row).await?;
+    let snapshot = serde_json::to_value(snapshot).map_err(|_| ApiError::INTERNAL)?;
     let newest: i64 = sqlx::query_scalar(
         "SELECT coalesce(max(e.seq), 0) FROM task_events e \
          JOIN tasks t ON t.id = e.task_id WHERE t.public_id = $1",

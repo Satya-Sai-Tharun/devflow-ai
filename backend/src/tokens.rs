@@ -12,9 +12,10 @@ use uuid::Uuid;
 use crate::auth::{AnyScope, Principal, hex, random};
 use crate::error::ApiError;
 use crate::extract::JsonBody;
+use crate::schema::{CreatedToken, ErrorReply, Token, TokenList};
 use crate::tasks::{parse, public};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NewToken {
     name: String,
@@ -42,6 +43,11 @@ async fn audit(
     Ok(())
 }
 
+#[utoipa::path(
+    post, path = "/api/v1/tokens", summary = "Create a personal access token (session only)",
+    request_body = NewToken,
+    responses((status = 201, body = CreatedToken, description = "The token, shown once"), (status = "default", description = "Refused", body = ErrorReply))
+)]
 /// Session only: a token cannot mint a successor and so outlive 90 days.
 pub async fn create(
     principal: Principal,
@@ -81,13 +87,13 @@ pub async fn create(
     audit(&mut tx, principal.user_id, "token.created", row, payload).await?;
     tx.commit().await?;
 
-    let body = json!({
-        "token_id": id,
-        "token": secret,
-        "name": new.name,
-        "scope": new.scope,
-        "expires_at": expires_at,
-    });
+    let body = CreatedToken {
+        token_id: id,
+        token: secret,
+        name: new.name,
+        scope: new.scope,
+        expires_at,
+    };
     Ok((
         StatusCode::CREATED,
         [(header::CACHE_CONTROL, "no-store")],
@@ -106,11 +112,15 @@ type Listed = (
     Option<String>,
 );
 
+#[utoipa::path(
+    get, path = "/api/v1/tokens", summary = "List tokens, newest 100 (session only)",
+    responses((status = 200, body = TokenList, description = "Without the secrets"), (status = "default", description = "Refused", body = ErrorReply))
+)]
 /// Session only. Newest first, never the secret.
 pub async fn list(
     principal: Principal,
     State(pool): State<PgPool>,
-) -> Result<Json<Value>, ApiError> {
+) -> Result<Json<TokenList>, ApiError> {
     principal.session()?;
     // ponytail: newest 100, no cursor; add paging if anyone keeps more tokens.
     let rows: Vec<Listed> = sqlx::query_as(
@@ -124,23 +134,28 @@ pub async fn list(
     .bind(principal.user_id)
     .fetch_all(&pool)
     .await?;
-    let items: Vec<Value> = rows
+    let items = rows
         .into_iter()
-        .map(|(id, name, scope, created, expires, used, revoked)| {
-            json!({
-                "token_id": public("token_", id),
-                "name": name,
-                "scope": scope,
-                "created_at": created,
-                "expires_at": expires,
-                "last_used_at": used,
-                "revoked_at": revoked,
-            })
-        })
+        .map(
+            |(id, name, scope, created_at, expires_at, last_used_at, revoked_at)| Token {
+                token_id: public("token_", id),
+                name,
+                scope,
+                created_at,
+                expires_at,
+                last_used_at,
+                revoked_at,
+            },
+        )
         .collect();
-    Ok(Json(json!({"items": items})))
+    Ok(Json(TokenList { items }))
 }
 
+#[utoipa::path(
+    delete, path = "/api/v1/tokens/{token_id}", summary = "Revoke a token",
+    params(("token_id" = String, Path)),
+    responses((status = 204, description = "Revoked"), (status = "default", description = "Refused", body = ErrorReply))
+)]
 /// A session revokes any of its user's tokens; a token, of any scope, only itself.
 pub async fn revoke(
     AnyScope(principal): AnyScope,

@@ -18,6 +18,8 @@ tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "net", "i
 tower-http = { version = "0.6", features = ["fs"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["json"] }
+utoipa = "6.0.0"
+utoipa-axum = "0.3.0"
 uuid = { version = "1.29.3", features = ["v4", "v7"] }
 
 [profile.release]
