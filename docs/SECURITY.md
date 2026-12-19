@@ -11,9 +11,9 @@ This is a design baseline, not a claim that controls are already implemented or 
 - Rate-limit task submission and sensitive actions.
 
 
-**Retention and erasure (ADR 0006, accepted 2026-12-18):** windows are in [`DATABASE.md`](DATABASE.md) §9.2. Raw prompts and model replies are not stored. An erasure removes the person and the content but keeps the anonymised approval fact. No job enforces this yet.
+**Retention and erasure (ADR 0006, accepted 2026-12-18):** windows are in [`DATABASE.md`](DATABASE.md) §9.2. Raw prompts and model replies are not stored. An erasure removes the person and the content but keeps the anonymised approval fact. A manual `devflow-api prune` enforces the windows; nothing schedules it, and erasure is not built.
 
-**Sign-in (ADR 0016):** Argon2id password hashes, hashed server-side session tokens, hashed personal access tokens scoped `read` or `write` and at most 90 days old, lockout after 5 failures, and workspace-scoped queries. There is no rate limit by network address, no token or password rotation, and no security review yet.
+**Sign-in (ADR 0016):** Argon2id password hashes, hashed server-side session tokens, hashed personal access tokens scoped `read` or `write` and at most 90 days old, lockout after 5 failures, and workspace-scoped queries. There is no rate limit by network address, no token or password rotation, and no independent security review: the reviews so far were run by the coding agent.
 
 ## Secrets and data handling
 - Keep provider keys, database credentials, and tokens outside source control.
@@ -55,7 +55,7 @@ This is a design baseline, not a claim that controls are already implemented or 
 
 ## Security review checklist
 
-Each item maps to a testable requirement in [`THREAT_MODEL.md`](THREAT_MODEL.md). All items remain **unchecked** because each checklist item covers broader product controls than this initial API foundation. Local tests provide limited evidence for secret-safe configuration errors and generic health/readiness responses; authentication, authorization, tool restrictions, sandboxing, approval gates, and product resource limits remain unimplemented or unverified. See [`REQUIREMENTS_TRACEABILITY.md`](REQUIREMENTS_TRACEABILITY.md) for partial evidence status.
+Each item maps to a testable requirement in [`THREAT_MODEL.md`](THREAT_MODEL.md). All items remain **unchecked** because each checklist item covers broader product controls than are built. Local tests give partial evidence for authentication, workspace authorization, approval decisions and secret-safe configuration errors; tool restrictions, sandboxing and most resource limits are not built. See [`REQUIREMENTS_TRACEABILITY.md`](REQUIREMENTS_TRACEABILITY.md) for partial evidence status.
 
 - [ ] Authentication and authorization tests cover task and SSE access. → `SR-01`, `SR-02`, `SR-03`
 - [ ] Secrets are absent from tracked files and logs. → `SR-15`

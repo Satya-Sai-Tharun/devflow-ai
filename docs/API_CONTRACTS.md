@@ -699,7 +699,9 @@ These choices are also **Proposed**:
 - The heartbeat is a `: keepalive` comment, without a timestamp, after 15 s of idle time.
 - Each API process allows at most 100 open streams, and at most 10 per user, so one user at their cap does not block another. Another request gets `503 service_unavailable` and is not queued. A stream frees its slots when it ends or its client goes away.
 
-Not implemented: progress events, stream rate limits, event retention and the § 7.5 write deadline. The deadline is not built because a timer inside the stream cannot fire while a client is stalled: hyper stops polling the body. It needs a deadline on the connection's writer, inside `axum::serve`. Until then the operating system's TCP timeouts end a dead connection, and the stream caps bound how many slots stalled clients can hold.
+- Every connection has a write deadline of 30 s (**Proposed**): when one write waits that long for the client, the server closes the connection, which frees its stream slots. The kernel buffers small writes, so a client that stops reading a quiet stream is closed only once that buffer is full.
+
+Not implemented: progress events and stream rate limits.
 
 ### 4.4 `POST /api/v1/tasks/{task_id}/cancel` — request cancellation
 

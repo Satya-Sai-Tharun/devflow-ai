@@ -22,15 +22,13 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Evidence required** | Artifact that proves the requirement is satisfied |
 | **Milestone** | Delivering milestone per `PLAN.md` |
 
-**Evidence status legend:** `Not started` / `Partial` / `Met`. Product requirement rows below remain `Not started`; partial foundation evidence is recorded for applicable non-functional/security requirements.
+**Evidence status legend:** `Not started` / `Partial` / `Met`. A `Partial` row names the local evidence and what is missing. No row is `Met`: CI has not run.
 
 ---
 
 ## Functional requirements
 
 ### PR-001 — Task submission
-
-Local evidence, 2026-12-18: `backend/tests/tasks_api.rs` shows submission commits the task and its dispatch intent together and returns `202`. No worker consumes it.
 
 | Field | Detail |
 |---|---|
@@ -40,7 +38,7 @@ Local evidence, 2026-12-18: `backend/tests/tasks_api.rs` shows submission commit
 | **Required tests** | Unit: task creation invariants. Integration: `202` + stable ID returned; malformed payload rejected; unauthenticated rejected; **durable acceptance** — task and outbox row committed in one transaction; crash between commit and dispatch still executes the task. |
 | **Evidence required** | Integration test output; the recorded commit→dispatch crash-recovery test result |
 | **Milestone** | 3 (API), dependency on 5 (dispatch) |
-| **Evidence status** | Not started |
+| **Evidence status** | Partial: submission commits the task and dispatch intent together (`submission_commits_the_task_with_its_dispatch_intent`, `a_repeated_key_never_creates_a_second_task` in `backend/tests/tasks_api.rs`) and the worker consumes it; no dashboard, no crash-between-commit-and-dispatch test |
 
 ### PR-002 — Task inspection
 
@@ -52,11 +50,9 @@ Local evidence, 2026-12-18: `backend/tests/tasks_api.rs` shows submission commit
 | **Required tests** | Integration: snapshot matches persisted state; authorization enforced; cross-tenant access denied identically to not-found; internal sequential key never exposed. |
 | **Evidence required** | Integration test output including the ID-exposure assertion |
 | **Milestone** | 3 |
-| **Evidence status** | Not started |
+| **Evidence status** | Partial: state, timestamps and membership checks (`another_workspace_looks_like_no_task_at_all` in `backend/tests/tasks_api.rs`); attempt history and results are not returned |
 
 ### PR-003 — Lifecycle integrity
-
-Local evidence, 2026-12-18: `cargo test --test task` checks every state pair and terminal reason against `backend/src/task.rs`. Nothing stores or serves tasks yet.
 
 | Field | Detail |
 |---|---|
@@ -66,11 +62,9 @@ Local evidence, 2026-12-18: `cargo test --test task` checks every state pair and
 | **Required tests** | Unit: every allowed transition succeeds; **every disallowed transition is rejected**; terminal states cannot be reopened; blocked/needs_approval paths; actor/timestamp/from/to/reason recorded. |
 | **Evidence required** | Unit test output covering the full transition matrix |
 | **Milestone** | 2 |
-| **Evidence status** | Not started |
+| **Evidence status** | Partial: `backend/tests/task.rs` checks every state pair and terminal reason, and the worker's edges against it; the worker writes state itself |
 
 ### PR-004 — Shared API
-
-Local evidence, 2026-12-18: the HTTP API serves sign-in, personal access tokens (2026-12-19) and task submit, read, list, cancel and approval. No CLI or dashboard uses it yet.
 
 | Field | Detail |
 |---|---|
@@ -80,7 +74,7 @@ Local evidence, 2026-12-18: the HTTP API serves sign-in, personal access tokens 
 | **Required tests** | Integration: the same request issued from CLI and dashboard yields equivalent results; CLI contains no duplicated domain logic (review + no direct DB access from CLI). |
 | **Evidence required** | Contract-generation step in CI; parity integration test output |
 | **Milestone** | 3–4 |
-| **Evidence status** | Not started |
+| **Evidence status** | Partial: the API and the `devflow` CLI (`the_cli_drives_the_api` in `cli/tests/cli.rs`); no dashboard, no OpenAPI contract |
 
 ### PR-005 — Background execution
 
@@ -88,12 +82,11 @@ Local evidence, 2026-12-18: the HTTP API serves sign-in, personal access tokens 
 |---|---|
 | **Requirement** | Long-running agent workflows execute in a worker, independent of HTTP request lifetime. |
 | **Components** | Worker process; dispatcher; orchestrator; agent adapters |
-| **Local evidence** | 2026-12-18: the graph in `agent/` passes its local `uv run pytest` run; no worker process or dispatcher exists |
 | **Authoritative spec** | `ARCHITECTURE.md` § Worker and orchestrator; `docs/AGENT_RUNTIME.md` |
 | **Required tests** | Integration: submission returns before graph completion; worker consumes and completes the task; **API restart mid-task does not affect execution**; worker crash → lease expiry → reclaim → completion. |
 | **Evidence required** | Integration test output; recorded evidence that no HTTP handler awaits graph execution |
 | **Milestone** | 5 |
-| **Evidence status** | Not started |
+| **Evidence status** | Partial: `test_a_queued_task_runs_to_completed` and `test_an_expired_lease_is_reclaimed` in `agent/tests/test_worker.py`; mock model only; an API restart mid-task is not tested |
 
 ### PR-006 — Progress events
 
@@ -105,7 +98,7 @@ Local evidence, 2026-12-18: the HTTP API serves sign-in, personal access tokens 
 | **Required tests** | Integration: events delivered with monotonic IDs; `Last-Event-ID` reconnect replays missed events; snapshot fetch reconciles state after reconnect; authorization enforced at connect **and** reconnect; heartbeat observed on idle. |
 | **Evidence required** | Integration test output for reconnect and replay |
 | **Milestone** | 6 |
-| **Evidence status** | Not started |
+| **Evidence status** | Partial: snapshot, replay, resume and re-authorization tests in `backend/tests/tasks_api.rs`; only stored lifecycle events, no progress events, no dashboard |
 
 ### PR-007 — Approval
 
@@ -117,7 +110,7 @@ Local evidence, 2026-12-18: the HTTP API serves sign-in, personal access tokens 
 | **Required tests** | Integration: task pauses in `needs_approval`; **rejection transitions to `failed` with `terminal_reason=approval_rejected`**; **expiry transitions to `failed` with `terminal_reason=approval_expired`**; approval accepted only when a decision is pending; **unauthorized approver rejected**; **a tool call or model output cannot satisfy an approval**; **an expired approval permits no action and cannot resume the task**; approval is single-use and bound to its scope and state version; approval cannot be bypassed via the CLI path. |
 | **Evidence required** | Integration + adversarial test output; recorded approval audit record |
 | **Milestone** | 6–7 |
-| **Evidence status** | Not started |
+| **Evidence status** | Partial: `approval_resumes_once_and_cannot_be_changed` and `rejection_fails_the_task_and_replays` in `backend/tests/tasks_api.rs`, `test_the_sweep_expires_an_overdue_gate` in `agent/tests/test_worker.py`; the only gated step is a demonstration with no side effect |
 
 ### PR-008 — Cancellation and timeout
 
@@ -129,7 +122,7 @@ Local evidence, 2026-12-18: the HTTP API serves sign-in, personal access tokens 
 | **Required tests** | Integration: requested vs worker-confirmed cancellation are distinguishable; repeated cancel is idempotent; cancel on a terminal task is handled explicitly; timeout produces an honest distinguishable outcome. |
 | **Evidence required** | Integration test output for both cancellation phases and timeout |
 | **Milestone** | 6 |
-| **Evidence status** | Not started |
+| **Evidence status** | Partial: requested and confirmed cancellation are distinct (`cancelling_a_running_task_only_records_the_request` in `backend/tests/tasks_api.rs`, `test_a_cancel_requested_mid_run_stops_before_the_next_step` in `agent/tests/test_worker.py`); no task deadline or timeout outcome |
 
 ### PR-009 — Verification
 
@@ -141,7 +134,7 @@ Local evidence, 2026-12-18: the HTTP API serves sign-in, personal access tokens 
 | **Required tests** | Integration: verification pass and fail both recorded; a task cannot report `completed` in the "verified success" sense without a verification outcome; missing verification is surfaced, not silently treated as success. |
 | **Evidence required** | Integration test output; a sample recorded verification result |
 | **Milestone** | 5 |
-| **Evidence status** | Not started |
+| **Evidence status** | Partial: the graph's verify stage (`test_failed_verification_fails` in `agent/tests/test_graph.py`); mock checks only, and no verification result is returned by the API |
 
 ### PR-010 — Tool governance
 
@@ -165,7 +158,7 @@ Local evidence, 2026-12-18: the HTTP API serves sign-in, personal access tokens 
 | **Required tests** | Integration: duplicate delivery produces exactly one effective transition; worker kill mid-job → reclaim → completion; retry exhaustion → dead-letter, never silent drop; checkpoint resume correctness; graceful shutdown releases leases. |
 | **Evidence required** | Fault-injection test output; recorded at-least-once behaviour (never claimed as exactly-once) |
 | **Milestone** | 5 |
-| **Evidence status** | Not started |
+| **Evidence status** | Partial: claim, lease, dead-letter and replay tests in `agent/tests/test_worker.py`; no worker-kill fault injection |
 
 ### PR-012 — Observability
 
@@ -177,7 +170,7 @@ Local evidence, 2026-12-18: the HTTP API serves sign-in, personal access tokens 
 | **Required tests** | Unit: redaction removes secret-shaped values from log/audit payloads. Integration: correlation ID propagates API→queue→worker→tool. Review: no secret material in logs. |
 | **Evidence required** | Redaction unit test output; a traced task spanning all components |
 | **Milestone** | 5, extended through 9 |
-| **Evidence status** | Not started |
+| **Evidence status** | Partial: every API response carries `X-Request-ID` (`every_task_route_requires_a_session` in `backend/tests/tasks_api.rs`); no metrics, no traced propagation to the worker, no redaction test |
 
 ### PR-013 — Performance
 
@@ -189,7 +182,7 @@ Local evidence, 2026-12-18: the HTTP API serves sign-in, personal access tokens 
 | **Required tests** | Performance: API p50/p95/p99 by endpoint class; queue wait; worker throughput; DB pool saturation; model/tool latency; frontend INP/LCP and bundle size. Each result must record environment, workload, concurrency, duration, percentiles, and command. |
 | **Evidence required** | A recorded benchmark report meeting the `docs/PERFORMANCE.md` protocol. **No benchmark has been run yet; no budget is met or disproven.** |
 | **Milestone** | 9 |
-| **Evidence status** | Not started |
+| **Evidence status** | Partial: one local load test of API reads and submission (`docs/PERFORMANCE.md`); queue wait, worker throughput and UI are not measured |
 
 ### PR-014 — CLI parity
 
@@ -201,7 +194,7 @@ Local evidence, 2026-12-18: the HTTP API serves sign-in, personal access tokens 
 | **Required tests** | Integration: each core command works against the live API; authorization failures surfaced clearly; CLI performs no direct database access and embeds no lifecycle rules. |
 | **Evidence required** | Integration test output; review confirming no duplicated logic |
 | **Milestone** | 3 |
-| **Evidence status** | Not started |
+| **Evidence status** | Partial: `the_cli_drives_the_api` in `cli/tests/cli.rs` covers submit, list, get, watch, cancel and reject; `approve` is not exercised there |
 
 ### PR-015 — Usable UI states
 
@@ -228,7 +221,7 @@ Local evidence, 2026-12-18: the HTTP API serves sign-in, personal access tokens 
 | **Required tests** | Integration: submission returns while the task is still non-terminal. Performance: submission p95 under the documented budget **with graph execution deliberately slow** (mock adapter with an injected delay). |
 | **Evidence required** | Benchmark report including the slow-graph condition |
 | **Milestone** | 5, measured in 9 |
-| **Evidence status** | Not started |
+| **Evidence status** | Partial: the handler only records the task and dispatch intent (`submission_commits_the_task_with_its_dispatch_intent` in `backend/tests/tasks_api.rs`); not benchmarked with a slow graph |
 
 ### NFR-02 — Secret hygiene
 
@@ -250,7 +243,7 @@ Local evidence, 2026-12-18: the HTTP API serves sign-in, personal access tokens 
 | **Required tests** | Integration: step/tool/token/time ceilings enforced; runaway loop terminated by the circuit breaker; concurrency limit respected under load. |
 | **Evidence required** | Integration + load test output demonstrating each ceiling triggers |
 | **Milestone** | 5, extended in 7 |
-| **Evidence status** | Not started |
+| **Evidence status** | Partial: plan size (`test_empty_or_oversized_plan_fails` in `agent/tests/test_graph.py`), job threads (`test_serve_runs_jobs_on_several_threads` in `agent/tests/test_worker.py`), body size and stream caps (`open_streams_are_capped_and_a_dropped_one_frees_its_slot` in `backend/tests/tasks_api.rs`); no token, cost or wall-clock ceiling |
 
 ### NFR-04 — Reproducible setup
 
@@ -280,14 +273,14 @@ Local evidence, 2026-12-18: the HTTP API serves sign-in, personal access tokens 
 
 `docs/THREAT_MODEL.md` § 7 defines 25 testable security requirements, each derived from one or more of the 46 identified threats. They are reproduced here **only as an index** so that a reviewer can see coverage at a glance; `docs/THREAT_MODEL.md` is authoritative for their text, derivation, and test plan.
 
-Statuses below reflect the full security requirements, not just the foundation slice. SR-15 and SR-21 are **Partial** based on limited local evidence; other security requirements remain **Not started**.
+Statuses below reflect the full security requirements, not just the foundation slice. **Partial** rows cite the local evidence behind them and what is missing; **Not started** rows have not been assessed as built.
 
 | SR | Summary | Primary threat(s) | Milestone | Status |
 |---|---|---|---|---|
-| SR-01 | Every non-public endpoint authenticates in one shared dependency; a route without it fails closed | TM-S-01 | 3 | Not started |
-| SR-02 | Per-task authorization on every read/stream/cancel/approve/result; `task_id` never confers authorization | TM-S-02, TM-I-01 | 3 | Not started |
-| SR-03 | Cross-tenant isolation enforced at query time, never as a post-retrieval filter | TM-I-01, TM-AI-12 | 3 | Not started |
-| SR-04 | Transitions validated centrally; only the domain function writes task state | TM-T-01 | 2 | Not started |
+| SR-01 | Every non-public endpoint authenticates in one shared dependency; a route without it fails closed | TM-S-01 | 3 | Partial: one extractor for sessions and tokens; `every_task_route_requires_a_session` and `a_bad_bearer_is_refused_everywhere_even_beside_a_session` in `backend/tests/tasks_api.rs` |
+| SR-02 | Per-task authorization on every read/stream/cancel/approve/result; `task_id` never confers authorization | TM-S-02, TM-I-01 | 3 | Partial: `another_workspace_looks_like_no_task_at_all`, `only_a_member_may_stream_and_a_read_token_may` and `cancel_and_approval_respect_workspace_and_role` in `backend/tests/tasks_api.rs`; no result endpoint yet |
+| SR-03 | Cross-tenant isolation enforced at query time, never as a post-retrieval filter | TM-I-01, TM-AI-12 | 3 | Partial: queries are scoped by workspace membership; the tests listed for SR-02 |
+| SR-04 | Transitions validated centrally; only the domain function writes task state | TM-T-01 | 2 | Partial: `backend/tests/task.rs` checks the transition table and the worker's edges against it; the worker writes state itself |
 | SR-05 | Tool/MCP execution deny-by-default and allowlisted per task and stage | TM-E-02 | 7 | Not started |
 | SR-06 | **Authorization derives solely from server-side policy; never from model, tool, MCP, retrieved, or repository content** | TM-E-01, TM-AI-06 | 3, 7 | Not started |
 | SR-07 | Tool arguments schema-validated, with path scope enforced after normalization | TM-E-05 | 7 | Not started |
@@ -299,9 +292,9 @@ Statuses below reflect the full security requirements, not just the foundation s
 | SR-13 | Per-task and per-tenant token/cost ceilings enforced before provider and tool calls | TM-AI-10 | 5 | Not started |
 | SR-14 | Model/tool/MCP/retrieved/repository content treated as untrusted data, never in the instruction position | TM-AI-02, TM-AI-03, TM-AI-04 | 5, 7 | Not started |
 | SR-15 | Secrets absent from tracked files, logs, and error envelopes; redacted at the logging boundary | TM-I-02 | 1 | Partial — configuration tests verify malformed/missing settings do not expose supplied credentials; broader tracked-file, logging, and redaction coverage remains unverified |
-| SR-16 | Idempotent job handling; duplicate delivery yields exactly one recorded effect | TM-T-03 | 5 | Not started |
-| SR-17 | Cancellation acceptance represented distinctly from worker-acknowledged `cancelled` | TM-R-02 | 6 | Not started |
-| SR-18 | Request size/content-type/shape validated; submission, cancel, approve rate-limited | TM-D-01 | 3 | Not started |
+| SR-16 | Idempotent job handling; duplicate delivery yields exactly one recorded effect | TM-T-03 | 5 | Partial: claim, lease and replay tests in `agent/tests/test_worker.py`; no tool has a side effect yet |
+| SR-17 | Cancellation acceptance represented distinctly from worker-acknowledged `cancelled` | TM-R-02 | 6 | Partial: `cancelling_a_running_task_only_records_the_request` in `backend/tests/tasks_api.rs` |
+| SR-18 | Request size/content-type/shape validated; submission, cancel, approve rate-limited | TM-D-01 | 3 | Partial: 64 KiB body limit and unknown fields refused (`bad_submissions_are_rejected_and_store_nothing`); no rate limit |
 | SR-19 | Checkpoints integrity-protected, deserialized via safe typed schemas, policy re-validated on resume | TM-T-02, TM-AI-11 | 5 | Not started |
 | SR-20 | Verification derived only from executed checks; "not run" distinguished from "passed"; runs in sandbox | TM-T-05, TM-AI-07 | 5, 7 | Not started |
 | SR-21 | Health/readiness endpoints leak no version, host, connection, or configuration detail | TM-I-06 | 3, 4 | Partial - generic `/healthz` and `/readyz` responses have unit and live outage evidence; full security requirement remains open |

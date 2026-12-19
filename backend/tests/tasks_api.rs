@@ -259,6 +259,22 @@ async fn bad_submissions_are_rejected_and_store_nothing(pool: PgPool) {
     let body = Some(json!({"prompt": "x"}));
     let no_key = send(&app, "POST", "/api/v1/tasks", Some(&cookie), None, body).await;
     assert_eq!(no_key.status, StatusCode::BAD_REQUEST);
+    let body = Some(json!({"prompt": "x".repeat(65 * 1024)}));
+    let too_big = send(
+        &app,
+        "POST",
+        "/api/v1/tasks",
+        Some(&cookie),
+        Some("k"),
+        body,
+    )
+    .await;
+    assert_eq!(
+        too_big.status,
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "{}",
+        too_big.body
+    );
     assert_eq!(count(&pool, "tasks").await, 0);
 }
 

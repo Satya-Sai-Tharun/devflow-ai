@@ -100,7 +100,7 @@ Partly started: session sign-in, personal access tokens, task submit, read, list
 **Exit:** Core flows work against the shared API contract on web and on each of the four platforms.
 
 ## Milestone 5 — Durable background execution and orchestration
-Partly started: `agent/` has the staged graph with PostgreSQL checkpoints and a mock adapter, and a worker (2026-12-19) that claims outbox rows, runs the graph, pauses at approval gates, expires overdue ones, and honours cancellation. Compose starts the worker. It runs a fixed, **Proposed** number of job threads (4) with a bounded shutdown (`feature/worker-concurrency`, not committed). Not built: retries as new attempts, real models. No item below is complete.
+Partly started: `agent/` has the staged graph with PostgreSQL checkpoints and a mock adapter, and a worker (2026-12-19) that claims outbox rows, runs the graph, pauses at approval gates, expires overdue ones, and honours cancellation. Compose starts the worker. It runs a fixed, **Proposed** number of job threads (4) with a bounded shutdown. Not built: retries as new attempts, real models. No item below is complete.
 
 - Choose and document queue, transactional dispatch/outbox, retry, and recovery design.
 - Add worker lifecycle and bounded concurrency.
@@ -110,7 +110,7 @@ Partly started: `agent/` has the staged graph with PostgreSQL checkpoints and a 
 **Exit:** API submission is decoupled from graph execution and worker recovery behavior is tested.
 
 ## Milestone 6 — SSE and human approval
-Partly started: `GET /api/v1/tasks/{task_id}/events` sends a `task.snapshot` on connect, replays and polls stored events with re-authorization, resumes from the `Last-Event-ID` header or a `last_event_id` query parameter, and caps open streams per process and per user; `devflow watch` follows it; cancel and approval endpoints exist. No progress events, dashboard or write deadline yet (`docs/API_CONTRACTS.md` § 4.3).
+Partly started: `GET /api/v1/tasks/{task_id}/events` sends a `task.snapshot` on connect, replays and polls stored events with re-authorization, resumes from the `Last-Event-ID` header or a `last_event_id` query parameter, and caps open streams per process and per user; `devflow watch` follows it; cancel and approval endpoints exist. A connection whose client stops reading is closed after 30 s of a blocked write. No progress events or dashboard yet (`docs/API_CONTRACTS.md` § 4.3).
 
 - Publish task progress and lifecycle events.
 - Add event IDs, reconnect behavior, snapshot reconciliation, and authorization.

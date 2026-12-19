@@ -5,6 +5,7 @@ use std::net::TcpStream;
 use std::time::Duration;
 
 use devflow_api::config::Settings;
+use devflow_api::listener::{DeadlineListener, WRITE_DEADLINE};
 use devflow_api::{auth, db, http, retention};
 
 #[tokio::main]
@@ -74,6 +75,10 @@ async fn serve(settings: Settings) -> Result<(), Box<dyn Error>> {
     let address = (settings.api_host.as_str(), settings.api_port);
     let listener = tokio::net::TcpListener::bind(address).await?;
     tracing::info!(address = %listener.local_addr()?, "listening");
+    let listener = DeadlineListener {
+        listener,
+        limit: WRITE_DEADLINE,
+    };
     axum::serve(listener, http::router(pool.clone()))
         .with_graceful_shutdown(shutdown())
         .await?;
