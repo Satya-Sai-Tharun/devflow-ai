@@ -45,7 +45,7 @@ The problem it addresses is not simply "how to generate code." Developers using 
 | Application source code | Rust service under `backend/src/`; Rust CLI under `cli/src/`; `frontend/` is reserved with a README only; a LangGraph graph and a worker in `agent/` with a mock adapter and PostgreSQL checkpoints; the worker writes PostgreSQL directly; no app |
 | Dependency manifests / lockfiles | `backend/Cargo.toml`, `backend/Cargo.lock`, `agent/pyproject.toml`, `agent/uv.lock`; no frontend package manifest |
 | Test suites | `backend/tests/api.rs`, `task.rs`, `tasks_api.rs` and `retention.rs` (need PostgreSQL), the ignored `migrations.rs`; `agent/tests/test_graph.py`, `test_postgres.py` and `test_worker.py` |
-| CI/CD workflows | `.github/workflows/ci.yml` exists and has not yet run on GitHub |
+| CI/CD workflows | `.github/workflows/ci.yml` passed on GitHub on 2026-12-19 at `510b63e` (all four jobs) |
 | Docker / deployment files | Root `compose.yaml` starts PostgreSQL and backend; migration is explicit. No production deployment is configured |
 | Executables | `devflow-api` (`serve`, `migrate`, `create-user`, `prune`, `healthcheck`) and the documentation validator |
 | Gitignored tooling | `.agents/`, `.claude/`, `.codex/`, `.opencode/`, `graphify-out/`, `.gemini/`, `.antigravity/` |
@@ -324,7 +324,7 @@ Authoritative detail: `docs/TESTING.md`, `docs/REQUIREMENTS_TRACEABILITY.md`.
 1. **`graphify-out/` is machine-local.** It is gitignored, so a fresh clone has no graph, and it can fall behind the code. [`CLAUDE.md`](CLAUDE.md) records how it was built.
 2. **The v1.0 briefing was inaccurate.** It listed files that do not exist in this checkout. Do not re-introduce them as if present.
 3. **`docs/PERFORMANCE.md`, `PRD.md`, `ARCHITECTURE.md`, and `docs/TESTING.md` all restate the same budgets.** `docs/PERFORMANCE.md` is authoritative; the others should link to it rather than diverge.
-4. **CI has not run yet.** The workflow exists, but no quality gate is enforced until it passes on GitHub.
+4. **CI is not a required check.** It passed on GitHub on 2026-12-19 at `510b63e` (all four jobs); nothing yet blocks a merge when it fails.
 5. **Do not commit or push** without explicit owner authorization.
 
 ---

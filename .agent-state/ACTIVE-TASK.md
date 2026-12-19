@@ -1,5 +1,14 @@
 # Active Task
 
+**Task ID:** RETENTION-002
+**Status:** Merged into `dev`.
+**Objective:** `devflow-api prune` deletes sessions and access tokens 30 days after they expire or are revoked (owner decision, 2026-12-19).
+
+## Verification on 2026-12-19 (RETENTION-002)
+- Test written first: `prune_deletes_credentials_long_after_they_ended` failed with `no count credentials.sessions`.
+- After, on a throwaway PostgreSQL 17 container with an empty `devflow_test`: `cargo test -- --include-ignored` in `backend/` (1 + 0 + 8 + 2 + 1 + 4 + 3 + 29 + 0 passed) and `cli/` (2 + 5 passed); `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` in `backend/`.
+- CI on GitHub passed for `dev` at `510b63e` (run 50445758340, all four jobs). It has not run on this branch.
+
 **Task ID:** SSE-003
 **Status:** Merged into `dev`, not pushed.
 **Objective:** the write deadline of `docs/API_CONTRACTS.md` § 7.5, left out of SSE-002.

@@ -22,7 +22,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Evidence required** | Artifact that proves the requirement is satisfied |
 | **Milestone** | Delivering milestone per `PLAN.md` |
 
-**Evidence status legend:** `Not started` / `Partial` / `Met`. A `Partial` row names the local evidence and what is missing. No row is `Met`: CI has not run.
+**Evidence status legend:** `Not started` / `Partial` / `Met`. A `Partial` row names the local evidence and what is missing. No row is `Met`: CI passed on GitHub on 2026-12-19 at `510b63e` (all four jobs), and that alone does not meet a requirement.
 
 ---
 
@@ -254,7 +254,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | CI: clean-clone install from lockfiles succeeds; lint, type-check, and unit tests pass from a clean checkout. |
 | **Evidence required** | Recorded CI run; documented setup commands that were actually executed |
 | **Milestone** | 1 |
-| **Evidence status** | Partial - on 2026-12-18 the Rust tests, Clippy, the PostgreSQL migration test and a Compose smoke test ran locally; clean-clone CI evidence is absent |
+| **Evidence status** | Partial - on 2026-12-18 the Rust tests, Clippy, the PostgreSQL migration test and a Compose smoke test ran locally; CI passed on GitHub on 2026-12-19 at `510b63e` (all four jobs), from a clean checkout with lockfiles |
 
 ### NFR-05 — Security controls are tested, not asserted
 
