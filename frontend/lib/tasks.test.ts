@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { isTerminal, mergeFirstPage, promptLength, statusOf, type TaskItem } from "./tasks";
+import { appendPage, isTerminal, mergeFirstPage, promptLength, statusOf, type TaskItem } from "./tasks";
 
 const item = (id: string, status = "queued") => ({ task_id: id, status }) as TaskItem;
 
@@ -25,4 +25,9 @@ test("counts characters as the server does, and knows what can still change", ()
   expect(promptLength("a👍")).toBe(2);
   expect(["completed", "failed", "cancelled"].every(isTerminal)).toBe(true);
   expect(isTerminal("blocked")).toBe(false);
+});
+
+test("a page loaded twice adds no task twice", () => {
+  const rows = (...ids: string[]) => ids.map((task_id) => ({ task_id }) as never);
+  expect(appendPage(rows("a", "b"), rows("b", "c")).map((row) => row.task_id)).toEqual(["a", "b", "c"]);
 });

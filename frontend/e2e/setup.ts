@@ -13,6 +13,12 @@ export default function setup() {
   return () => {
     // `uv run` starts the interpreter as a child, so the whole tree has to go.
     if (windows) spawnSync("taskkill", ["/pid", String(worker.pid), "/t", "/f"]);
-    else process.kill(-worker.pid!, "SIGTERM");
+    else {
+      try {
+        process.kill(-worker.pid!, "SIGTERM");
+      } catch {
+        // The worker had already stopped.
+      }
+    }
   };
 }

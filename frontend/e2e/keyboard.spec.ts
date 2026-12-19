@@ -62,3 +62,13 @@ test("on a phone the decision stays on screen, above the navigation, with its sc
   await page.locator("summary", { hasText: "Details" }).click();
   await expect(page.getByText("Attempt")).toBeInViewport();
 });
+
+test("shortcuts stay out of text fields, where Option+N and Ctrl+B mean something else", async ({ page }) => {
+  await page.goto("/new/");
+  const prompt = page.getByLabel("Describe the work");
+  await prompt.focus();
+  await page.keyboard.press("Alt+n");
+  await page.keyboard.press("Control+b");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  expect((await page.getByRole("navigation", { name: "Main" }).boundingBox())!.width).toBe(240);
+});

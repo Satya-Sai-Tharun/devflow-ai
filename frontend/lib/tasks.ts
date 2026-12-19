@@ -60,3 +60,9 @@ export function mergeFirstPage(fresh: TaskItem[], loaded: TaskItem[]): TaskItem[
 export const PROMPT_LIMIT = 10_000;
 /** Code points, which is what the server counts. */
 export const promptLength = (prompt: string) => [...prompt].length;
+
+/** The next page, without rows a first-page refresh had already brought back. */
+export const appendPage = (loaded: TaskItem[], next: TaskItem[]) => [
+  ...loaded,
+  ...next.filter((item) => !loaded.some((seen) => seen.task_id === item.task_id)),
+];

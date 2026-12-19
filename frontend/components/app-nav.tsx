@@ -26,6 +26,8 @@ export function AppNav() {
     if (path === "/sign-in") return;
     // Modifiers only, so nothing fires while typing (WCAG 2.1.4). None of these acts on a task.
     const shortcut = (event: KeyboardEvent) => {
+      // In a field these keys type: Option+N is ñ on a Mac, and Ctrl+B moves the cursor.
+      if ((event.target as Element).closest("input, textarea, [contenteditable]")) return;
       if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyN") router.push("/new/");
       else if ((event.ctrlKey || event.metaKey) && !event.altKey && event.code === "KeyB") setCollapsed((was) => !was);
       else return;

@@ -5,7 +5,7 @@
 **Plan:** `docs/superpowers/plans/2026-12-19-web-screens.md`.
 
 ## Verification on 2026-12-19 (WEB-002)
-- In `frontend/` on Windows 11: `npm test` 25 passed; `npm run lint`, `npm run build` and `npm run typecheck` clean; `npm run e2e -- --trace off` against a throwaway PostgreSQL 17 container 20 passed.
+- In `frontend/` on Windows 11: `npm test` 28 passed; `npm run lint`, `npm run build` and `npm run typecheck` clean; `npm run e2e -- --trace off` against a throwaway PostgreSQL 17 container 22 passed. An independent review of the branch found five defects (duplicate rows after Load more, Alt+N typed in fields on macOS, a second event stream left open, Back after sign-out, a prompt lost on an ended session); each got a failing test and a fix. The minor findings are not fixed.
 - Not run: CI on GitHub (the `web` job changed); a Docker image rebuild since the web foundation; a screen reader; any browser other than Chromium.
 
 ## Previous task: WEB-001
