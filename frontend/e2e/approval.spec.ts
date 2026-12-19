@@ -51,3 +51,11 @@ test("cancelling a task with an open gate leaves focus on the page, not nowhere"
   await expect(header(page)).toContainText("Cancelled");
   await expect(page.locator("main h1")).toBeFocused();
 });
+
+test("losing the network says Offline at once, and it comes back", async ({ page, context }) => {
+  await expect(header(page)).toContainText("Live");
+  await context.setOffline(true);
+  await expect(header(page).getByRole("alert")).toContainText("Offline. Showing the state from");
+  await context.setOffline(false);
+  await expect(header(page)).toContainText("Live");
+});

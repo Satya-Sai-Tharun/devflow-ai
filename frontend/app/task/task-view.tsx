@@ -65,7 +65,11 @@ export function TaskView({ id, missing }: { id: string; missing: React.ReactNode
     });
     stream.current = followed;
     window.addEventListener("online", followed.reconnect);
+    // An open stream can take minutes to notice; the browser knows now.
+    const offline = () => setConnection("offline");
+    window.addEventListener("offline", offline);
     return () => {
+      window.removeEventListener("offline", offline);
       window.removeEventListener("online", followed.reconnect);
       followed.stop();
     };
