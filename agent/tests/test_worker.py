@@ -1,5 +1,6 @@
 """The worker against PostgreSQL: each test gets a fresh schema with every migration applied."""
 
+import socket
 import subprocess
 import sys
 import threading
@@ -16,8 +17,19 @@ from psycopg.conninfo import make_conninfo
 
 from devflow_agent import worker
 from devflow_agent.checkpoint import postgres_checkpointer
-from devflow_agent.graph import MockModel, Step, build_graph
-from devflow_agent.worker import claim, connect, lock_task, run, run_once, serve, start, sweep
+from devflow_agent.graph import Call, MockModel, Step, build_graph
+from devflow_agent.ollama import OllamaModel
+from devflow_agent.worker import (
+    claim,
+    connect,
+    lock_task,
+    model_from_env,
+    run,
+    run_once,
+    serve,
+    start,
+    sweep,
+)
 from tests.test_postgres import URL, needs_database
 
 MIGRATIONS = Path(__file__).resolve().parents[2] / "backend" / "migrations"
@@ -862,3 +874,102 @@ def test_the_submission_request_id_reaches_the_worker_log_and_audit(
     assert any(f"task_{public_id.hex} is completed, attempt 1" in line for line in lines)
     assert PROMPT not in caplog.text
     assert rows(conn, "SELECT DISTINCT correlation_id FROM audit_events") == [("trace-1",)]
+
+
+# ---- the model ----
+
+
+def test_the_mock_is_the_default_model() -> None:
+    assert isinstance(model_from_env({})(), MockModel)
+    assert isinstance(model_from_env({"DEVFLOW_MODEL_PROVIDER": ""})(), MockModel)
+
+
+def test_ollama_is_built_from_the_environment() -> None:
+    built = model_from_env(
+        {"DEVFLOW_MODEL_PROVIDER": "ollama", "DEVFLOW_OLLAMA_MODEL": "m", "DEVFLOW_OLLAMA_URL": ""}
+    )()
+    assert isinstance(built, OllamaModel)
+    assert (built.model, built.endpoint) == ("m", "http://127.0.0.1:11434/api/chat")
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"DEVFLOW_MODEL_PROVIDER": "openai"},
+        {"DEVFLOW_MODEL_PROVIDER": "ollama"},
+        {
+            "DEVFLOW_MODEL_PROVIDER": "ollama",
+            "DEVFLOW_OLLAMA_MODEL": "m",
+            "DEVFLOW_OLLAMA_URL": "http://example.com",
+        },
+    ],
+)
+def test_a_bad_model_setting_is_refused(env: dict[str, str]) -> None:
+    with pytest.raises(ValueError):
+        model_from_env(env)
+
+
+class Speaking(MockModel):
+    def __init__(self, text: str, passes: bool = True) -> None:
+        super().__init__([Step("one")], passes)
+        self.text = text
+
+    def answer(self, task: str, results: list[str]) -> str:
+        self.calls.append(Call("answer", "test", "m", 40, 20, 3, "ok"))
+        return self.text
+
+
+@pytest.mark.parametrize(
+    ("text", "stored", "cut"),
+    [("hello", "hello", False), ("x" * 8001, "x" * 8000, True), ("", None, False)],
+)
+def test_a_completed_task_keeps_its_answer(
+    url: str, conn: psycopg.Connection, text: str, stored: str | None, cut: bool
+) -> None:
+    seed(conn)
+    assert work(url, conn, Speaking(text))
+    assert one(conn, "SELECT answer, answer_truncated FROM tasks") == (stored, cut)
+
+
+def test_a_failed_task_keeps_no_answer_but_its_calls(url: str, conn: psycopg.Connection) -> None:
+    seed(conn)
+    assert work(url, conn, Speaking("hello", passes=False))
+    assert one(conn, "SELECT state, answer FROM tasks") == ("failed", None)
+    recorded = one(
+        conn,
+        "SELECT c.kind, c.provider, c.model, c.input_tokens, c.output_tokens, c.duration_ms, "
+        "c.outcome, c.attempt_id = t.current_attempt_id "
+        "FROM model_calls c JOIN tasks t ON t.id = c.task_id",
+    )
+    assert recorded == ("answer", "test", "m", 40, 20, 3, "ok", True)
+
+
+def test_a_model_that_is_down_fails_the_task_and_is_recorded(
+    url: str, conn: psycopg.Connection
+) -> None:
+    seed(conn)
+    with socket.socket() as held:
+        held.bind(("127.0.0.1", 0))
+        down = OllamaModel(f"http://127.0.0.1:{held.getsockname()[1]}", "m", timeout=5)
+        assert work(url, conn, down)
+    assert one(conn, "SELECT state, terminal_reason FROM tasks") == ("failed", "retries_exhausted")
+    assert rows(conn, "SELECT kind, outcome FROM model_calls") == [("plan", "error")] * 2
+
+
+def test_the_sweep_drops_the_checkpoints_of_finished_tasks_only(
+    url: str, conn: psycopg.Connection
+) -> None:
+    seed(conn)
+    assert work(url, conn)
+    waiting = seed(conn, prompt="[approval] change")
+    assert work(url, conn)
+    finished_and_waiting = "SELECT count(DISTINCT thread_id) FROM checkpoints"
+    assert one(conn, finished_and_waiting) == 2
+
+    sweep(conn)
+
+    kept = one(conn, "SELECT public_id::text FROM tasks WHERE id = %s", (waiting,))
+    for table in ("checkpoints", "checkpoint_blobs", "checkpoint_writes"):
+        found = rows(conn, f"SELECT DISTINCT thread_id FROM {table}")
+        assert found in ([(kept,)], []), table
+    assert one(conn, finished_and_waiting) == 1

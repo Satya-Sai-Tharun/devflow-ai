@@ -9,7 +9,7 @@ import secrets
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any, NotRequired, Protocol, TypedDict
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -87,6 +87,8 @@ class State(TypedDict):
     results: NotRequired[list[str]]
     answer: NotRequired[str]
     tokens: NotRequired[int]
+    # The model calls of the node that just ran, for the worker to record.
+    calls: NotRequired[list[dict[str, Any]]]
     approval: NotRequired[dict[str, Any] | None]
     approved: NotRequired[bool]
     decided_by: NotRequired[str]
@@ -171,13 +173,14 @@ def build_graph(
                 return _failed("budget_exhausted")
             try:
                 update = node(state)
-                spent += sum(c.input_tokens + c.output_tokens for c in model.calls[before:])
-                return {**update, "tokens": spent}
             except ModelError as error:
-                return _failed(error.reason)
+                update = _failed(error.reason)
             except Exception as error:  # noqa: BLE001 - detail may contain secrets: log the type only.
                 LOGGER.warning("%s failed (%s)", node.__name__, type(error).__name__)
-                return _failed("internal_error")
+                update = _failed("internal_error")
+            calls = model.calls[before:]
+            spent += sum(c.input_tokens + c.output_tokens for c in calls)
+            return {**update, "tokens": spent, "calls": [asdict(c) for c in calls]}
 
         return run
 

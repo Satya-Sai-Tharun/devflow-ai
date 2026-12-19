@@ -16,16 +16,19 @@ import socket
 import threading
 import time
 import uuid
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import psycopg
 from langgraph.types import Command
+from psycopg import sql
 from psycopg.types.json import Jsonb
 
 from devflow_agent.checkpoint import postgres_checkpointer
-from devflow_agent.graph import MockModel, Step, build_graph
+from devflow_agent.graph import MockModel, Model, Step, build_graph
+from devflow_agent.ollama import OllamaModel
 
 LOGGER = logging.getLogger(__name__)
 
@@ -41,6 +44,7 @@ TASK_DEADLINE_SECONDS = 30 * 60.0
 JOB_THREADS = 4
 JOIN_SECONDS = 30.0  # how long shutdown waits for running jobs
 DEMO_SCOPE = "demo:no_side_effect"  # the mock model's gated step changes nothing
+ANSWER_CHARS = 8000  # tasks.answer, migration 0011
 STAGES = {
     "planner": "planning",
     "execute": "executing",
@@ -350,8 +354,47 @@ def expire_running(conn: psycopg.Connection) -> int:
     return failed
 
 
+def drop_checkpoints(conn: psycopg.Connection) -> None:
+    """A finished task needs no checkpoint, and its checkpoints hold model text (ADR 0006).
+
+    Only unfinished and just-finished threads are in the table, so it stays small.
+    """
+    threads = [
+        row[0]
+        for row in conn.execute(
+            "SELECT DISTINCT c.thread_id FROM checkpoints c "
+            "JOIN tasks t ON t.public_id::text = c.thread_id "
+            "WHERE t.finished_at IS NOT NULL LIMIT 100"
+        ).fetchall()
+    ]
+    if not threads:
+        return
+    with conn.transaction():
+        for table in ("checkpoint_writes", "checkpoint_blobs", "checkpoints"):
+            query = sql.SQL("DELETE FROM {} WHERE thread_id = ANY(%s)").format(
+                sql.Identifier(table)
+            )
+            conn.execute(query, (threads,))
+
+
+def record_calls(conn: psycopg.Connection, task: Task, update: Any) -> None:
+    """Usage per task and attempt (ADR 0005): counts and timing, no text."""
+    for call in update.get("calls", []) if isinstance(update, dict) else []:
+        conn.execute(
+            "INSERT INTO model_calls (task_id, attempt_id, kind, provider, model, "
+            "input_tokens, output_tokens, duration_ms, outcome) "
+            "VALUES (%(task)s, %(attempt)s, %(kind)s, %(provider)s, %(model)s, "
+            "%(input_tokens)s, %(output_tokens)s, %(duration_ms)s, %(outcome)s)",
+            {**call, "task": task.id, "attempt": task.attempt_id},
+        )
+
+
 def sweep(conn: psycopg.Connection) -> int:
-    """Fails tasks whose gate expired undecided: the only place expiry is judged."""
+    """Fails tasks whose gate expired undecided: the only place expiry is judged.
+
+    Also drops the checkpoints of finished tasks.
+    """
+    drop_checkpoints(conn)
     gates = conn.execute(
         "SELECT a.task_id FROM approvals a JOIN tasks t ON t.id = a.task_id "
         "WHERE t.state = 'needs_approval' AND a.decision IS NULL AND a.expired_at IS NULL "
@@ -423,6 +466,8 @@ def run_graph(
     # A "tasks" item with `input` is a node about to run; "updates" is one that has finished.
     for mode, chunk in graph.stream(start, config, stream_mode=["updates", "tasks"]):
         if mode == "updates":
+            for update in chunk.values():
+                record_calls(conn, task, update)
             if not live():
                 return
         elif "input" in chunk and chunk["name"] in STAGES:
@@ -481,6 +526,12 @@ def dispatch(
                 raise RuntimeError("unhandled graph outcome")
             else:
                 summary = str(values.get("report", ""))
+                answer = str(values.get("answer", ""))
+                if values["status"] == "completed" and answer:
+                    conn.execute(
+                        "UPDATE tasks SET answer = %s, answer_truncated = %s WHERE id = %s",
+                        (answer[:ANSWER_CHARS], len(answer) > ANSWER_CHARS, task.id),
+                    )
                 advance(conn, task, values["status"], values.get("terminal_reason"), summary)
         deliver(conn, job, worker)
     if task is not None:
@@ -532,14 +583,28 @@ def run_once(
     return True
 
 
+def model_from_env(env: Mapping[str, str]) -> Callable[[], Model]:
+    """The configured model, as a factory: each job thread gets its own. Errors carry no value."""
+    provider = env.get("DEVFLOW_MODEL_PROVIDER") or "mock"
+    if provider == "mock":
+        return lambda: MockModel([Step("plan the change")])
+    if provider != "ollama":
+        raise ValueError("DEVFLOW_MODEL_PROVIDER must be mock or ollama")
+    name = env.get("DEVFLOW_OLLAMA_MODEL")
+    if not name:
+        raise ValueError("DEVFLOW_OLLAMA_MODEL is required with the ollama provider")
+    url = env.get("DEVFLOW_OLLAMA_URL") or "http://127.0.0.1:11434"
+    OllamaModel(url, name)  # refuses a URL off this machine now, not at the first task
+    return lambda: OllamaModel(url, name)
+
+
 def run(url: str, stop: threading.Event) -> None:
     """One job at a time on this thread until `stop` is set; a database error other than a missing
     table ends the process."""
     # The suffix keeps leases apart when replicas share a hostname and PID.
     worker = f"{socket.gethostname()}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
     with connect(url) as conn, postgres_checkpointer(url) as saver:
-        # Mock model only: ADR 0005 is Proposed.
-        graph = build_graph(MockModel([Step("plan the change")]), saver)
+        graph = build_graph(model_from_env(os.environ)(), saver)
         conn.execute("LISTEN outbox")  # migration 0008 notifies on every new job
         while not stop.is_set():
             try:
@@ -596,6 +661,10 @@ def main() -> None:
     if not seconds.isdigit() or int(seconds) == 0:
         raise SystemExit("DEVFLOW_TASK_DEADLINE_SECONDS must be a positive number of seconds")
     TASK_DEADLINE_SECONDS = float(seconds)
+    try:
+        model_from_env(os.environ)
+    except ValueError as error:
+        raise SystemExit(str(error)) from None
     stop = threading.Event()
     for name in (signal.SIGINT, signal.SIGTERM):
         signal.signal(name, lambda *_: stop.set())  # finish the current jobs, then stop
