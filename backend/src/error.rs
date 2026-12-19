@@ -137,6 +137,16 @@ impl IntoResponse for ApiError {
     }
 }
 
+tokio::task_local! {
+    static REQUEST_ID: String;
+}
+
+/// The ID of the request being handled; `None` outside one. A client may choose it, so it is for
+/// finding records, never for a decision.
+pub(crate) fn current_request_id() -> Option<String> {
+    REQUEST_ID.try_with(Clone::clone).ok()
+}
+
 /// Gives every response an `X-Request-ID` and every error its envelope.
 pub async fn request_id(request: Request, next: Next) -> Response {
     let id = request
@@ -152,7 +162,7 @@ pub async fn request_id(request: Request, next: Next) -> Response {
         .map_or_else(|| Uuid::new_v4().to_string(), str::to_owned);
 
     let bearer = request.headers().contains_key(header::AUTHORIZATION);
-    let mut response = next.run(request).await;
+    let mut response = REQUEST_ID.scope(id.clone(), next.run(request)).await;
     if let Some(failure) = response.extensions().get::<ApiError>().copied() {
         let mut body = json!({"error": {
             "code": failure.code,

@@ -74,7 +74,7 @@ The designs below are **Proposed** except where migration 0003 implements them (
 | `retry_of` | `bigint` | yes | FK → `tasks.id`, `ON DELETE SET NULL`; the failed task this one retries |
 | `stage` | `text` | yes | `planning`, `executing` or `verifying`; advisory, written by the worker while `running`, shown only then (migration `0010`) |
 | `is_terminal` | `boolean` | no | Default `false`; denormalized for fast non-terminal filtering |
-| `correlation_id` | `text` | yes | Request/trace correlation from the API layer |
+| `correlation_id` | `text` | yes | `X-Request-ID` of the submission; the worker logs it. Client-chosen, so never used for a decision |
 | `last_error_code` | `text` | yes | Stable machine-readable code; no stack traces or secrets |
 
 #### `terminal_reason` code set

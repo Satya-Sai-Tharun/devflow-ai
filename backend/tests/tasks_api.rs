@@ -1777,3 +1777,45 @@ async fn a_running_task_reports_its_stage(pool: PgPool) {
     assert_eq!(read(&app, &cookie, &task).await["progress"], Value::Null);
     assert!(events.all().await.is_empty());
 }
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn the_request_id_is_stored_with_the_task_and_its_audit_rows(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    let post = async |path: &str, id: &str, body: Value| {
+        let request = Request::post(path)
+            .header(header::COOKIE, &cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("idempotency-key", "k1")
+            .header("x-request-id", id);
+        let response = app
+            .clone()
+            .oneshot(request.body(Body::from(body.to_string())).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::ACCEPTED);
+        response.into_body().collect().await.unwrap().to_bytes()
+    };
+    let body = serde_json::json!({"prompt": "Fix the bug"});
+    let reply = post("/api/v1/tasks", "trace-submit", body).await;
+    let reply: Value = serde_json::from_slice(&reply).unwrap();
+    let task = reply["task_id"].as_str().unwrap();
+    let path = format!("/api/v1/tasks/{task}/cancel");
+    post(&path, "trace-cancel", serde_json::json!({})).await;
+
+    let stored: String = sqlx::query_scalar("SELECT correlation_id FROM tasks")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stored, "trace-submit");
+    let audit: Vec<(String, Option<String>)> =
+        sqlx::query_as("SELECT action, correlation_id FROM audit_events ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let ids: Vec<_> = audit.iter().filter_map(|(_, id)| id.as_deref()).collect();
+    assert_eq!(audit.len(), ids.len(), "{audit:?}");
+    assert_eq!(ids.first(), Some(&"trace-submit"));
+    assert_eq!(ids.last(), Some(&"trace-cancel"));
+}

@@ -11,7 +11,7 @@ use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::auth::Principal;
-use crate::error::ApiError;
+use crate::error::{ApiError, current_request_id};
 use crate::extract::JsonBody;
 use crate::http::Limits;
 use crate::task;
@@ -280,8 +280,8 @@ async fn submit(
 
     let id = Uuid::now_v7();
     let task: i64 = sqlx::query_scalar(
-        "INSERT INTO tasks (public_id, workspace_id, owner_id, description, request_digest, state, retry_of) \
-         VALUES ($1, $2, $3, $4, $5, 'queued', $6) RETURNING id",
+        "INSERT INTO tasks (public_id, workspace_id, owner_id, description, request_digest, state, retry_of, correlation_id) \
+         VALUES ($1, $2, $3, $4, $5, 'queued', $6, $7) RETURNING id",
     )
     .bind(id)
     .bind(new.workspace)
@@ -289,6 +289,7 @@ async fn submit(
     .bind(new.prompt)
     .bind(crate::auth::hex(new.digest))
     .bind(new.retry_of)
+    .bind(current_request_id())
     .fetch_one(&mut *conn)
     .await?;
     let action = if new.retry_of.is_some() {
@@ -311,12 +312,13 @@ async fn submit(
             .await?;
     }
     sqlx::query(
-        "INSERT INTO audit_events (actor_type, actor_id, action, target_type, target_id, task_id, outcome) \
-         VALUES ('user', $2, $3, 'task', $1, $1, 'success')",
+        "INSERT INTO audit_events (actor_type, actor_id, action, target_type, target_id, task_id, outcome, correlation_id) \
+         VALUES ('user', $2, $3, 'task', $1, $1, 'success', $4)",
     )
     .bind(task)
     .bind(new.user)
     .bind(action)
+    .bind(current_request_id())
     .execute(&mut *conn)
     .await?;
     sqlx::query(
@@ -337,6 +339,11 @@ async fn submit(
     .bind(task)
     .execute(&mut *conn)
     .await?;
+    tracing::info!(
+        request_id = current_request_id(),
+        task = %public("task_", id),
+        "task accepted"
+    );
     Ok((id, replay))
 }
 

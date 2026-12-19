@@ -842,3 +842,19 @@ def test_the_stage_is_stored_while_each_step_runs(url: str, conn: psycopg.Connec
         "task.status_changed",
         "task.completed",
     ]
+
+
+def test_the_submission_request_id_reaches_the_worker_log_and_audit(
+    url: str, conn: psycopg.Connection, caplog: pytest.LogCaptureFixture
+) -> None:
+    seed(conn)
+    conn.execute("UPDATE tasks SET correlation_id = 'trace-1'")
+    with caplog.at_level("INFO"):
+        assert work(url, conn)
+
+    public_id = one(conn, "SELECT public_id FROM tasks")
+    lines = [line for line in caplog.messages if "request trace-1" in line]
+    assert any("dispatch" in line for line in lines)
+    assert any(f"task_{public_id.hex} is completed, attempt 1" in line for line in lines)
+    assert PROMPT not in caplog.text
+    assert rows(conn, "SELECT DISTINCT correlation_id FROM audit_events") == [("trace-1",)]
