@@ -40,7 +40,7 @@ devflow-ai/
 ├── backend/                 # Cargo package: src/, tests/, migrations/, Dockerfile
 ├── cli/                     # Cargo package for the `devflow` command; HTTP only
 ├── agent/                   # Python LangGraph graph and tests
-├── frontend/                # Next.js static export served by the API; Tauri not scaffolded
+├── frontend/                # Next.js static export served by the API; src-tauri/ is the Windows app
 ├── tools/                   # Documentation validator
 ├── docs/                    # Shared specifications and deployment guidance
 ├── .agent-state/            # Verified status and active task handoff
@@ -56,7 +56,7 @@ devflow-ai/
 ### Web and native application
 - Next.js App Router and TypeScript, built with `output: 'export'` (no server-side rendering, middleware, or server actions).
 - Tauri 2 wraps the same build for Windows 11, macOS, Android, and iOS; the capability allowlist grants only what a screen needs.
-- Native clients call the API from the Rust side and keep tokens in the operating system keychain or keystore (**Proposed**).
+- The Windows app calls the API from the Rust side and keeps its token in Windows Credential Manager; it signs in through the browser with a one-time code (ADR 0012).
 - shadcn/ui components styled through the existing design tokens.
 - Server Components for static/initial content where appropriate; Client Components for interactive state.
 - TanStack Query or an equivalent query/cache layer if it materially simplifies server-state synchronization.
@@ -219,7 +219,7 @@ Measure API server time separately from LLM/tool time and end-to-end task comple
 8. Performance hardening and deployment.
 
 ## 12. Decisions to record before production
-- Native-client sign-in and token scopes.
+- Sign-in on macOS, Android and iOS (Windows is built).
 - Supported tool sandbox.
 - LLM providers, budgets, and model-routing policy.
 - Legal hold, operator access to task content, and regulatory obligations (retention windows are set by ADR 0006).

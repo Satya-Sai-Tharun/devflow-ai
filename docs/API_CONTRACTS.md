@@ -455,6 +455,8 @@ A token is `dfp_` and 64 hex characters, sent as `Authorization: Bearer <token>`
 | Method / path | Body | Success | Errors |
 |---|---|---|---|
 | `POST /api/v1/tokens` (session only) | `{"name": "...", "scope": "read" \| "write", "expires_in_days": 30}`; name 1 to 100 characters, days 1 to 90, default 30 | `201`, `Cache-Control: no-store`, `{"token_id": "token_<32 hex>", "token", "name", "scope", "expires_at"}` | `400`, `401`, `403` |
+| `POST /api/v1/native/codes` (session only) | `{"code_challenge": "<SHA-256 of the verifier, 64 hex>"}` | `201`, `no-store`, `{"code"}`; valid 60 seconds, once | `400`, `401`, `403` |
+| `POST /api/v1/native/token` (no credential) | `{"code", "code_verifier"}` | `201`, `no-store`, `{"token_id", "token", "expires_at"}`; a `write` token for 30 days | `401`, the same for every reason; a wrong verifier spends the code |
 | `GET /api/v1/tokens` (session only) | none | `200`, `{"items": [{"token_id", "name", "scope", "created_at", "expires_at", "last_used_at", "revoked_at"}]}`, newest 100, never the secret | `401`, `403` |
 | `DELETE /api/v1/tokens/{token_id}` | none | `204`; repeating it is `204` | `401`; `403` when a token names another token; `404` for another user's or an unknown token |
 

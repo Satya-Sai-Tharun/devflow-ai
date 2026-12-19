@@ -1,6 +1,6 @@
 # Windows desktop app and native sign-in
 
-**Date:** 2026-12-20 · **Milestone:** 4 · **ADR:** 0012 · **Status:** awaiting owner approval
+**Date:** 2026-12-20 · **Milestone:** 4 · **ADR:** 0012 · **Status:** approved by the owner and built on 2026-12-20
 
 ## Goal
 
