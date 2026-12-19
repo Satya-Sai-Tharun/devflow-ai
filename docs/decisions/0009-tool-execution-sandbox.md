@@ -1,6 +1,6 @@
 # 0009. Tool execution sandbox and permission model
 
-- **Status:** **Proposed** — required before any real tool or MCP integration (Milestone 7)
+- **Status:** **Accepted** — by the project owner on 2026-12-20, with the dated decisions below. MCP integration is not built
 - **Date:** 2026-10-12
 - **Deciders:** project owner (decision required); agent recommendation
 - **Related requirements:** PR-010, PR-007, PR-009

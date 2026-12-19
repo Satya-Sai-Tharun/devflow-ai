@@ -29,7 +29,7 @@
 
 ### Decision status entering Milestone 1
 
-**Owner decisions recorded 2026-10-13 and 2026-12-18.** Fourteen ADRs are **Accepted**; two remain **Proposed and non-binding**. The full index is in [`docs/decisions/README.md`](docs/decisions/README.md).
+**Owner decisions recorded 2026-10-13 and 2026-12-18.** All sixteen ADRs are **Accepted** (0005 and 0009 since 2026-12-20). The full index is in [`docs/decisions/README.md`](docs/decisions/README.md).
 
 | Decision | ADR | Status | Must be resolved before | Why this early |
 |---|---|---|---|---|
@@ -45,7 +45,7 @@
 | Data retention and privacy | [0006](docs/decisions/0006-data-retention-and-privacy.md) | **Accepted** | Before any content is stored | Windows accepted; no raw prompts or replies; erasure keeps the anonymised decision fact. A manual `devflow-api prune` enforces the windows; `SR-23` is partial (no erasure) |
 | Tool execution sandbox | [0009](docs/decisions/0009-tool-execution-sandbox.md) | **Proposed — not binding** | Milestone 7 | Sandbox implementation, egress rules, approval-required operations, and resource ceilings remain open. **Tool permissions stay server-enforced and absence of an allow rule stays denial** |
 
-**Standing restrictions while 0005 and 0009 remain Proposed:** mock inference is the default for tests and CI; hosted providers are disabled by default; secrets are never logged; tool permissions are server-enforced and absence of an allow rule means denial; **an expired approval permits no action.**
+**Standing restrictions (ADRs 0005 and 0009):** mock inference is the default for tests and CI; hosted providers are disabled by default; secrets are never logged; tool permissions are server-enforced and absence of an allow rule means denial; **an expired approval permits no action.**
 
 **Milestone 1 is unblocked.** Its prerequisites are all Accepted. Implementation tasks T2 onward additionally require the owner's explicit authorization to begin; see `.agent-state/CURRENT.md`.
 

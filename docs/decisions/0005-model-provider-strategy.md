@@ -1,6 +1,6 @@
 # 0005. Model provider strategy and spend controls
 
-- **Status:** **Proposed** — owner approved the free-first *direction*; the concrete provider set and limits need confirmation
+- **Status:** **Accepted** — by the project owner on 2026-12-20, with the dated decisions below
 - **Date:** 2026-10-12
 - **Deciders:** project owner (direction recorded as approved); agent recommendation for specifics
 - **Related requirements:** PR-005, PR-009, PR-010, PR-013
