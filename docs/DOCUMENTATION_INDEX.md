@@ -72,7 +72,7 @@ Two very different kinds of claim live in these files, and confusing them is the
 |---|---|---|
 | **Owner-approved direction** | `PRD.md`, `SPEC.md`, `ARCHITECTURE.md`, `PROJECT_CONTEXT.md` § 3, `decisions/0001` | Approved — may be built against |
 | **Design specification** | `API_CONTRACTS.md`, `AGENT_RUNTIME.md`, `DATABASE.md`, `THREAT_MODEL.md`, `SECURITY.md`, `TESTING.md`, `Design-system.md` | Product contracts remain planned; the API foundation is partially implemented as summarized under test results and in the state handoff |
-| **Proposal** | `decisions/0005`, `0006`, `0009`, and anything marked **Proposed** or **Unresolved decision** | **Not binding.** Do not cite as settled |
+| **Proposal** | `decisions/0006` open items, and anything marked **Proposed** or **Unresolved decision** | **Not binding.** Do not cite as settled |
 | **Measured performance** | — | **None. Zero measurements exist** |
 | **Test results** | Local, 2026-12-18: 8 Rust tests, the PostgreSQL migration test and 31 agent tests (`uv run pytest` with PostgreSQL) pass, Clippy is clean, and a Docker Compose smoke test returned 200 from `/healthz` and `/readyz`. Not CI results; see [`../.agent-state/CURRENT.md`](../.agent-state/CURRENT.md). |
 | **Implemented feature** | Rust API foundation on `dev` and an unconnected, PostgreSQL-checkpointed LangGraph graph in `agent/`; the web app on `dev`; product workflows run only with a mock model |

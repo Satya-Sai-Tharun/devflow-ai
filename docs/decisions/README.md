@@ -43,7 +43,7 @@ Each record uses this structure:
 
 ## Index
 
-**Approval status as of 2026-12-18.** Fourteen records are **Accepted** (binding); two remain **Proposed** (not binding — see rule 2 above).
+**Approval status as of 2026-12-20.** All sixteen records are **Accepted** (binding).
 
 | ADR | Title | Status |
 |---|---|---|
@@ -51,11 +51,11 @@ Each record uses this structure:
 | [0002](0002-durable-job-dispatch.md) | Durable job dispatch and recovery strategy | **Accepted** (2026-10-13) |
 | [0003](0003-auth-and-tenancy.md) | Authentication and tenancy model | **Accepted** (2026-10-13) |
 | [0004](0004-deployment-topology.md) | Deployment topology and environments | **Accepted** (2026-10-13) |
-| [0005](0005-model-provider-strategy.md) | Model provider strategy and spend controls | **Proposed** — not binding |
+| [0005](0005-model-provider-strategy.md) | Model provider strategy and spend controls | Accepted 2026-12-20 |
 | [0006](0006-data-retention-and-privacy.md) | Data retention, privacy, and classification | **Accepted** (2026-12-18) |
 | [0007](0007-runtime-and-package-managers.md) | Runtime versions and package managers | **Accepted** (2026-10-13), amended by 0012 and 0013 |
 | [0008](0008-database-identity-and-migrations.md) | Database identity strategy and migration tooling | **Accepted** (2026-10-13), amended by 0012 |
-| [0009](0009-tool-execution-sandbox.md) | Tool execution sandbox and permission model | **Proposed** — not binding |
+| [0009](0009-tool-execution-sandbox.md) | Tool execution sandbox and permission model | Accepted 2026-12-20 |
 | [0010](0010-approval-outcome-transitions.md) | Approval outcome transitions (spec gap) | **Accepted** (2026-10-13) |
 | [0011](0011-data-access-layer.md) | Data access layer (ORM, driver, session conventions) | **Accepted** (2026-10-13), amended by 0012 |
 | [0012](0012-rust-backend-and-tauri-clients.md) | Rust backend and Tauri clients | **Accepted** (2026-12-18), amended by 0013 |
@@ -64,19 +64,12 @@ Each record uses this structure:
 | [0015](0015-roles-cancellation-expiry-events.md) | Workspace roles, cancellation, approval expiry and event sequencing | **Accepted** (2026-12-18) |
 | [0016](0016-accounts-sessions-and-roles.md) | Accounts, credential lifetimes and role permissions | **Accepted** (2026-12-18) |
 
-### What remains Proposed, and what it blocks
+### Standing restrictions
 
-| ADR | Open subject | Must be accepted before |
-|---|---|---|
-| 0005 | Hosted-provider permission, concrete spend limits, local model and hardware baseline | Model integration (Milestone 5) |
-| 0009 | Sandbox implementation, egress rules, approval-required operations, resource ceilings | Tool/MCP integration (Milestone 7) |
-
-### Standing restrictions that hold while those remain Proposed
-
-These are **not** lifted by the accepted decisions and must be preserved in every document:
+These hold and must be preserved in every document:
 
 - **Mock inference is the default** for tests and CI.
-- **Hosted providers remain disabled by default** (`DEVFLOW_HOSTED_ENABLED=false`).
+- **Hosted providers remain disabled**; no hosted adapter is built (ADR 0005).
 - **Secrets are never logged.**
 - **Tool permissions are server-enforced**, and **absence of an allow rule means denial**.
 - **An expired approval permits no action.**
@@ -87,4 +80,4 @@ These are **not** lifted by the accepted decisions and must be preserved in ever
 2. `0002`, `0003`, `0007`, `0008`, `0011` — the accepted decisions that determine layout, schema, and data access.
 3. `0010` — the accepted lifecycle transition table, including approval outcomes.
 4. `0004` — the accepted local/CI topology.
-5. `0005`, `0009` — **Proposed**; read them for direction, but do not treat them as settled.
+5. `0005`, `0006`, `0009` — model providers, retention and the tool sandbox.

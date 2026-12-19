@@ -618,7 +618,7 @@ Questions 1 and 2 were answered by ADR 0003 (workspace isolation; server-side se
 
 **Resolution process.** Per [`PROJECT_CONTEXT.md`](../PROJECT_CONTEXT.md) §11, each resolved decision is recorded as an ADR with status, context, decision, alternatives, consequences, and date, and this document must then be updated in the same change set so that the threat analysis does not silently diverge from the decisions it depends on. The ADR convention and status vocabulary are defined in [`docs/decisions/README.md`](decisions/README.md).
 
-**Note on decision status.** ADRs 0005 (model providers and spend controls) and 0009 (tool execution sandbox) are **Proposed**. Per `docs/decisions/README.md`, a **Proposed** record is explicitly **not binding** and must not be cited as settled, so the matching items in §10 remain open and SR-10, SR-13, and SR-24 remain unverifiable against a decision. SR-23 has a decision (ADR 0006) but is not built. When a record moves to **Accepted**, the affected threats, severities, and requirement wording in this document must be revised in the same change set.
+**Note on decision status.** ADRs 0005 (model providers and spend controls) and 0009 (tool execution sandbox) were accepted on 2026-12-20. The threats, severities and requirement wording above were written while both were Proposed and have **not yet been revised** against them; see the note on the first tool sandbox below. SR-23 has a decision (ADR 0006) but is not built.
 
 If a decision weakens a control described here, the conflict-resolution order in `PROJECT_CONTEXT.md` §9 applies: security and safety constraints cannot be weakened silently, so the weakening must be explicit and recorded rather than absorbed into an implementation detail.
 

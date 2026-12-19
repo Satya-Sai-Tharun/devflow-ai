@@ -893,7 +893,7 @@ None may be resolved implicitly in code, and none is resolved by this document. 
 | 11 | **Read replica for reporting** | **Open** | Determines whether long analytical queries can be isolated from the task API |
 | 12 | **Backup RPO/RTO and drill cadence** | **Open** | The §10 values, or owner-specified. An untested restore is not a recovery plan |
 
-Each remaining decision, once made, should be recorded as an ADR in `docs/decisions/` and the affected sections of this document updated in the same change set. See [`decisions/README.md`](decisions/README.md) for the status vocabulary and the current index: **`0001`–`0004`, `0006`–`0008` and `0010`–`0016` are Accepted; `0005` and `0009` remain Proposed and are not cited here as settled.**
+Each remaining decision, once made, should be recorded as an ADR in `docs/decisions/` and the affected sections of this document updated in the same change set. See [`decisions/README.md`](decisions/README.md) for the status vocabulary and the current index: **`0001`–`0016` are Accepted.**
 
 ## 13. Related documents
 
