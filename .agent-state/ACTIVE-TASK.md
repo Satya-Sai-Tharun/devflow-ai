@@ -1,5 +1,15 @@
 # Active Task
 
+**Task ID:** RETRY-001
+**Status:** Merged into `dev`, not pushed.
+**Objective:** `POST /api/v1/tasks/{task_id}/retry` and `devflow retry`: a failed task runs again as a new linked task (owner decision, 2026-12-19).
+
+## Verification on 2026-12-19 (RETRY-001)
+- Tests written first: the new `tasks_api.rs` tests failed with `404`, and `pruning_a_retried_task_leaves_its_retry` failed for the missing column.
+- After, on a throwaway PostgreSQL 17 container with an empty `devflow_test`: `cargo test -- --include-ignored` in `backend/` (1 + 0 + 8 + 2 + 1 + 5 + 3 + 32 + 0 passed) and `cli/` (2 + 5 passed); `cargo fmt` and `cargo clippy --all-targets -- -D warnings` in both; `uv run pytest -q` in `agent/` gave 53 passed.
+- Not run: CI on GitHub.
+
+## Previous task: RETENTION-002
 **Task ID:** RETENTION-002
 **Status:** Merged into `dev`.
 **Objective:** `devflow-api prune` deletes sessions and access tokens 30 days after they expire or are revoked (owner decision, 2026-12-19).

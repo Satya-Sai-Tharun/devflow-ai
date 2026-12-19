@@ -66,7 +66,7 @@
 **Exit:** Reproducible setup and baseline checks.
 
 ## Milestone 2 — Core task domain
-Partly started: the lifecycle transition function (`backend/src/task.rs`) and the core tables (`backend/migrations/0003_core_tasks.sql`) exist. The API submits, reads, lists, cancels and approves tasks, and the worker runs them; retry semantics are not built.
+Partly started: the lifecycle transition function (`backend/src/task.rs`) and the core tables (`backend/migrations/0003_core_tasks.sql`) exist. The API submits, reads, lists, cancels, approves and retries tasks, and the worker runs them. A retry is a new task linked to the failed one (owner decision, 2026-12-19).
 
 - Resolve the schema gaps listed in `docs/reviews/2026-12-18-architecture-gaps.md`.
 - Implement task model and explicit lifecycle transition function.

@@ -138,6 +138,17 @@ fn an_insecure_api_url_is_refused() {
     fails_with(&output, "DEVFLOW_API_URL");
 }
 
+/// The command list is `'static`, so a returned ID is leaked for the life of the test.
+fn id_of(task: &Value) -> &'static str {
+    Box::leak(
+        task["task_id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+            .into_boxed_str(),
+    )
+}
+
 #[sqlx::test(migrator = "devflow_api::db::MIGRATOR")]
 #[ignore = "needs PostgreSQL"]
 async fn the_cli_drives_the_api(pool: PgPool) {
@@ -193,6 +204,27 @@ async fn the_cli_drives_the_api(pool: PgPool) {
         .unwrap();
     fails_with(&reused, "conflict_idempotency_key_reuse");
     assert!(text(&reused.stderr).contains("k1"));
+
+    // No worker runs here, so the failure is written directly.
+    let lost = id_of(&first);
+    sqlx::query(
+        "UPDATE tasks SET state = 'failed', terminal_reason = 'approval_rejected', \
+         finished_at = now() WHERE description = 'again'",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let retried = json(
+        &run(auth(), "", vec!["retry", lost, "--key", "r1"])
+            .await
+            .unwrap(),
+    );
+    assert_eq!(retried["status"], "queued");
+    assert_eq!(retried["retry_of"], lost);
+    let early = run(auth(), "", vec!["retry", id_of(&retried)])
+        .await
+        .unwrap();
+    fails_with(&early, "conflict_invalid_transition");
 
     let listed = json(&run(auth(), "", vec!["list"]).await.unwrap());
     assert!(

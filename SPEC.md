@@ -39,6 +39,9 @@ SSE stream of task lifecycle and progress events. Define event IDs, heartbeat be
 ### `POST /api/v1/tasks/{task_id}/cancel`
 Requests cancellation. The API must distinguish accepted cancellation request from worker-confirmed cancellation.
 
+### `POST /api/v1/tasks/{task_id}/retry`
+Creates a new queued task from a `failed` one, linked by `retry_of`; the failed task does not change. Requires `Idempotency-Key` (owner decision, 2026-12-19; contract in [`docs/API_CONTRACTS.md`](docs/API_CONTRACTS.md) § 4.7).
+
 ### `POST /api/v1/tasks/{task_id}/approval`
 Records an authorized approval/rejection decision for a task paused in `needs_approval`. Validate that the task is actually awaiting that decision.
 

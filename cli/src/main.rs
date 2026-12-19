@@ -15,6 +15,7 @@ const USAGE: &str = "usage:
   devflow get TASK_ID
   devflow watch TASK_ID
   devflow cancel TASK_ID [--reason TEXT]
+  devflow retry TASK_ID [--key KEY]
   devflow approve|reject TASK_ID APPROVAL_ID [--reason TEXT]
   devflow revoke TOKEN_ID
 environment: DEVFLOW_TOKEN (from login), DEVFLOW_API_URL (default http://127.0.0.1:8000)";
@@ -52,6 +53,16 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             let headers = [("Idempotency-Key", key.as_str())];
             let body = json!({"prompt": prompt});
             api.call("POST", "/api/v1/tasks", &token()?, &headers, Some(body))
+                .map_err(|error| {
+                    format!("{error} (Idempotency-Key {key}; retry with --key {key})")
+                })?
+        }
+        "retry" => {
+            let key = take(&mut args, "--key")?.unwrap_or_else(random_key);
+            let [task] = positional(args)?;
+            let path = format!("/api/v1/tasks/{}/retry", id(&task)?);
+            let headers = [("Idempotency-Key", key.as_str())];
+            api.call("POST", &path, &token()?, &headers, Some(json!({})))
                 .map_err(|error| {
                     format!("{error} (Idempotency-Key {key}; retry with --key {key})")
                 })?

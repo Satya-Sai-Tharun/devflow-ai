@@ -340,3 +340,31 @@ async fn prune_deletes_credentials_long_after_they_ended(pool: PgPool) {
         assert_eq!(names, kept);
     }
 }
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn pruning_a_retried_task_leaves_its_retry(pool: PgPool) {
+    auth::create_user(&pool, "alice", "correct horse battery")
+        .await
+        .unwrap();
+    let old = seed(&pool, "failed", Some("approval_rejected"), Some(400)).await;
+    let young = seed(&pool, "queued", None, None).await;
+    sqlx::query("UPDATE tasks SET retry_of = $1 WHERE id = $2")
+        .bind(old.id)
+        .bind(young.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    retention::prune(&pool, &Windows::default(), true, 100)
+        .await
+        .unwrap();
+
+    assert_eq!(rows(&pool, &old).await[0], 0);
+    let source: Option<i64> = sqlx::query_scalar("SELECT retry_of FROM tasks WHERE id = $1")
+        .bind(young.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(source, None);
+}

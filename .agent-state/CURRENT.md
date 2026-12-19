@@ -1,6 +1,6 @@
 # Current Project State
 
-**Last verified base:** 2026-12-19, `dev` at commit `b2d30fb` or later (`origin/dev` is at `510b63e`, pushed on 2026-12-19 at the owner's request). The token, CLI, event stream, worker, retention and worker concurrency work is merged into `dev`.
+**Last verified base:** 2026-12-19, `dev` at `d8e9d13` (equal to `origin/dev`; CI passed there, run 50448050030). Task retry is merged into local `dev`, not pushed.
 **Product direction:** Owner-approved, including the 2026-12-18 move to Rust and Tauri (ADR 0012) and Python LangGraph orchestration (ADR 0013).
 **Active milestone:** Milestone 1. CI passed on GitHub on 2026-12-19 at `510b63e` (all four jobs).
 **Implementation status:** Rust API with health, session sign-in, personal access tokens, task submit, read, list, cancel and approval, and a task event stream; core tables; lifecycle function. A `devflow` CLI in `cli/`, with `watch`. No app. `agent/` holds a LangGraph graph with a mock adapter, and a worker that runs accepted tasks through it.

@@ -805,6 +805,31 @@ For all task-scoped routes, a caller who is authenticated but **not authorized**
   must be equivalent between "missing" and "forbidden". This is explicitly **not** a reason to weaken
   authorization — the denial still happens; only its *depiction* is collapsed.
 
+### 4.7 `POST /api/v1/tasks/{task_id}/retry` — run a failed task again (implemented)
+
+Owner decision 2026-12-19: a retry is a **new task**; `failed` stays terminal. Design:
+[`docs/superpowers/specs/2026-12-19-task-retry-design.md`](superpowers/specs/2026-12-19-task-retry-design.md).
+
+Request: body `{}` as `application/json`, with an `Idempotency-Key` header of 1 to 128 characters.
+
+The new task copies the prompt, starts `queued` in the source task's workspace with its own
+dispatch intent, and inherits no approval, checkpoint, step or result. Success is `202` with the
+body of §4.1 plus `retry_of`, the source task ID. The snapshot (§4.2) also carries `retry_of`,
+`null` for a task that is not a retry or whose source was pruned.
+
+The retrying user owns the new task, and a failed task may be retried more than once (both
+**Proposed**).
+
+| Error | When |
+|---|---|
+| `400 validation_failed` | `Idempotency-Key` missing or too long |
+| `401 unauthenticated` | No/invalid credentials |
+| `403 forbidden` | `viewer` role in the task's workspace, or a `read` token |
+| `404 not_found` | Absent **or** not permitted (§4.6) |
+| `409 conflict_invalid_transition` | The task is not `failed`; `meta.current_state` says what it is |
+| `409 conflict_idempotency_key_reuse` | The key already made a task from another source or a prompt |
+| `415 unsupported_media_type` | Body is not `application/json` |
+
 ---
 
 ## 5. Cancellation semantics
@@ -1335,7 +1360,7 @@ before the affected endpoints are implemented. Nothing here is approved by being
 | 12 | **`stream.keepalive` event vs comment-only heartbeat** (§7.5) | Affects client liveness detection and whether heartbeat traffic touches the task sequence. |
 | 13 | **`If-Match`/optimistic concurrency on writes** (§9.2) | Decides whether write races are resolved by state machine alone or additionally by precondition checks. |
 | ~~14~~ | **Project scoping — RESOLVED 2026-10-13** | **No project entity or project-scoped endpoint in the MVP.** `project_id` is removed from the create-task contract; **workspace tenancy** (`docs/decisions/0003`) is the isolation boundary and is derived from the authenticated principal, never supplied by the client. Adding a project concept later is an additive change, not a reason to carry the field now. |
-| 15 | **Terminal-state retry path** (`Design-system.md` describes `failed` as "retryable") | `SPEC.md` makes `failed` terminal and no retry endpoint exists, so a retry affordance in the UI is unusable and would return `conflict_task_terminal`. Either a retry endpoint/new-attempt flow is specified, or the UI must present `failed` as terminal. |
+| 15 | **Terminal-state retry path** | **RESOLVED** (owner, 2026-12-19): a retry creates a new task linked by `retry_of`; `failed` stays terminal (§4.7). |
 
 ## 11. Related documents
 
