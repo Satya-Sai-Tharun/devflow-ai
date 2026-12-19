@@ -6,6 +6,85 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/v1/native/codes": {
+      "post": {
+        "summary": "A one-time code for a native app (session only)",
+        "operationId": "create_native_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Valid for 60 seconds, once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NativeCode"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/native/token": {
+      "post": {
+        "summary": "Exchange a one-time code for a token",
+        "operationId": "exchange_native_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Exchange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "A write token for 30 days",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NativeToken"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
     "/api/v1/session": {
       "post": {
         "summary": "Sign in",
@@ -657,6 +736,19 @@
           }
         }
       },
+      "CodeRequest": {
+        "type": "object",
+        "required": [
+          "code_challenge"
+        ],
+        "properties": {
+          "code_challenge": {
+            "type": "string",
+            "description": "SHA-256 of the app's verifier, in lowercase hex."
+          }
+        },
+        "additionalProperties": false
+      },
       "CreatedToken": {
         "type": "object",
         "required": [
@@ -822,6 +914,22 @@
           }
         }
       },
+      "Exchange": {
+        "type": "object",
+        "required": [
+          "code",
+          "code_verifier"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "code_verifier": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Health": {
         "type": "object",
         "required": [
@@ -842,6 +950,32 @@
         "properties": {
           "verification": {
             "$ref": "#/components/schemas/Verification"
+          }
+        }
+      },
+      "NativeCode": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        }
+      },
+      "NativeToken": {
+        "type": "object",
+        "required": [
+          "token",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
           }
         }
       },
