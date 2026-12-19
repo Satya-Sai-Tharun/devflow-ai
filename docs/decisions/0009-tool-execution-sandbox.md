@@ -12,7 +12,8 @@
 > - Every file write and every command needs human approval; reads inside the workspace do not.
 > - Untrusted third-party code is out of scope.
 > - Ceilings: 60 s per tool call, 512 MB memory, 64 processes, 64 KiB of captured output.
-> - Still open: how sandboxes are started without giving the worker the host Docker socket.
+> - Sandboxes are started by a separate runner process, the only code that calls Docker (2026-12-20). The worker has no Docker access.
+> - First built 2026-12-20: design in [`../superpowers/specs/2026-12-20-tool-sandbox-design.md`](../superpowers/specs/2026-12-20-tool-sandbox-design.md).
 
 ## Context
 
@@ -61,6 +62,16 @@ This is the highest-severity area of the system: it is where untrusted model out
 - **Adversarial:** model output asserting elevated permission changes no authorization decision.
 - **Integration:** a gated operation cannot proceed without a recorded authorized human approval, verified through both API and CLI paths.
 - **Review:** every enabled tool has a documented schema, scope, timeout, output limit, and approval classification.
+
+## Built tools
+
+| Tool | Schema | Scope | Time limit | Output limit | Approval |
+|---|---|---|---|---|---|
+| `read_file` | `path` | the task's `/workspace` | 60 s | 64 KiB | no |
+| `write_file` | `path`, `content` (UTF-8, 64 KiB, no hidden characters) | the task's `/workspace` | 60 s | 64 KiB | yes |
+| `run_python` | `path` to a `.py` file | the task's sandbox | 60 s | 64 KiB | yes, showing the source that runs |
+
+Verification tests are in `agent/tests/test_tools.py`, `test_runner.py`, `test_tool_graph.py`, `test_worker.py` and `backend/tests/tasks_api.rs`. The allowlisted-host case does not apply: the sandbox has no network at all.
 
 ## Open questions for the owner
 

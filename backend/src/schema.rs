@@ -71,6 +71,10 @@ pub struct PendingApproval {
     #[schema(value_type = String)]
     pub scope: Value,
     pub summary: String,
+    /// The whole of what would be allowed, written by the model; `null` for who may not read
+    /// the prompt.
+    #[schema(required)]
+    pub detail: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]

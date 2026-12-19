@@ -24,8 +24,10 @@ from devflow_agent.worker import (
     connect,
     lock_task,
     model_from_env,
+    remove_sandboxes,
     run,
     run_once,
+    runner_from_env,
     serve,
     start,
     sweep,
@@ -973,3 +975,82 @@ def test_the_sweep_drops_the_checkpoints_of_finished_tasks_only(
         found = rows(conn, f"SELECT DISTINCT thread_id FROM {table}")
         assert found in ([(kept,)], []), table
     assert one(conn, finished_and_waiting) == 1
+
+
+# ---- tools ----
+
+
+class Using(MockModel):
+    """Writes a file, then is done."""
+
+    def __init__(self) -> None:
+        super().__init__([Step("write it")])
+
+    def act(self, task: str, step: Step, results: list[str], observations: list[str]) -> Any:
+        if not observations:
+            return "write_file", {"path": "n.py", "content": "print(1)"}
+        return "done"
+
+
+class Box:
+    def __init__(self) -> None:
+        self.live: list[str] = []
+
+    def run(self, task: str, call: Any, *, new: bool) -> tuple[bool, str]:
+        self.live.append(task)
+        return True, "written"
+
+    def sandboxes(self) -> list[str]:
+        return list(self.live)
+
+    def remove(self, task: str) -> None:
+        self.live.remove(task)
+
+
+def test_a_tool_call_is_approved_audited_and_cleaned_up(url: str, conn: psycopg.Connection) -> None:
+    task, box = seed(conn), Box()
+    with postgres_checkpointer(url) as saver:
+        graph = build_graph(Using(), saver, tools=box)  # type: ignore[arg-type]
+        assert run_once(url, conn, graph, "worker-1")
+        gate = one(
+            conn,
+            "SELECT public_id, requested_action, requested_scope #>> '{}', detail FROM approvals",
+        )
+        assert gate[1:] == ("write_file n.py (8 bytes)", "sandbox:write_file", "n.py\n\nprint(1)")
+        assert "print(1)" not in str(rows(conn, "SELECT payload FROM task_events"))
+        remove_sandboxes(conn, box)  # type: ignore[arg-type]
+        assert box.live == []  # nothing ran yet
+
+        approve(conn, task)
+        assert run_once(url, conn, graph, "worker-1")
+    assert one(conn, "SELECT state FROM tasks") == "completed"
+    public = one(conn, "SELECT public_id FROM tasks").hex
+    assert box.live == [public]
+    audit = one(
+        conn,
+        "SELECT actor_type, outcome, payload->>'tool', length(payload->>'args_digest') "
+        "FROM audit_events WHERE action = 'tool.invoked'",
+    )
+    assert audit == ("tool", "success", "write_file", 64)
+    remove_sandboxes(conn, box)  # type: ignore[arg-type]
+    assert box.live == []
+
+
+def test_the_sandbox_of_a_running_task_is_kept(url: str, conn: psycopg.Connection) -> None:
+    seed(conn)
+    box = Box()
+    box.live = [one(conn, "SELECT public_id FROM tasks").hex, "f" * 32]
+    remove_sandboxes(conn, box)  # type: ignore[arg-type]
+    # The unknown one is left to the runner.
+    assert box.live == [one(conn, "SELECT public_id FROM tasks").hex, "f" * 32]
+
+
+def test_tools_need_the_runner_settings() -> None:
+    assert runner_from_env({}) is None
+    assert runner_from_env({"DEVFLOW_RUNNER_URL": ""}) is None
+    built = runner_from_env(
+        {"DEVFLOW_RUNNER_URL": "http://127.0.0.1:8799", "DEVFLOW_RUNNER_TOKEN": "t" * 32}
+    )
+    assert built is not None
+    with pytest.raises(ValueError):
+        runner_from_env({"DEVFLOW_RUNNER_URL": "http://127.0.0.1:8799"})

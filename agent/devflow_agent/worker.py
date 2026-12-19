@@ -29,6 +29,7 @@ from psycopg.types.json import Jsonb
 from devflow_agent.checkpoint import postgres_checkpointer
 from devflow_agent.graph import MockModel, Model, Step, build_graph
 from devflow_agent.ollama import OllamaModel
+from devflow_agent.tools import RunnerClient, ToolDown
 
 LOGGER = logging.getLogger(__name__)
 
@@ -45,9 +46,11 @@ JOB_THREADS = 4
 JOIN_SECONDS = 30.0  # how long shutdown waits for running jobs
 DEMO_SCOPE = "demo:no_side_effect"  # the mock model's gated step changes nothing
 ANSWER_CHARS = 8000  # tasks.answer, migration 0011
+SANDBOX_CHECK_SECONDS = 60.0
 STAGES = {
     "planner": "planning",
     "execute": "executing",
+    "tool": "executing",
     "answer": "executing",
     "verify": "verifying",
 }
@@ -310,16 +313,24 @@ def pause(conn: psycopg.Connection, task: Task, gate: dict[str, Any]) -> None:
     approval_id = uuid.UUID(gate["approval_id"])
     row = conn.execute(
         "INSERT INTO approvals (task_id, attempt_id, public_id, requested_action, "
-        "requested_scope, requested_by_type, expires_at) "
-        "VALUES (%s, %s, %s, %s, %s, 'worker', now() + make_interval(hours => %s)) "
+        "requested_scope, detail, requested_by_type, expires_at) "
+        "VALUES (%s, %s, %s, %s, %s, %s, 'worker', now() + make_interval(hours => %s)) "
         f"RETURNING {TIMESTAMP.format('requested_at')}, {TIMESTAMP.format('expires_at')}",
-        (task.id, task.attempt_id, approval_id, gate["action"], Jsonb(DEMO_SCOPE), APPROVAL_HOURS),
+        (
+            task.id,
+            task.attempt_id,
+            approval_id,
+            gate["action"],
+            Jsonb(gate.get("scope", DEMO_SCOPE)),
+            gate.get("detail"),
+            APPROVAL_HOURS,
+        ),
     ).fetchone()
     assert row is not None
     advance(conn, task, "needs_approval")
     payload = {
         "approval_id": "appr_" + approval_id.hex,
-        "scope": DEMO_SCOPE,
+        "scope": gate.get("scope", DEMO_SCOPE),
         "requested_at": row[0],
         "expires_at": row[1],
         "summary": gate["action"][:200],
@@ -387,6 +398,32 @@ def record_calls(conn: psycopg.Connection, task: Task, update: Any) -> None:
             "%(input_tokens)s, %(output_tokens)s, %(duration_ms)s, %(outcome)s)",
             {**call, "task": task.id, "attempt": task.attempt_id},
         )
+
+
+def record_invocations(conn: psycopg.Connection, task: Task, update: Any) -> None:
+    """One audit row per tool call (ADR 0009): which tool and a digest, never the arguments."""
+    for call in update.get("invocations", []) if isinstance(update, dict) else []:
+        payload = {"tool": call["tool"], "args_digest": call["digest"], "duration_ms": call["ms"]}
+        conn.execute(
+            "INSERT INTO audit_events (actor_type, action, target_type, target_id, task_id, "
+            "outcome, payload, correlation_id) VALUES ('tool', 'tool.invoked', 'task', %s, %s, "
+            "%s, %s, (SELECT correlation_id FROM tasks WHERE id = %s))",
+            (task.id, task.id, call["outcome"], Jsonb(payload), task.id),
+        )
+
+
+def remove_sandboxes(conn: psycopg.Connection, tools: RunnerClient) -> None:
+    """Removes the sandbox of every task that has finished. One with no task here stays until
+    the runner's own lifetime ends it: it may belong to another database."""
+    live = tools.sandboxes()
+    if not live:
+        return
+    finished = conn.execute(
+        "SELECT public_id FROM tasks WHERE public_id = ANY(%s) AND finished_at IS NOT NULL",
+        ([uuid.UUID(task) for task in live],),
+    ).fetchall()
+    for (public_id,) in finished:
+        tools.remove(public_id.hex)
 
 
 def sweep(conn: psycopg.Connection) -> int:
@@ -460,7 +497,7 @@ def run_graph(
     elif snapshot.values:
         return  # finished, but the outcome was never recorded
     else:
-        start = {"task": task.description}
+        start = {"task": task.description, "sandbox": task.public_id.hex}
     if not live():
         return
     # A "tasks" item with `input` is a node about to run; "updates" is one that has finished.
@@ -468,6 +505,7 @@ def run_graph(
         if mode == "updates":
             for update in chunk.values():
                 record_calls(conn, task, update)
+                record_invocations(conn, task, update)
             if not live():
                 return
         elif "input" in chunk and chunk["name"] in STAGES:
@@ -583,6 +621,12 @@ def run_once(
     return True
 
 
+def runner_from_env(env: Mapping[str, str]) -> RunnerClient | None:
+    """The sandbox runner, if one is configured; without it the worker offers no tools."""
+    url = env.get("DEVFLOW_RUNNER_URL")
+    return RunnerClient(url, env.get("DEVFLOW_RUNNER_TOKEN", "")) if url else None
+
+
 def model_from_env(env: Mapping[str, str]) -> Callable[[], Model]:
     """The configured model, as a factory: each job thread gets its own. Errors carry no value."""
     provider = env.get("DEVFLOW_MODEL_PROVIDER") or "mock"
@@ -595,7 +639,8 @@ def model_from_env(env: Mapping[str, str]) -> Callable[[], Model]:
         raise ValueError("DEVFLOW_OLLAMA_MODEL is required with the ollama provider")
     url = env.get("DEVFLOW_OLLAMA_URL") or "http://127.0.0.1:11434"
     OllamaModel(url, name)  # refuses a URL off this machine now, not at the first task
-    return lambda: OllamaModel(url, name)
+    tools = bool(env.get("DEVFLOW_RUNNER_URL"))
+    return lambda: OllamaModel(url, name, tools=tools)
 
 
 def run(url: str, stop: threading.Event) -> None:
@@ -604,12 +649,20 @@ def run(url: str, stop: threading.Event) -> None:
     # The suffix keeps leases apart when replicas share a hostname and PID.
     worker = f"{socket.gethostname()}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
     with connect(url) as conn, postgres_checkpointer(url) as saver:
-        graph = build_graph(model_from_env(os.environ)(), saver)
+        tools = runner_from_env(os.environ)
+        graph = build_graph(model_from_env(os.environ)(), saver, tools=tools)
+        checked = 0.0
         conn.execute("LISTEN outbox")  # migration 0008 notifies on every new job
         while not stop.is_set():
             try:
                 if sweep(conn):
                     LOGGER.info("failed overdue tasks or approvals")
+                if tools is not None and time.monotonic() - checked >= SANDBOX_CHECK_SECONDS:
+                    checked = time.monotonic()
+                    try:
+                        remove_sandboxes(conn, tools)
+                    except ToolDown:
+                        LOGGER.warning("the sandbox runner did not answer")
                 if not run_once(url, conn, graph, worker):
                     # Returns at the first new job. The timeout still picks up retries that
                     # fall due, expired leases, and a notification missed while busy.
@@ -663,6 +716,7 @@ def main() -> None:
     TASK_DEADLINE_SECONDS = float(seconds)
     try:
         model_from_env(os.environ)
+        runner_from_env(os.environ)
     except ValueError as error:
         raise SystemExit(str(error)) from None
     stop = threading.Event()

@@ -36,6 +36,7 @@ pub(crate) struct Row {
     cancel_requested_at: Option<String>,
     retry_of: Option<Uuid>,
     prompt: Option<String>,
+    may_read: bool,
     terminal_reason: Option<String>,
     pub(crate) stage: Option<String>,
 }
@@ -52,6 +53,7 @@ const SELECT: &str = "SELECT t.public_id, t.state, t.attempt_count, \
     to_char(t.cancel_requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS cancel_requested_at, \
     (SELECT s.public_id FROM tasks s WHERE s.id = t.retry_of) AS retry_of, \
     CASE WHEN m.role <> 'viewer' OR t.owner_id = $1 THEN t.description END AS prompt, \
+    (m.role <> 'viewer' OR t.owner_id = $1) AS may_read, \
     t.terminal_reason, CASE WHEN t.state = 'running' THEN t.stage END AS stage \
     FROM tasks t JOIN workspace_members m ON m.workspace_id = t.workspace_id AND m.user_id = $1";
 
@@ -432,7 +434,7 @@ pub(crate) async fn snapshot(pool: &PgPool, row: &Row) -> Result<Task, ApiError>
         started_at: row.started_at.clone(),
         finished_at: row.finished_at.clone(),
         cancellation: cancellation(row),
-        pending_approval: pending_approval(pool, row.public_id).await?,
+        pending_approval: pending_approval(pool, row.public_id, row.may_read).await?,
         result: result(pool, row).await?,
         retry_of: row.retry_of.map(|id| public("task_", id)),
         prompt: row.prompt.clone(),
@@ -442,12 +444,24 @@ pub(crate) async fn snapshot(pool: &PgPool, row: &Row) -> Result<Task, ApiError>
 }
 
 /// The gate still open for a decision. The caller has already checked task access.
-async fn pending_approval(pool: &PgPool, task: Uuid) -> Result<Option<PendingApproval>, ApiError> {
-    let gate: Option<(Uuid, String, String, sqlx::types::Json<Value>, String)> = sqlx::query_as(
+async fn pending_approval(
+    pool: &PgPool,
+    task: Uuid,
+    may_read: bool,
+) -> Result<Option<PendingApproval>, ApiError> {
+    type Gate = (
+        Uuid,
+        String,
+        String,
+        sqlx::types::Json<Value>,
+        String,
+        Option<String>,
+    );
+    let gate: Option<Gate> = sqlx::query_as(
         "SELECT a.public_id, \
              to_char(a.requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'), \
              to_char(a.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'), \
-             a.requested_scope, a.requested_action \
+             a.requested_scope, a.requested_action, a.detail \
          FROM approvals a JOIN tasks t ON t.id = a.task_id \
          WHERE t.public_id = $1 AND t.state = 'needs_approval' AND a.decision IS NULL \
              AND a.expired_at IS NULL AND a.expires_at > now() \
@@ -457,12 +471,13 @@ async fn pending_approval(pool: &PgPool, task: Uuid) -> Result<Option<PendingApp
     .fetch_optional(pool)
     .await?;
     Ok(gate.map(
-        |(id, requested_at, expires_at, scope, summary)| PendingApproval {
+        |(id, requested_at, expires_at, scope, summary, detail)| PendingApproval {
             approval_id: public("appr_", id),
             requested_at,
             expires_at,
             scope: scope.0,
             summary,
+            detail: detail.filter(|_| may_read),
         },
     ))
 }
