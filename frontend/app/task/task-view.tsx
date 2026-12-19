@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentText } from "../../components/agent-text";
 import { StatusBadge } from "../../components/status-badge";
-import { button, card, CopyButton, Dialog, ErrorNote, Skeleton, Spinner } from "../../components/ui";
+import { actionBar, button, card, CopyButton, Dialog, ErrorNote, Skeleton, Spinner } from "../../components/ui";
 import { api, ApiFailure, asFailure } from "../../lib/api";
 import { follow, type Change, type Connection } from "../../lib/follow";
 import { reasonText } from "../../lib/reasons";
@@ -15,6 +15,12 @@ import { fullTime } from "../../lib/time";
 import { ApprovalPanel } from "./approval-panel";
 import { ConnectionNote } from "./connection";
 import { Timeline } from "./timeline";
+
+// The title appears only once the task has loaded, after navigation has already moved focus.
+const takeFocus = (title: HTMLHeadingElement | null) => {
+  const held = document.activeElement;
+  if (held === document.body || held?.tagName === "MAIN") title?.focus();
+};
 
 export function TaskView({ id, missing }: { id: string; missing: React.ReactNode }) {
   const router = useRouter();
@@ -109,7 +115,9 @@ export function TaskView({ id, missing }: { id: string; missing: React.ReactNode
         Back to tasks
       </Link>
       <div data-testid="task-header" className="flex flex-wrap items-center gap-3">
-        <h1 className="sr-only">Task</h1>
+        <h1 ref={takeFocus} tabIndex={-1} className="sr-only">
+          Task
+        </h1>
         <StatusBadge {...view} />
         {task.result?.truncated ? <StatusBadge label="Truncated" tone="warning" icon="warning" /> : null}
         <span className="min-w-0 truncate font-mono text-[13px]">{task.task_id.slice(0, 13)}…</span>
@@ -156,7 +164,7 @@ export function TaskView({ id, missing }: { id: string; missing: React.ReactNode
       ) : null}
       <StatePanel task={task} cancelling={cancelling} />
 
-      <div className="flex flex-wrap gap-2">
+      <div data-action-bar={task.status === "failed" || undefined} className={`flex flex-wrap gap-2 ${task.status === "failed" ? actionBar : ""}`}>
         {task.status === "failed" ? (
           <button type="button" className={button.primary} disabled={busy} onClick={retry}>
             {busy ? <Spinner /> : null}

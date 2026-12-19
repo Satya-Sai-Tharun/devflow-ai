@@ -14,7 +14,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="md:flex">
         <AppNav />
-        <main className="min-w-0 flex-1 p-4 pb-24 md:p-6">{children}</main>
+        <main className="min-w-0 flex-1 p-4 pb-24 max-md:has-data-action-bar:pb-48 md:p-6">{children}</main>
       </body>
     </html>
   );
