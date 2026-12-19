@@ -120,6 +120,10 @@ async fn every_task_route_requires_a_session(pool: PgPool) {
                 "POST",
                 "/api/v1/tasks/task_00000000000000000000000000000000/approval",
             ),
+            (
+                "POST",
+                "/api/v1/tasks/task_00000000000000000000000000000000/retry",
+            ),
             ("DELETE", "/api/v1/session"),
             (
                 "GET",
@@ -632,6 +636,7 @@ async fn a_bad_bearer_is_refused_everywhere_even_beside_a_session(pool: PgPool) 
     let beside = format!("{cookie}\n{forged}");
     let task = "/api/v1/tasks/task_00000000000000000000000000000000";
     let (cancel, approval) = (format!("{task}/cancel"), format!("{task}/approval"));
+    let again = format!("{task}/retry");
     for credential in [
         forged.as_str(),
         "Bearer nonsense",
@@ -644,6 +649,7 @@ async fn a_bad_bearer_is_refused_everywhere_even_beside_a_session(pool: PgPool) 
             ("POST", "/api/v1/tasks"),
             ("POST", cancel.as_str()),
             ("POST", approval.as_str()),
+            ("POST", again.as_str()),
             ("DELETE", "/api/v1/session"),
             ("GET", "/api/v1/tokens"),
             ("POST", "/api/v1/tokens"),
@@ -1242,4 +1248,116 @@ async fn ending_a_paused_task_closes_its_attempt(pool: PgPool) {
     let linked = "SELECT count(*) FROM task_transitions \
                   WHERE to_state IN ('failed', 'cancelled') AND attempt_id IS NOT NULL";
     assert_eq!(number(&pool, linked).await, 2);
+}
+
+// ---- retry ----
+
+async fn retry(app: &Router, credential: &str, task: &str, key: Option<&str>) -> Reply {
+    let path = format!("{task}/retry");
+    send(app, "POST", &path, Some(credential), key, Some(json!({}))).await
+}
+
+/// Submits a task and fails it by rejecting its gate. Returns its path.
+async fn failed(pool: &PgPool, app: &Router, cookie: &str, key: &str) -> String {
+    let task = submit(app, cookie, key).await;
+    let approval = gate(pool, &task, "1 hour").await;
+    let reply = decide(app, cookie, &task, &approval, "reject").await;
+    assert_eq!(reply.body["status"], "failed", "{}", reply.body);
+    task
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn retrying_a_failed_task_queues_a_new_linked_task(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    let task = failed(&pool, &app, &cookie, "k1").await;
+    let source = task.rsplit('/').next().unwrap();
+    let before = read(&app, &cookie, &task).await;
+    assert!(before["retry_of"].is_null());
+
+    let reply = retry(&app, &cookie, &task, Some("r1")).await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "{}", reply.body);
+    assert_eq!(reply.body["status"], "queued");
+    assert_eq!(reply.body["retry_of"], source);
+    let id = reply.body["task_id"].as_str().unwrap();
+    assert_ne!(id, source);
+
+    let new = format!("/api/v1/tasks/{id}");
+    let snapshot = read(&app, &cookie, &new).await;
+    assert_eq!(snapshot["retry_of"], source);
+    assert_eq!(snapshot["attempt"], 0);
+    assert!(snapshot["pending_approval"].is_null());
+    assert_eq!(read(&app, &cookie, &task).await, before);
+    let copied = "SELECT count(*) FROM tasks n JOIN tasks s ON s.id = n.retry_of \
+                  WHERE n.description = s.description AND n.workspace_id = s.workspace_id";
+    assert_eq!(number(&pool, copied).await, 1);
+    let queued = "SELECT count(*) FROM outbox o JOIN tasks t ON t.id = o.task_id \
+                  WHERE t.retry_of IS NOT NULL AND o.intent_type = 'dispatch' AND o.status = 'pending'";
+    assert_eq!(number(&pool, queued).await, 1);
+    let first = "SELECT count(*) FROM task_events e JOIN tasks t ON t.id = e.task_id \
+                 WHERE t.retry_of IS NOT NULL AND e.seq = 1 AND e.to_state = 'queued'";
+    assert_eq!(number(&pool, first).await, 1);
+    let audited = "SELECT count(*) FROM audit_events WHERE action = 'task.retried'";
+    assert_eq!(number(&pool, audited).await, 1);
+
+    let again = retry(&app, &cookie, &task, Some("r1")).await;
+    assert_eq!(again.body["task_id"], id);
+    assert_eq!(again.headers["idempotent-replay"], "true");
+    assert_eq!(count(&pool, "tasks").await, 2);
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_retry_key_is_bound_to_its_source(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    let first = failed(&pool, &app, &cookie, "k1").await;
+    let second = failed(&pool, &app, &cookie, "k2").await;
+
+    let missing = retry(&app, &cookie, &first, None).await;
+    assert_eq!(missing.status, StatusCode::BAD_REQUEST);
+    let reply = retry(&app, &cookie, &first, Some("r1")).await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "{}", reply.body);
+    for reused in [
+        retry(&app, &cookie, &second, Some("r1")).await,
+        retry(&app, &cookie, &first, Some("k1")).await,
+        create(&app, &cookie, "r1", "Fix the bug").await,
+    ] {
+        assert_eq!(reused.status, StatusCode::CONFLICT, "{}", reused.body);
+        assert_eq!(
+            reused.body["error"]["code"],
+            "conflict_idempotency_key_reuse"
+        );
+    }
+    assert_eq!(count(&pool, "tasks").await, 3);
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn only_a_failed_task_of_ones_own_workspace_can_be_retried(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let alice = signed_in(&pool, &app, "alice").await;
+    let bob = signed_in(&pool, &app, "bob").await;
+
+    let queued = submit(&app, &alice, "k1").await;
+    let cancelled = submit(&app, &alice, "k2").await;
+    cancel(&app, &alice, &cancelled).await;
+    for (task, state) in [(&queued, "queued"), (&cancelled, "cancelled")] {
+        let reply = retry(&app, &alice, task, Some("r1")).await;
+        assert_eq!(reply.status, StatusCode::CONFLICT, "{}", reply.body);
+        assert_eq!(reply.body["error"]["code"], "conflict_invalid_transition");
+        assert_eq!(reply.body["error"]["meta"]["current_state"], state);
+    }
+
+    let task = failed(&pool, &app, &alice, "k3").await;
+    let foreign = retry(&app, &bob, &task, Some("r2")).await;
+    assert_eq!(foreign.status, StatusCode::NOT_FOUND);
+    let (reader, _) = token(&app, &alice, "read").await;
+    let reply = retry(&app, &reader, &task, Some("r3")).await;
+    assert_eq!(reply.status, StatusCode::FORBIDDEN);
+    exec(&pool, "UPDATE workspace_members SET role = 'viewer'").await;
+    let reply = retry(&app, &alice, &task, Some("r4")).await;
+    assert_eq!(reply.status, StatusCode::FORBIDDEN);
+    assert_eq!(count(&pool, "tasks").await, 3);
 }

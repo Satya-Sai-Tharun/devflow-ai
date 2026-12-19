@@ -58,7 +58,7 @@ Every async workflow surface should account for:
 **Two corrections to this list, both resolved against the authoritative documents:**
 
 1. **"permission denied" is deliberately not a distinct state.** `docs/API_CONTRACTS.md` §4.6 makes a resource outside the caller's authorization boundary indistinguishable from a nonexistent one (a uniform `not_found`), on purpose, to prevent enumeration. A distinct "permission denied" surface is therefore **unreachable** and, if built, would leak the very distinction the API refuses to reveal. Render the `not_found` response as an ordinary not-found state. Do not attempt to infer authorization failures from response shape.
-2. **`failed` is terminal, not retryable.** `SPEC.md` makes `failed` a terminal state, and no retry endpoint exists — re-running work means a **new task or a new explicit attempt**, never reopening a terminal task. So do not render a bare "Retry" control on a `failed` task that would call a nonexistent endpoint. If a retry affordance is wanted, it must be specified as a new-task/new-attempt flow first; that is recorded as an open decision in `docs/API_CONTRACTS.md` §10 row 15.
+2. **`failed` is terminal.** A "Retry" control on a `failed` task calls `POST /api/v1/tasks/{task_id}/retry`, which creates a **new task** linked by `retry_of` (`docs/API_CONTRACTS.md` §4.7). Show it as a new task, never as the failed one reopening.
 
 Define semantic variants for buttons (default, secondary, outline, ghost, destructive) and statuses (queued, running, needs approval, completed, failed, cancelled, blocked). Avoid relying on color alone; include text and/or icon.
 

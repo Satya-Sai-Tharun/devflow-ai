@@ -6,12 +6,13 @@ use axum::http::{HeaderMap, StatusCode};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::auth::Principal;
 use crate::error::ApiError;
 use crate::extract::JsonBody;
+use crate::task;
 
 const PROMPT_LIMIT: usize = 10_000;
 /// Proposed; bounded retries are required (ADR 0002) but no number is decided.
@@ -27,6 +28,7 @@ pub(crate) struct Row {
     started_at: Option<String>,
     finished_at: Option<String>,
     cancel_requested_at: Option<String>,
+    retry_of: Option<Uuid>,
 }
 
 /// Every read joins membership, so another workspace's task does not exist.
@@ -35,7 +37,8 @@ const SELECT: &str = "SELECT t.public_id, t.state, t.attempt_count, \
     to_char(t.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS updated_at, \
     to_char(t.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS started_at, \
     to_char(t.finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS finished_at, \
-    to_char(t.cancel_requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS cancel_requested_at \
+    to_char(t.cancel_requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS cancel_requested_at, \
+    (SELECT s.public_id FROM tasks s WHERE s.id = t.retry_of) AS retry_of \
     FROM tasks t JOIN workspace_members m ON m.workspace_id = t.workspace_id AND m.user_id = $1";
 
 pub(crate) fn public(prefix: &str, id: Uuid) -> String {
@@ -102,26 +105,13 @@ pub async fn create(
     headers: HeaderMap,
     JsonBody(submission): JsonBody<Submission>,
 ) -> Result<(StatusCode, HeaderMap, Json<Value>), ApiError> {
-    let key = headers
-        .get("idempotency-key")
-        .and_then(|value| value.to_str().ok())
-        .filter(|key| (1..=128).contains(&key.len()))
-        .ok_or(ApiError::invalid(
-            "An Idempotency-Key header of 1 to 128 characters is required.",
-        ))?;
+    let key = idempotency_key(&headers)?;
     let prompt = submission.prompt;
     if prompt.trim().is_empty() || prompt.chars().count() > PROMPT_LIMIT {
         return Err(ApiError::invalid("prompt must be 1 to 10000 characters."));
     }
-    let digest = Sha256::digest(prompt.as_bytes());
 
-    let mut tx = pool.begin().await?;
-    // One submission at a time per user and key, so a concurrent retry waits and replays.
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, $2))")
-        .bind(key)
-        .bind(principal.user_id)
-        .execute(&mut *tx)
-        .await?;
+    let mut tx = lock_key(&pool, key, principal.user_id).await?;
     // ponytail: the first membership is the target; add a selector when users join more workspaces.
     let (workspace, role): (i64, String) = sqlx::query_as(
         "SELECT workspace_id, role FROM workspace_members WHERE user_id = $1 \
@@ -134,84 +124,199 @@ pub async fn create(
     if role == "viewer" {
         return Err(ApiError::FORBIDDEN);
     }
+    let new = NewTask {
+        user: principal.user_id,
+        workspace,
+        key,
+        digest: &Sha256::digest(prompt.as_bytes()),
+        prompt: &prompt,
+        retry_of: None,
+    };
+    let (id, replay) = submit(&mut tx, new).await?;
+    tx.commit().await?;
 
+    let row = find(&pool, principal.user_id, id).await?;
+    Ok((StatusCode::ACCEPTED, replay, Json(accepted(&row))))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Empty {}
+
+/// A failed task stays failed; running it again is a new task that points back at it.
+/// The JSON body is required so a cross-origin form cannot send this.
+pub async fn retry(
+    principal: Principal,
+    State(pool): State<PgPool>,
+    Path(source): Path<String>,
+    headers: HeaderMap,
+    JsonBody(Empty {}): JsonBody<Empty>,
+) -> Result<(StatusCode, HeaderMap, Json<Value>), ApiError> {
+    let key = idempotency_key(&headers)?;
+    let source = parse(&source, "task_").ok_or(ApiError::NOT_FOUND)?;
+    let mut tx = lock_key(&pool, key, principal.user_id).await?;
+    // Shared lock: `prune` cannot delete the source before the retry points at it.
+    let (task, workspace, role, state, prompt): (i64, i64, String, String, String) = sqlx::query_as(
+        "SELECT t.id, t.workspace_id, m.role, t.state, coalesce(t.description, '') FROM tasks t \
+         JOIN workspace_members m ON m.workspace_id = t.workspace_id AND m.user_id = $1 \
+         WHERE t.public_id = $2 FOR SHARE OF t",
+    )
+    .bind(principal.user_id)
+    .bind(source)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(ApiError::NOT_FOUND)?;
+    if role == "viewer" {
+        return Err(ApiError::FORBIDDEN);
+    }
+    let state = task::State::parse(&state).ok_or(ApiError::INTERNAL)?;
+    if state != task::State::Failed {
+        return Err(ApiError::INVALID_TRANSITION.at(state));
+    }
+    // The NUL byte keeps this apart from every prompt digest: PostgreSQL text cannot hold one.
+    let digest = Sha256::digest(format!("\0retry:{}", source.simple()));
+    let new = NewTask {
+        user: principal.user_id,
+        workspace,
+        key,
+        digest: &digest,
+        prompt: &prompt,
+        retry_of: Some(task),
+    };
+    let (id, replay) = submit(&mut tx, new).await?;
+    tx.commit().await?;
+
+    let row = find(&pool, principal.user_id, id).await?;
+    let mut body = accepted(&row);
+    body["retry_of"] = json!(row.retry_of.map(|id| public("task_", id)));
+    Ok((StatusCode::ACCEPTED, replay, Json(body)))
+}
+
+fn idempotency_key(headers: &HeaderMap) -> Result<&str, ApiError> {
+    headers
+        .get("idempotency-key")
+        .and_then(|value| value.to_str().ok())
+        .filter(|key| (1..=128).contains(&key.len()))
+        .ok_or(ApiError::invalid(
+            "An Idempotency-Key header of 1 to 128 characters is required.",
+        ))
+}
+
+/// One submission at a time per user and key, so a concurrent repeat waits and replays.
+async fn lock_key(
+    pool: &PgPool,
+    key: &str,
+    user: i64,
+) -> Result<Transaction<'static, Postgres>, ApiError> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, $2))")
+        .bind(key)
+        .bind(user)
+        .execute(&mut *tx)
+        .await?;
+    Ok(tx)
+}
+
+fn accepted(row: &Row) -> Value {
+    let mut body = summary(row);
+    body.as_object_mut()
+        .map(|fields| fields.remove("updated_at"));
+    body
+}
+
+struct NewTask<'a> {
+    user: i64,
+    workspace: i64,
+    key: &'a str,
+    digest: &'a [u8],
+    prompt: &'a str,
+    retry_of: Option<i64>,
+}
+
+/// Records a queued task with its dispatch intent, or replays the one this key already made.
+async fn submit(conn: &mut PgConnection, new: NewTask<'_>) -> Result<(Uuid, HeaderMap), ApiError> {
     let earlier: Option<(Vec<u8>, Uuid)> = sqlx::query_as(
         "SELECT k.request_digest, t.public_id FROM idempotency_keys k \
          JOIN tasks t ON t.id = k.task_id \
          WHERE k.user_id = $1 AND k.workspace_id = $2 AND k.key = $3",
     )
-    .bind(principal.user_id)
-    .bind(workspace)
-    .bind(key)
-    .fetch_optional(&mut *tx)
+    .bind(new.user)
+    .bind(new.workspace)
+    .bind(new.key)
+    .fetch_optional(&mut *conn)
     .await?;
     let mut replay = HeaderMap::new();
-    let id = match earlier {
-        Some((stored, _)) if stored != digest.as_slice() => return Err(ApiError::KEY_REUSED),
-        Some((_, id)) => {
-            replay.insert(
-                "idempotent-replay",
-                axum::http::HeaderValue::from_static("true"),
-            );
-            id
+    if let Some((stored, id)) = earlier {
+        if stored != new.digest {
+            return Err(ApiError::KEY_REUSED);
         }
-        None => {
-            let id = Uuid::now_v7();
-            let task: i64 = sqlx::query_scalar(
-                "INSERT INTO tasks (public_id, workspace_id, owner_id, description, request_digest, state) \
-                 VALUES ($1, $2, $3, $4, $5, 'queued') RETURNING id",
-            )
-            .bind(id)
-            .bind(workspace)
-            .bind(principal.user_id)
-            .bind(&prompt)
-            .bind(crate::auth::hex(&digest))
-            .fetch_one(&mut *tx)
-            .await?;
-            for sql in [
-                "INSERT INTO task_transitions (task_id, to_state, actor_type, actor_id) \
-                 VALUES ($1, 'queued', 'user', $2)",
-                "INSERT INTO task_events (task_id, seq, event_type, actor, to_state) \
-                 SELECT $1, 1, 'task.status_changed', \
-                     'principal_' || replace(public_id::text, '-', ''), 'queued' \
-                 FROM users WHERE id = $2",
-                "INSERT INTO audit_events (actor_type, actor_id, action, target_type, target_id, task_id, outcome) \
-                 VALUES ('user', $2, 'task.created', 'task', $1, $1, 'success')",
-            ] {
-                sqlx::query(sql)
-                    .bind(task)
-                    .bind(principal.user_id)
-                    .execute(&mut *tx)
-                    .await?;
-            }
-            sqlx::query(
-                "INSERT INTO outbox (task_id, intent_type, max_attempts) VALUES ($1, 'dispatch', $2)",
-            )
-            .bind(task)
-            .bind(DISPATCH_ATTEMPTS)
-            .execute(&mut *tx)
-            .await?;
-            sqlx::query(
-                "INSERT INTO idempotency_keys (user_id, workspace_id, key, request_digest, task_id) \
-                 VALUES ($1, $2, $3, $4, $5)",
-            )
-            .bind(principal.user_id)
-            .bind(workspace)
-            .bind(key)
-            .bind(digest.as_slice())
-            .bind(task)
-            .execute(&mut *tx)
-            .await?;
-            id
-        }
-    };
-    tx.commit().await?;
+        replay.insert(
+            "idempotent-replay",
+            axum::http::HeaderValue::from_static("true"),
+        );
+        return Ok((id, replay));
+    }
 
-    let row = find(&pool, principal.user_id, id).await?;
-    let mut body = summary(&row);
-    body.as_object_mut()
-        .map(|fields| fields.remove("updated_at"));
-    Ok((StatusCode::ACCEPTED, replay, Json(body)))
+    let id = Uuid::now_v7();
+    let task: i64 = sqlx::query_scalar(
+        "INSERT INTO tasks (public_id, workspace_id, owner_id, description, request_digest, state, retry_of) \
+         VALUES ($1, $2, $3, $4, $5, 'queued', $6) RETURNING id",
+    )
+    .bind(id)
+    .bind(new.workspace)
+    .bind(new.user)
+    .bind(new.prompt)
+    .bind(crate::auth::hex(new.digest))
+    .bind(new.retry_of)
+    .fetch_one(&mut *conn)
+    .await?;
+    let action = if new.retry_of.is_some() {
+        "task.retried"
+    } else {
+        "task.created"
+    };
+    for sql in [
+        "INSERT INTO task_transitions (task_id, to_state, actor_type, actor_id) \
+         VALUES ($1, 'queued', 'user', $2)",
+        "INSERT INTO task_events (task_id, seq, event_type, actor, to_state) \
+         SELECT $1, 1, 'task.status_changed', \
+             'principal_' || replace(public_id::text, '-', ''), 'queued' \
+         FROM users WHERE id = $2",
+    ] {
+        sqlx::query(sql)
+            .bind(task)
+            .bind(new.user)
+            .execute(&mut *conn)
+            .await?;
+    }
+    sqlx::query(
+        "INSERT INTO audit_events (actor_type, actor_id, action, target_type, target_id, task_id, outcome) \
+         VALUES ('user', $2, $3, 'task', $1, $1, 'success')",
+    )
+    .bind(task)
+    .bind(new.user)
+    .bind(action)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "INSERT INTO outbox (task_id, intent_type, max_attempts) VALUES ($1, 'dispatch', $2)",
+    )
+    .bind(task)
+    .bind(DISPATCH_ATTEMPTS)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "INSERT INTO idempotency_keys (user_id, workspace_id, key, request_digest, task_id) \
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(new.user)
+    .bind(new.workspace)
+    .bind(new.key)
+    .bind(new.digest)
+    .bind(task)
+    .execute(&mut *conn)
+    .await?;
+    Ok((id, replay))
 }
 
 pub async fn get(
@@ -232,6 +337,7 @@ pub(crate) async fn snapshot(pool: &PgPool, row: &Row) -> Result<Value, ApiError
     body["cancellation"] = cancellation(row);
     body["pending_approval"] = pending_approval(pool, row.public_id).await?;
     body["result"] = Value::Null;
+    body["retry_of"] = json!(row.retry_of.map(|id| public("task_", id)));
     Ok(body)
 }
 

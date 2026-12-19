@@ -71,6 +71,7 @@ The designs below are **Proposed** except where migration 0003 implements them (
 | `version` | `bigint` | no | Default `0`; optimistic-locking token, incremented on every write |
 | `cancel_requested_at` | `timestamptz` | yes | Cancellation **requested**, not confirmed |
 | `cancel_requested_by` | `bigint` | yes | FK → `users.id` |
+| `retry_of` | `bigint` | yes | FK → `tasks.id`, `ON DELETE SET NULL`; the failed task this one retries |
 | `is_terminal` | `boolean` | no | Default `false`; denormalized for fast non-terminal filtering |
 | `correlation_id` | `text` | yes | Request/trace correlation from the API layer |
 | `last_error_code` | `text` | yes | Stable machine-readable code; no stack traces or secrets |
@@ -96,7 +97,7 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 
 **Relationships:** belongs to a user (and tenant, Proposed); has many attempts, transitions, steps, approvals, audit events, outbox rows, and artifacts (Proposed).
 
-**Invariants:** `is_terminal` ⟺ `state IN ('completed','failed','cancelled')`, and `finished_at` is set once and never cleared. `cancel_requested_at` is independent of `state`: an accepted request while `running` does not change state until the worker confirms it (`SPEC.md`). Retry is explicit — it increments `attempt_count` and creates a new attempt; a terminal task is never reopened by a retry.
+**Invariants:** `is_terminal` ⟺ `state IN ('completed','failed','cancelled')`, and `finished_at` is set once and never cleared. `cancel_requested_at` is independent of `state`: an accepted request while `running` does not change state until the worker confirms it (`SPEC.md`). Retry is explicit: a user retry of a `failed` task inserts a new task whose `retry_of` names it (owner decision, 2026-12-19); a terminal task is never reopened.
 
 ### 3.2 `task_transitions` — append-only lifecycle history
 
@@ -377,6 +378,7 @@ erDiagram
         bigint current_attempt_id FK
         bigint version
         timestamptz cancel_requested_at
+        bigint retry_of FK
         boolean is_terminal
     }
 

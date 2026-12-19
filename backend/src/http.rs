@@ -20,6 +20,7 @@ pub fn router(pool: PgPool) -> Router {
         .route("/api/v1/tasks/{task_id}", get(tasks::get))
         .route("/api/v1/tasks/{task_id}/events", get(events::stream))
         .route("/api/v1/tasks/{task_id}/cancel", post(decisions::cancel))
+        .route("/api/v1/tasks/{task_id}/retry", post(tasks::retry))
         .route("/api/v1/tasks/{task_id}/approval", post(decisions::approve))
         .layer(Extension(events::slots()))
         .layer(DefaultBodyLimit::max(64 * 1024))

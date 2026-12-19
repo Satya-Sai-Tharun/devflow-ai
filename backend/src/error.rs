@@ -54,6 +54,11 @@ impl ApiError {
         "conflict_task_terminal",
         "The task has already finished.",
     );
+    pub const INVALID_TRANSITION: Self = error(
+        StatusCode::CONFLICT,
+        "conflict_invalid_transition",
+        "The task's current state does not allow this.",
+    );
     pub const APPROVAL_NOT_PENDING: Self = error(
         StatusCode::CONFLICT,
         "conflict_approval_not_pending",
