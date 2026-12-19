@@ -2,7 +2,7 @@
 //! intent; agent work never runs here.
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, HeaderName, StatusCode, header};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -323,9 +323,41 @@ pub async fn get(
     principal: Principal,
     State(pool): State<PgPool>,
     Path(id): Path<String>,
-) -> Result<Json<Value>, ApiError> {
+) -> Result<([(HeaderName, &'static str); 1], Json<Value>), ApiError> {
     let row = readable(&pool, &principal, &id).await?;
-    Ok(Json(snapshot(&pool, &row).await?))
+    // The body holds the task's result: no cache may keep it.
+    let headers = [(header::CACHE_CONTROL, "no-store")];
+    Ok((headers, Json(snapshot(&pool, &row).await?)))
+}
+
+/// What a completed task produced, from its `task.completed` event; `null` once `prune` has deleted
+/// the events. The stored payload is the worker's: only these fields, of these types, leave here.
+async fn result(pool: &PgPool, row: &Row) -> Result<Value, ApiError> {
+    if row.state != "completed" {
+        return Ok(Value::Null);
+    }
+    let payload: Option<Value> = sqlx::query_scalar(
+        "SELECT e.payload FROM task_events e JOIN tasks t ON t.id = e.task_id \
+         WHERE t.public_id = $1 AND e.event_type = 'task.completed' ORDER BY e.seq DESC LIMIT 1",
+    )
+    .bind(row.public_id)
+    .fetch_optional(pool)
+    .await?
+    .flatten();
+    let payload = payload.unwrap_or_default();
+    Ok(
+        match (
+            payload["result_summary"].as_str(),
+            payload["verification_status"].as_str(),
+        ) {
+            (Some(summary), Some(status @ ("passed" | "failed"))) => json!({
+                "summary": summary,
+                "truncated": payload["truncated"].as_bool().unwrap_or(false),
+                "verification": {"status": status},
+            }),
+            _ => Value::Null,
+        },
+    )
 }
 
 /// The task as `GET` returns it; the event stream sends the same body as `task.snapshot`.
@@ -336,7 +368,7 @@ pub(crate) async fn snapshot(pool: &PgPool, row: &Row) -> Result<Value, ApiError
     body["finished_at"] = json!(row.finished_at);
     body["cancellation"] = cancellation(row);
     body["pending_approval"] = pending_approval(pool, row.public_id).await?;
-    body["result"] = Value::Null;
+    body["result"] = result(pool, row).await?;
     body["retry_of"] = json!(row.retry_of.map(|id| public("task_", id)));
     Ok(body)
 }

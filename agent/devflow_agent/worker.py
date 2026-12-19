@@ -170,6 +170,7 @@ def advance(
     task.state = to
     if to == "completed":
         payload = {"finished_at": finished_at, "result_summary": summary[:200]}
+        payload["truncated"] = len(summary) > 200
         event(conn, task, "task.completed", {**payload, "verification_status": "passed"})
     elif to == "failed":
         payload = {"finished_at": finished_at, "code": reason, "attempt": task.attempt}

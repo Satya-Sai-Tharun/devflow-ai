@@ -106,7 +106,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         _ => return Err(USAGE.into()),
     };
     if !output.body.is_null() {
-        println!("{:#}", output.body);
+        println!("{}", printable(&format!("{:#}", output.body)));
     }
     Ok(())
 }
@@ -156,6 +156,21 @@ fn login(api: &Api, username: &str, scope: &str, days: Option<u32>) -> Result<()
     Ok(())
 }
 
+/// JSON from the server holds model output. Control and text-direction characters are written as
+/// `\uXXXX`, which means the same in JSON and cannot move the cursor or reorder the line.
+fn printable(json: &str) -> String {
+    let mut out = String::with_capacity(json.len());
+    for c in json.chars() {
+        let hidden = matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+        if hidden || (c.is_control() && c != '\n') {
+            out.push_str(&format!("\\u{:04x}", u32::from(c)));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// Prints each event's `data` line. Succeeds only if the stream ends after a terminal event,
 /// or after nothing but a terminal snapshot.
 fn watch(api: &Api, path: &str, token: &str) -> Result<(), String> {
@@ -168,7 +183,7 @@ fn watch(api: &Api, path: &str, token: &str) -> Result<(), String> {
             event = name.trim_start().to_owned();
         } else if let Some(data) = line.strip_prefix("data:") {
             let data = data.strip_prefix(' ').unwrap_or(data);
-            println!("{data}");
+            println!("{}", printable(data));
             // A task whose events retention pruned streams only its snapshot.
             if event == "task.snapshot" {
                 let snapshot: Value = serde_json::from_str(data).unwrap_or(Value::Null);
@@ -401,6 +416,17 @@ mod tests {
             let error = base_url(Some(bad)).unwrap_err();
             assert!(!bad.contains("pass") || !error.contains("pass"), "{bad}");
         }
+    }
+
+    #[test]
+    fn server_text_cannot_drive_the_terminal() {
+        let body = json!({"summary": "a\u{9b}31m\u{202e}b\u{2066}c\u{7f}d é"});
+        let out = printable(&format!("{body:#}"));
+        assert_eq!(
+            out,
+            "{\n  \"summary\": \"a\\u009b31m\\u202eb\\u2066c\\u007fd é\"\n}"
+        );
+        assert_eq!(serde_json::from_str::<Value>(&out).unwrap(), body);
     }
 
     #[test]

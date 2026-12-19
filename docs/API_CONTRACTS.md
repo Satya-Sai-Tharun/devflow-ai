@@ -654,6 +654,8 @@ Field rules:
 }
 ```
 
+**Built (2026-12-19):** `GET /api/v1/tasks/{task_id}` and `task.snapshot` return `summary`, `truncated` and `verification.status` for a `completed` task, to anyone who can read the task (owner decision). The other fields above are not produced. `result` is `null` for every other state, and once `prune` has deleted the task's events. The `GET` response carries `Cache-Control: no-store`. `summary` is untrusted model output: a client must show it as text, never as markup, and a terminal client must escape control and text-direction characters.
+
 `verification.status` must be honest (`PR-009`): a task is not reported as passed because of a
 timeout, a skipped test, or a missing adapter. `truncated: true` means the result exceeded a bound
 and was cut — clients must show that, never present a truncated result as complete.
@@ -1022,7 +1024,7 @@ and `PR-008`; the rest are additive convenience.
 | `approval.expired` | `approval_id`, `expired_at`, `scope` | The gate expired without a decision (§6.4) |
 | `task.cancellation_requested` | `requested_at`, `requested_by` | A cancel request was durably recorded (§5.1) |
 | `task.cancelled` | `confirmed_at`, `actor` | Worker confirmed cancellation; `status == cancelled` (§5.2) |
-| `task.completed` | `finished_at`, `result_summary`, `verification_status` | Terminal success. Summary only — full results come from the snapshot |
+| `task.completed` | `finished_at`, `result_summary`, `verification_status`, `truncated` | Terminal success. Summary only — full results come from the snapshot |
 | `task.failed` | `finished_at`, `code`, `message`, `attempt` | Terminal failure, with a stable `code` from §3.3 where applicable |
 | `task.blocked` | `reason`, `requires` | Task cannot proceed pending a dependency or policy condition |
 | `task.stream_error` | `code`, `message`, `retryable` | Server cannot continue the stream but the task is unaffected (for example an internal stream fault). The client must reconnect and reconcile |
