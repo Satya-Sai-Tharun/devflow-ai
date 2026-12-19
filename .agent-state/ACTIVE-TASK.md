@@ -1,7 +1,7 @@
 # Active Task
 
 **Task ID:** RETENTION-002
-**Status:** Committed on `feature/credential-cleanup` from `dev` at `510b63e`; not merged, not pushed.
+**Status:** Merged into `dev`.
 **Objective:** `devflow-api prune` deletes sessions and access tokens 30 days after they expire or are revoked (owner decision, 2026-12-19).
 
 ## Verification on 2026-12-19 (RETENTION-002)
