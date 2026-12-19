@@ -29,6 +29,10 @@ export const test = base.extend<{ problems: string[] }>({
       page.on("console", (message) => {
         if (message.text().includes("Content Security Policy")) problems.push(message.text());
       });
+      // A missing exported file only slows navigation down, so it is easy to miss.
+      page.on("response", (response) => {
+        if (response.status() === 404 && /__next|\/_next\//.test(response.url())) problems.push(response.url());
+      });
       await use(problems);
       expect(problems).toEqual([]);
     },
