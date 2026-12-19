@@ -79,7 +79,7 @@ async fn serve(settings: Settings) -> Result<(), Box<dyn Error>> {
         listener,
         limit: WRITE_DEADLINE,
     };
-    axum::serve(listener, http::router(pool.clone()))
+    axum::serve(listener, http::router_with(pool.clone(), settings.limits))
         .with_graceful_shutdown(shutdown())
         .await?;
     pool.close().await;

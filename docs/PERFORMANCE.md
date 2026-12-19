@@ -79,3 +79,28 @@ Command, against a throwaway Compose project (it creates tasks), once per `MODE`
 ```bash
 docker run --rm -i --network devflow-loadtest_default -e TOKEN -e MODE=submit -e VUS=10 grafana/k6:latest run - < tools/loadtest.js
 ```
+
+### Queue wait and worker throughput, local, 2026-12-19
+
+Local results with the **mock model**, whose steps do no work: they measure the platform's own overhead, not task execution time. One run of each.
+
+| Scenario | Tasks | Queue wait p50 | p95 | p99 | Run p50 | p95 | p99 | Completed per second | Not completed |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Drain: all queued, then the worker starts | 1,000 | 22,973 ms | 27,270 ms | 27,738 ms | 55 ms | 70 ms | 87 ms | 59.8 | 0 |
+| Paced: idle worker, one submission per 0.5 s on average | 120 | 962 ms | 1,906 ms | 1,977 ms | 48 ms | 73 ms | 79 ms | 2.1 (arrival rate) | 0 |
+
+After migration `0008` wakes idle workers on a new job (same setup, commit `d0e0069` plus that change):
+
+| Scenario | Tasks | Queue wait p50 | p95 | p99 | Run p50 | p95 | p99 | Completed per second | Not completed |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Drain | 1,000 | 23,387 ms | 27,141 ms | 27,517 ms | 56 ms | 71 ms | 95 ms | 58.7 | 0 |
+| Paced | 120 | 11 ms | 25 ms | 31 ms | 32 ms | 40 ms | 47 ms | 1.7 (arrival rate) | 0 |
+
+Submission throughput with many concurrent clients was not re-measured: `NOTIFY` takes a database-wide lock at commit, so repeat the load test above before relying on those figures.
+
+- Queue wait is `started_at - created_at`; run is `finished_at - started_at`. Drain queue wait is mostly the wait behind the backlog, including the time to submit it.
+- Before the change, an idle worker only polled every 2 s (`POLL_SECONDS`), which is what the first paced queue wait shows.
+- Environment: Windows 11 Home, AMD Ryzen 7 260 (16 logical CPUs); release build of the API at commit `d0e0069`; one worker process with 4 job threads on Python 3.12.13; PostgreSQL 17.11 with default settings in Docker Desktop; API, worker and load script on the host.
+- Not measured: more than one worker process, pool saturation, warm-up effects, a real model, the UI.
+
+Commands, against a throwaway database with one user: `python tools/measure_worker.py submit 1000` before starting `python -m devflow_agent.worker` (drain), or `submit 120 0.5` after it (paced), then `python tools/measure_worker.py report`; `python` is the one in `agent/.venv`, with `TOKEN`, `BASE_URL` and `DEVFLOW_DATABASE_URL` set. Since the submission limit was added, start the API with `DEVFLOW_SUBMIT_LIMIT_PER_MINUTE=1000000` to repeat this or the load test below.

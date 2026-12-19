@@ -34,6 +34,8 @@ LEASE_SECONDS = 300.0  # renewed every third of it while a job runs
 BACKOFF_SECONDS = 30.0
 POLL_SECONDS = 2.0
 APPROVAL_HOURS = 24  # accepted default, docs/API_CONTRACTS.md section 6.4
+# How long a task may stay `running`, across attempts; an approval wait does not count.
+TASK_DEADLINE_SECONDS = 30 * 60.0
 # Each job thread holds up to three connections (jobs, checkpoints, lease renewal), so
 # four threads use at most 12 per worker process, well under PostgreSQL's default 100.
 JOB_THREADS = 4
@@ -255,8 +257,9 @@ def heartbeat(conn: psycopg.Connection, job: Job, worker: str, lease_seconds: fl
     row = conn.execute(
         f"UPDATE outbox SET lease_expires_at = now() + make_interval(secs => %s) {OURS} "
         "RETURNING (SELECT state = 'running' AND cancel_requested_at IS NULL "
+        "AND state_changed_at > now() - make_interval(secs => %s) "
         "FROM tasks WHERE id = outbox.task_id)",
-        (lease_seconds, job.id, worker),
+        (lease_seconds, job.id, worker, TASK_DEADLINE_SECONDS),
     ).fetchone()
     if row is None:
         raise LeaseLost
@@ -306,15 +309,42 @@ def pause(conn: psycopg.Connection, task: Task, gate: dict[str, Any]) -> None:
     event(conn, task, "approval.requested", payload)
 
 
+def overdue(conn: psycopg.Connection, task_id: int) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM tasks WHERE id = %s AND state = 'running' "
+        "AND state_changed_at <= now() - make_interval(secs => %s)",
+        (task_id, TASK_DEADLINE_SECONDS),
+    ).fetchone()
+    return row is not None
+
+
+def expire_running(conn: psycopg.Connection) -> int:
+    """Fails tasks past their deadline, including one whose worker hangs inside a step."""
+    rows = conn.execute(
+        "SELECT id FROM tasks WHERE state = 'running' "
+        "AND state_changed_at <= now() - make_interval(secs => %s) LIMIT 100",
+        (TASK_DEADLINE_SECONDS,),
+    ).fetchall()
+    failed = 0
+    for (task_id,) in rows:
+        with conn.transaction():
+            task = lock_task(conn, task_id)
+            if task is not None and overdue(conn, task_id):
+                # ponytail: a hung step still holds its job thread until it returns.
+                advance(conn, task, "failed", "budget_exhausted")
+                failed += 1
+    return failed
+
+
 def sweep(conn: psycopg.Connection) -> int:
     """Fails tasks whose gate expired undecided: the only place expiry is judged."""
-    overdue = conn.execute(
+    gates = conn.execute(
         "SELECT a.task_id FROM approvals a JOIN tasks t ON t.id = a.task_id "
         "WHERE t.state = 'needs_approval' AND a.decision IS NULL AND a.expired_at IS NULL "
         "AND a.expires_at <= now() ORDER BY a.expires_at LIMIT 100"
     ).fetchall()
-    expired = 0
-    for (task_id,) in overdue:
+    expired = expire_running(conn)
+    for (task_id,) in gates:
         with conn.transaction():
             task = lock_task(conn, task_id)
             if task is None or task.state != "needs_approval":
@@ -416,6 +446,10 @@ def dispatch(
             values = snapshot.values
             if task.cancel_requested:
                 advance(conn, task, "cancelled", "cancelled_by_request")
+            elif (snapshot.next or values.get("status") not in ("completed", "failed")) and overdue(
+                conn, task.id
+            ):
+                advance(conn, task, "failed", "budget_exhausted")
             elif snapshot.next == ("approval",):
                 pause(conn, task, values["approval"])
             elif snapshot.next or values.get("status") not in ("completed", "failed"):
@@ -465,12 +499,16 @@ def run(url: str, stop: threading.Event) -> None:
     with connect(url) as conn, postgres_checkpointer(url) as saver:
         # Mock model only: ADR 0005 is Proposed.
         graph = build_graph(MockModel([Step("plan the change")]), saver)
+        conn.execute("LISTEN outbox")  # migration 0008 notifies on every new job
         while not stop.is_set():
             try:
                 if sweep(conn):
-                    LOGGER.info("expired overdue approvals")
+                    LOGGER.info("failed overdue tasks or approvals")
                 if not run_once(url, conn, graph, worker):
-                    stop.wait(POLL_SECONDS)
+                    # Returns at the first new job. The timeout still picks up retries that
+                    # fall due, expired leases, and a notification missed while busy.
+                    # ponytail: every idle thread wakes; one claims, the rest find nothing.
+                    list(conn.notifies(timeout=POLL_SECONDS, stop_after=1))
             except psycopg.errors.UndefinedTable:
                 # Started before `devflow-api migrate`: wait for it rather than exit.
                 LOGGER.warning("the database is not migrated yet; waiting")
@@ -512,6 +550,11 @@ def main() -> None:
     if not url:
         raise SystemExit("DEVFLOW_DATABASE_URL is required")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    global TASK_DEADLINE_SECONDS
+    seconds = os.environ.get("DEVFLOW_TASK_DEADLINE_SECONDS", str(int(TASK_DEADLINE_SECONDS)))
+    if not seconds.isdigit() or int(seconds) == 0:
+        raise SystemExit("DEVFLOW_TASK_DEADLINE_SECONDS must be a positive number of seconds")
+    TASK_DEADLINE_SECONDS = float(seconds)
     stop = threading.Event()
     for name in (signal.SIGINT, signal.SIGTERM):
         signal.signal(name, lambda *_: stop.set())  # finish the current jobs, then stop

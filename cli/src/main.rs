@@ -174,35 +174,50 @@ fn printable(json: &str) -> String {
 /// Prints each event's `data` line. Succeeds only if the stream ends after a terminal event,
 /// or after nothing but a terminal snapshot.
 fn watch(api: &Api, path: &str, token: &str) -> Result<(), String> {
-    let response = api.send("GET", path, token, &[], None, false)?;
     let dropped = "the event stream dropped before the task finished";
-    let (mut event, mut last) = (String::new(), String::new());
-    for line in BufReader::new(response.into_body().into_reader()).lines() {
-        let line = line.map_err(|_| dropped)?;
-        if let Some(name) = line.strip_prefix("event:") {
-            event = name.trim_start().to_owned();
-        } else if let Some(data) = line.strip_prefix("data:") {
-            let data = data.strip_prefix(' ').unwrap_or(data);
-            println!("{}", printable(data));
-            // A task whose events retention pruned streams only its snapshot.
-            if event == "task.snapshot" {
-                let snapshot: Value = serde_json::from_str(data).unwrap_or(Value::Null);
-                if let Some(status) = snapshot["status"].as_str() {
-                    event = format!("task.{status}");
+    let mut resume = String::new();
+    'connect: loop {
+        let headers = [("Last-Event-ID", resume.clone())];
+        let headers: Vec<(&str, &str)> = headers
+            .iter()
+            .filter(|(_, id)| !id.is_empty())
+            .map(|(name, id)| (*name, id.as_str()))
+            .collect();
+        let response = api.send("GET", path, token, &headers, None, false)?;
+        let (mut event, mut last) = (String::new(), String::new());
+        for line in BufReader::new(response.into_body().into_reader()).lines() {
+            let line = line.map_err(|_| dropped)?;
+            if let Some(name) = line.strip_prefix("event:") {
+                event = name.trim_start().to_owned();
+            } else if let Some(id) = line.strip_prefix("id:") {
+                resume = id.trim().to_owned();
+            } else if let Some(data) = line.strip_prefix("data:") {
+                let data = data.strip_prefix(' ').unwrap_or(data);
+                println!("{}", printable(data));
+                // A task whose events retention pruned streams only its snapshot.
+                if event == "task.snapshot" {
+                    let snapshot: Value = serde_json::from_str(data).unwrap_or(Value::Null);
+                    if let Some(status) = snapshot["status"].as_str() {
+                        event = format!("task.{status}");
+                    }
                 }
+                if event == "task.stream_error" {
+                    let error: Value = serde_json::from_str(data).unwrap_or(Value::Null);
+                    let field = |name: &str| error[name].as_str().unwrap_or("?").to_owned();
+                    // The server ends every stream at a maximum age; carry on from here.
+                    if field("code") == "stream_expired" {
+                        continue 'connect;
+                    }
+                    return Err(format!("{}: {}", field("code"), field("message")));
+                }
+            } else if line.is_empty() {
+                last = std::mem::take(&mut event);
             }
-            if event == "task.stream_error" {
-                let error: Value = serde_json::from_str(data).unwrap_or(Value::Null);
-                let field = |name: &str| error[name].as_str().unwrap_or("?").to_owned();
-                return Err(format!("{}: {}", field("code"), field("message")));
-            }
-        } else if line.is_empty() {
-            last = std::mem::take(&mut event);
         }
-    }
-    match last.as_str() {
-        "task.completed" | "task.failed" | "task.cancelled" => Ok(()),
-        _ => Err(dropped.into()),
+        return match last.as_str() {
+            "task.completed" | "task.failed" | "task.cancelled" => Ok(()),
+            _ => Err(dropped.into()),
+        };
     }
 }
 

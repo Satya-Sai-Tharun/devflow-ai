@@ -1,4 +1,7 @@
 //! Process configuration. Error messages name variables and never include values.
+use std::time::Duration;
+
+use crate::http::Limits;
 use std::fmt;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -10,6 +13,7 @@ pub enum Environment {
 
 // No `Debug`: `database_url` carries a password.
 pub struct Settings {
+    pub limits: Limits,
     pub environment: Environment,
     pub log_level: tracing::Level,
     pub json_logs: bool,
@@ -71,6 +75,21 @@ impl Settings {
             Ok(port) if port > 0 => port,
             _ => return Err(fail("DEVFLOW_API_PORT", "must be between 1 and 65535")),
         };
+        let defaults = Limits::default();
+        let positive = |name: &str, default: u64| match get(name, &default.to_string()).parse() {
+            Ok(value) if (1..=1_000_000).contains(&value) => Ok(value),
+            _ => Err(fail(name, "must be between 1 and 1000000")),
+        };
+        let limits = Limits {
+            submit_per_minute: positive(
+                "DEVFLOW_SUBMIT_LIMIT_PER_MINUTE",
+                defaults.submit_per_minute as u64,
+            )? as i64,
+            stream_lifetime: Duration::from_secs(positive(
+                "DEVFLOW_STREAM_LIFETIME_SECONDS",
+                defaults.stream_lifetime.as_secs(),
+            )?),
+        };
         let database_url = lookup("DEVFLOW_DATABASE_URL")
             .ok_or_else(|| fail("DEVFLOW_DATABASE_URL", "is required"))?;
         let is_postgres = ["postgres://", "postgresql://"]
@@ -91,6 +110,7 @@ impl Settings {
             api_host: get("DEVFLOW_API_HOST", "127.0.0.1"),
             api_port,
             database_url,
+            limits,
         })
     }
 }

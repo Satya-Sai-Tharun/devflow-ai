@@ -207,6 +207,8 @@ Values are **Unresolved decisions**; the *existence* of enforced limits is requi
 | Rate limit | Submission, cancellation, approval, and stream connect | `429 rate_limited` with `Retry-After` |
 | Result payload size | Task result metadata | Result truncated with an explicit marker, never silently |
 
+**Built (2026-12-19, owner decision):** 60 new tasks per user per minute, retries included, replays not counted (`429 rate_limited`, `Retry-After: 60`); an event stream ends after 30 minutes with `task.stream_error` code `stream_expired`, and the client reconnects with `Last-Event-ID`. Both are settings. Cancellation, approval and stream-connect rate limits are not built.
+
 Limits that exist but are undocumented are a support problem: every enforced limit must be reported
 in the error payload where it caused the rejection (§4.5).
 
@@ -453,7 +455,7 @@ A token is `dfp_` and 64 hex characters, sent as `Authorization: Bearer <token>`
 
 A disabled user's tokens are `401`. Creating and revoking write `audit_events` rows (`token.created`, `token.revoked`). A `401` to a request with an `Authorization` header carries `WWW-Authenticate: Bearer`, otherwise `Cookie`. The 30-day default, the name length, the 100-item list without a cursor, `403` for a token naming another token, and a repeated revoke being `204` with one audit row are **Proposed**.
 
-**Implemented so far** of this section: sign-in, personal access tokens, `POST /api/v1/tasks`, `GET /api/v1/tasks`, `GET /api/v1/tasks/{task_id}`, `POST .../cancel` and `POST .../approval`. The create body accepts only `prompt` (1 to 10000 characters) and requires `Idempotency-Key`; other fields below are rejected. The list accepts `cursor` and `page_size` only. The snapshot returns `result` as `null` and omits `allowed_transitions` and `progress`. A cancel or approval `reason` is limited to 500 characters, and cancel requires `Content-Type: application/json` even with an empty body so that a cross-origin browser must preflight it (both **Proposed**). No worker opens approval gates yet, and no rate limit exists.
+**Implemented so far** of this section: sign-in, personal access tokens, `POST /api/v1/tasks`, `GET /api/v1/tasks`, `GET /api/v1/tasks/{task_id}`, `POST .../cancel` and `POST .../approval`. The create body accepts only `prompt` (1 to 10000 characters) and requires `Idempotency-Key`; other fields below are rejected. The list accepts `cursor` and `page_size` only. The snapshot returns `result` as `null` and omits `allowed_transitions` and `progress`. A cancel or approval `reason` is limited to 500 characters, and cancel requires `Content-Type: application/json` even with an empty body so that a cross-origin browser must preflight it (both **Proposed**). No worker opens approval gates yet. The only request rate limit is on submissions (§ 1.9).
 
 All five `SPEC.md` endpoints plus one proposed list endpoint. Each entry states its `SPEC.md`
 lineage so an extension is never mistaken for existing agreement.

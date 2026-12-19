@@ -322,3 +322,42 @@ async fn the_cli_drives_the_api(pool: PgPool) {
         "unauthenticated",
     );
 }
+
+#[test]
+fn watch_reconnects_from_the_last_event_when_the_server_expires_the_stream() {
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", server.local_addr().unwrap());
+    let (seen, requests) = std::sync::mpsc::channel();
+    // Not joined, as above.
+    std::thread::spawn(move || {
+        for events in [
+            "id: 1\nevent: task.status_changed\ndata: {\"seq\":1}\n\n\
+             event: task.stream_error\ndata: {\"code\":\"stream_expired\"}\n\n",
+            "id: 2\nevent: task.completed\ndata: {\"seq\":2}\n\n",
+        ] {
+            let (mut stream, _) = server.accept().unwrap();
+            let mut buffer = [0; 4096];
+            let read = stream.read(&mut buffer).unwrap();
+            seen.send(text(&buffer[..read]).to_lowercase()).unwrap();
+            let head =
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
+            stream
+                .write_all(format!("{head}{events}").as_bytes())
+                .unwrap();
+        }
+    });
+
+    let token = format!("dfp_{}", "0".repeat(64));
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let id = format!("task_{}", "0".repeat(32));
+        let _ = done.send(devflow(&url, Some(&token), "", &["watch", &id]));
+    });
+    let output = finished
+        .recv_timeout(Duration::from_secs(30))
+        .expect("watch did not finish within 30 s");
+
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    assert!(!requests.recv().unwrap().contains("last-event-id"));
+    assert!(requests.recv().unwrap().contains("last-event-id: 1\r\n"));
+}

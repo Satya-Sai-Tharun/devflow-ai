@@ -1,6 +1,7 @@
 //! Task submission and reads. Submission only records the task and its dispatch
 //! intent; agent work never runs here.
 use axum::Json;
+use axum::extract::Extension;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderName, StatusCode, header};
 use serde::Deserialize;
@@ -12,6 +13,7 @@ use uuid::Uuid;
 use crate::auth::Principal;
 use crate::error::ApiError;
 use crate::extract::JsonBody;
+use crate::http::Limits;
 use crate::task;
 
 const PROMPT_LIMIT: usize = 10_000;
@@ -102,6 +104,7 @@ pub struct Submission {
 pub async fn create(
     principal: Principal,
     State(pool): State<PgPool>,
+    Extension(limits): Extension<Limits>,
     headers: HeaderMap,
     JsonBody(submission): JsonBody<Submission>,
 ) -> Result<(StatusCode, HeaderMap, Json<Value>), ApiError> {
@@ -111,7 +114,7 @@ pub async fn create(
         return Err(ApiError::invalid("prompt must be 1 to 10000 characters."));
     }
 
-    let mut tx = lock_key(&pool, key, principal.user_id).await?;
+    let mut tx = lock_user(&pool, principal.user_id).await?;
     // ponytail: the first membership is the target; add a selector when users join more workspaces.
     let (workspace, role): (i64, String) = sqlx::query_as(
         "SELECT workspace_id, role FROM workspace_members WHERE user_id = $1 \
@@ -132,7 +135,7 @@ pub async fn create(
         prompt: &prompt,
         retry_of: None,
     };
-    let (id, replay) = submit(&mut tx, new).await?;
+    let (id, replay) = submit(&mut tx, new, limits.submit_per_minute).await?;
     tx.commit().await?;
 
     let row = find(&pool, principal.user_id, id).await?;
@@ -148,13 +151,14 @@ pub struct Empty {}
 pub async fn retry(
     principal: Principal,
     State(pool): State<PgPool>,
+    Extension(limits): Extension<Limits>,
     Path(source): Path<String>,
     headers: HeaderMap,
     JsonBody(Empty {}): JsonBody<Empty>,
 ) -> Result<(StatusCode, HeaderMap, Json<Value>), ApiError> {
     let key = idempotency_key(&headers)?;
     let source = parse(&source, "task_").ok_or(ApiError::NOT_FOUND)?;
-    let mut tx = lock_key(&pool, key, principal.user_id).await?;
+    let mut tx = lock_user(&pool, principal.user_id).await?;
     // Shared lock: `prune` cannot delete the source before the retry points at it.
     let (task, workspace, role, state, prompt): (i64, i64, String, String, String) = sqlx::query_as(
         "SELECT t.id, t.workspace_id, m.role, t.state, coalesce(t.description, '') FROM tasks t \
@@ -183,7 +187,7 @@ pub async fn retry(
         prompt: &prompt,
         retry_of: Some(task),
     };
-    let (id, replay) = submit(&mut tx, new).await?;
+    let (id, replay) = submit(&mut tx, new, limits.submit_per_minute).await?;
     tx.commit().await?;
 
     let row = find(&pool, principal.user_id, id).await?;
@@ -202,15 +206,10 @@ fn idempotency_key(headers: &HeaderMap) -> Result<&str, ApiError> {
         ))
 }
 
-/// One submission at a time per user and key, so a concurrent repeat waits and replays.
-async fn lock_key(
-    pool: &PgPool,
-    key: &str,
-    user: i64,
-) -> Result<Transaction<'static, Postgres>, ApiError> {
+/// One submission at a time per user, so a concurrent repeat replays and the rate limit holds.
+async fn lock_user(pool: &PgPool, user: i64) -> Result<Transaction<'static, Postgres>, ApiError> {
     let mut tx = pool.begin().await?;
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, $2))")
-        .bind(key)
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('submit', $1))")
         .bind(user)
         .execute(&mut *tx)
         .await?;
@@ -234,7 +233,11 @@ struct NewTask<'a> {
 }
 
 /// Records a queued task with its dispatch intent, or replays the one this key already made.
-async fn submit(conn: &mut PgConnection, new: NewTask<'_>) -> Result<(Uuid, HeaderMap), ApiError> {
+async fn submit(
+    conn: &mut PgConnection,
+    new: NewTask<'_>,
+    per_minute: i64,
+) -> Result<(Uuid, HeaderMap), ApiError> {
     let earlier: Option<(Vec<u8>, Uuid)> = sqlx::query_as(
         "SELECT k.request_digest, t.public_id FROM idempotency_keys k \
          JOIN tasks t ON t.id = k.task_id \
@@ -255,6 +258,16 @@ async fn submit(conn: &mut PgConnection, new: NewTask<'_>) -> Result<(Uuid, Head
             axum::http::HeaderValue::from_static("true"),
         );
         return Ok((id, replay));
+    }
+
+    let recent: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM tasks WHERE owner_id = $1 AND created_at > now() - interval '1 minute'",
+    )
+    .bind(new.user)
+    .fetch_one(&mut *conn)
+    .await?;
+    if recent >= per_minute {
+        return Err(ApiError::RATE_LIMITED);
     }
 
     let id = Uuid::now_v7();

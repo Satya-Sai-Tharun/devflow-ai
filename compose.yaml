@@ -31,6 +31,8 @@ services:
       # Outside the URL, so any character works.
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       # No value: passed through only when set in the shell or .env.
+      DEVFLOW_SUBMIT_LIMIT_PER_MINUTE:
+      DEVFLOW_STREAM_LIFETIME_SECONDS:
       DEVFLOW_RETAIN_OUTBOX_DELIVERED_DAYS:
       DEVFLOW_RETAIN_OUTBOX_DEAD_LETTER_DAYS:
       DEVFLOW_RETAIN_OUTPUTS_DAYS:
@@ -58,6 +60,7 @@ services:
     environment:
       DEVFLOW_DATABASE_URL: postgres://${POSTGRES_USER:?Set POSTGRES_USER in .env}@postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env}
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      DEVFLOW_TASK_DEADLINE_SECONDS:
     depends_on:
       postgres:
         condition: service_healthy

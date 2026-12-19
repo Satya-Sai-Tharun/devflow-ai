@@ -1,6 +1,6 @@
 FROM rust:1.100-slim-bookworm AS build
 WORKDIR /src
-COPY backend/Cargo.toml backend/Cargo.lock ./
+COPY backend/Cargo.toml backend/Cargo.lock backend/build.rs ./
 COPY backend/src ./src
 COPY backend/migrations ./migrations
 COPY backend/tests ./tests
