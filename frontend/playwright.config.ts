@@ -7,6 +7,8 @@ export default defineConfig({
   testDir: "./e2e",
   globalSetup: "./e2e/setup.ts",
   workers: 1,
+  // The first task of a run also waits for the worker to start.
+  expect: { timeout: 15_000 },
   use: { baseURL: "http://127.0.0.1:8765" },
   webServer: {
     command:

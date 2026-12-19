@@ -18,7 +18,7 @@ test("the gate shows its facts apart from the agent's words, and approving resum
   await expect(panel).toContainText("Written by the agent, not verified");
   await panel.getByRole("button", { name: "Approve" }).click();
   await expect(header(page)).toContainText("Completed");
-  await expect(page.getByText("You approved this request.")).toBeVisible();
+  await expect(page.getByText(/^Approved by you at /)).toBeVisible();
 });
 
 test("rejecting fails the task, and retrying makes a new linked one", async ({ page }) => {
@@ -43,4 +43,11 @@ test("a gate decided elsewhere is not decided twice", async ({ page, context }) 
   await expect(header(other)).toContainText("Failed");
   await page.getByRole("button", { name: "Approve" }).click();
   await expect(header(page)).toContainText("Failed");
+});
+
+test("cancelling a task with an open gate leaves focus on the page, not nowhere", async ({ page }) => {
+  await page.getByRole("button", { name: "Cancel task" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel task" }).click();
+  await expect(header(page)).toContainText("Cancelled");
+  await expect(page.locator("main h1")).toBeFocused();
 });

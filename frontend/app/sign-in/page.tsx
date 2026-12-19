@@ -21,7 +21,9 @@ export default function SignIn() {
     } catch (caught) {
       const failure = asFailure(caught);
       // One message for every 401: it never says which half was wrong.
-      setError(failure.status === 401 ? new ApiFailure(401, failure.code, "Username or password is wrong.") : failure);
+      const say = (message: string) => new ApiFailure(failure.status, failure.code, message);
+      if (failure.status === 401) setError(say("Username or password is wrong."));
+      else setError(failure.code === "network" && !navigator.onLine ? say("You're offline.") : failure);
       setBusy(false);
     }
   }

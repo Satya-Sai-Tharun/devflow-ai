@@ -36,7 +36,7 @@ fn api() -> Router {
 }
 
 async fn call(method: &str, path: &str) -> (Response<()>, String) {
-    let app = web::attach(api(), &export(Some("sha256-abc\n"))).unwrap();
+    let app = web::attach(api(), &export(Some("index.html sha256-abc\n"))).unwrap();
     let request = Request::builder()
         .method(method)
         .uri(path)
@@ -77,6 +77,77 @@ async fn hashed_assets_are_cached_for_good() {
     );
     let (missing, _) = call("GET", "/_next/static/none.js").await;
     assert_eq!(value(&missing, "cache-control"), "no-cache");
+}
+
+#[tokio::test]
+async fn a_revalidated_asset_stays_cached_for_good() {
+    let app = web::attach(api(), &export(Some("index.html sha256-abc\n"))).unwrap();
+    let get = |since: Option<String>| {
+        let mut request = Request::builder().uri("/_next/static/a.js");
+        if let Some(since) = since {
+            request = request.header(header::IF_MODIFIED_SINCE, since);
+        }
+        app.clone().oneshot(request.body(Body::empty()).unwrap())
+    };
+    let first = get(None).await.unwrap();
+    let modified = first.headers()[header::LAST_MODIFIED]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let second = get(Some(modified)).await.unwrap();
+    assert_eq!(second.status().as_u16(), 304);
+    assert_eq!(
+        second.headers()[header::CACHE_CONTROL],
+        "public, max-age=31536000, immutable"
+    );
+}
+
+#[tokio::test]
+async fn each_page_allows_only_its_own_inline_scripts() {
+    let dir = export(Some("index.html sha256-abc\ntask/index.html sha256-def\n"));
+    let app = web::attach(api(), &dir).unwrap();
+    for (path, expected) in [
+        ("/", "script-src 'self' 'sha256-abc';"),
+        ("/task/?id=x", "script-src 'self' 'sha256-def';"),
+        ("/_next/static/a.js", "script-src 'self';"),
+        ("/nope", "script-src 'self';"),
+    ] {
+        let request = Request::builder().uri(path).body(Body::empty()).unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        let policy = response.headers()[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap();
+        assert!(policy.contains(expected), "{path}: {policy}");
+    }
+}
+
+#[tokio::test]
+async fn a_precompressed_file_is_sent_to_a_client_that_takes_it() {
+    let dir = export(Some("index.html sha256-abc\n"));
+    fs::write(dir.join("_next/static/a.js.gz"), "zipped").unwrap();
+    let app = web::attach(api(), &dir).unwrap();
+    let request = Request::builder()
+        .uri("/_next/static/a.js")
+        .header(header::ACCEPT_ENCODING, "gzip")
+        .body(Body::empty())
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    assert_eq!(response.headers()[header::CONTENT_ENCODING], "gzip");
+    assert_eq!(response.headers()[header::VARY], "accept-encoding");
+}
+
+#[test]
+fn a_bad_web_directory_fails_before_anything_listens() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_devflow-api"))
+        .env("DEVFLOW_DATABASE_URL", "postgres://x:x@127.0.0.1:1/x")
+        .env("DEVFLOW_API_PORT", "58799")
+        .env("DEVFLOW_WEB_DIR", "no-such-directory")
+        .output()
+        .unwrap();
+    let log = String::from_utf8_lossy(&output.stdout);
+    assert!(!output.status.success());
+    assert!(log.contains("index.html is missing"), "{log}");
+    assert!(!log.contains("listening"), "{log}");
 }
 
 #[tokio::test]
@@ -122,11 +193,16 @@ async fn a_broken_export_is_refused() {
     let without_hashes = export(None);
     let error = web::attach(api(), &without_hashes).err().unwrap();
     assert!(error.to_string().contains("csp-hashes.txt"));
-    let without_index = export(Some("sha256-abc\n"));
+    let without_index = export(Some("index.html sha256-abc\n"));
     fs::remove_file(without_index.join("index.html")).unwrap();
     let error = web::attach(api(), &without_index).err().unwrap();
     assert!(error.to_string().contains("index.html"));
-    for bad in ["md5-abc", "sha256-a'; script-src *", "sha256-a b"] {
+    for bad in [
+        "index.html md5-abc",
+        "index.html sha256-a'; script-src *",
+        "index.html sha256-a b",
+        "sha256-abc",
+    ] {
         assert!(web::attach(api(), &export(Some(bad))).is_err(), "{bad}");
     }
 }

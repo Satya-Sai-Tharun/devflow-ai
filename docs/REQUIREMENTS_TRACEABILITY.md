@@ -206,7 +206,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | Frontend: each state renders; keyboard navigation and focus; accessible names; reduced-motion respected; responsive layouts; SSE reconnect reconciliation. Automated accessibility checks. |
 | **Evidence required** | Component/E2E test output; accessibility check results |
 | **Milestone** | 4, extended in 6 |
-| **Evidence status** | Partial: Vitest tests in `frontend/lib/` and `frontend/components/` (state labels, stream reconnect, expiry) and browser tests in `frontend/e2e/` (empty, completed, approval, rejected, cancelled, sign-in errors, keyboard shortcuts, focus, 320 px width, phone decision bar). Loading and offline states have no browser test; reduced motion is not tested; no automated accessibility checker ran |
+| **Evidence status** | Partial: Vitest tests in `frontend/lib/` and `frontend/components/` (state labels, stream reconnect, expiry) and browser tests in `frontend/e2e/` (empty, completed, approval, rejected, cancelled, sign-in errors, keyboard shortcuts, focus, 320 px width, phone decision and cancel bars, offline sign-in). Loading states and the task page's offline state have no browser test; reduced motion is not tested; no automated accessibility checker ran |
 
 ---
 

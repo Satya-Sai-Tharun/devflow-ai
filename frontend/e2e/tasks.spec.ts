@@ -84,3 +84,16 @@ test("a session that ended does not cost the prompt", async ({ page, context }) 
   await page.getByRole("button", { name: "Start task" }).click();
   await expect(page.getByTestId("prompt")).toHaveText("Written before the session ended");
 });
+
+test("leaving by Back keeps the draft, and discarding really drops it", async ({ page }) => {
+  await page.getByRole("link", { name: "New task" }).first().click();
+  const prompt = page.getByLabel("Describe the work");
+  await prompt.fill("Half written");
+  await page.goBack();
+  await expect(page).toHaveURL(/8765\/$/);
+  await page.goForward();
+  await expect(prompt).toHaveValue("Half written");
+  await page.getByRole("navigation").getByRole("link", { name: "New task" }).click();
+  await page.getByRole("button", { name: "Discard" }).click();
+  await expect(prompt).toHaveValue("");
+});

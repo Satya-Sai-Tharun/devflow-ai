@@ -457,10 +457,29 @@ pub async fn list(
         .last()
         .filter(|_| has_more)
         .map(|row| public("task_", row.public_id));
+    // A finished list row must not look passed when its checks failed.
+    let done: Vec<Uuid> = rows
+        .iter()
+        .filter(|row| row.state == "completed")
+        .map(|row| row.public_id)
+        .collect();
+    let verdicts: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT DISTINCT ON (t.public_id) t.public_id, e.payload->>'verification_status' \
+         FROM task_events e JOIN tasks t ON t.id = e.task_id \
+         WHERE t.public_id = ANY($1) AND e.event_type = 'task.completed' \
+             AND e.payload->>'verification_status' IN ('passed', 'failed') \
+         ORDER BY t.public_id, e.seq DESC",
+    )
+    .bind(&done)
+    .fetch_all(&pool)
+    .await?;
     let items: Vec<Value> = rows
         .iter()
         .map(|row| {
             let mut item = summary(row);
+            let verdict = verdicts.iter().find(|(id, _)| *id == row.public_id);
+            item["result"] =
+                json!(verdict.map(|(_, status)| json!({"verification": {"status": status}})));
             let preview: Option<String> = row
                 .prompt
                 .as_ref()

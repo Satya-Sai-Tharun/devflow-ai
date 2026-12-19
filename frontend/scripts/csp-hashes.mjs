@@ -12,10 +12,11 @@ export function inlineScriptHashes(html) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const out = process.argv[2];
-  const hashes = new Set();
+  const lines = new Set();
   for (const file of readdirSync(out, { recursive: true })) {
     if (!file.endsWith(".html")) continue;
-    for (const hash of inlineScriptHashes(readFileSync(join(out, file), "utf8"))) hashes.add(hash);
+    const page = file.replaceAll("\\", "/");
+    for (const hash of inlineScriptHashes(readFileSync(join(out, file), "utf8"))) lines.add(`${page} ${hash}`);
   }
-  writeFileSync(join(out, "csp-hashes.txt"), [...hashes].sort().join("\n") + "\n");
+  writeFileSync(join(out, "csp-hashes.txt"), [...lines].sort().join("\n") + "\n");
 }

@@ -21,9 +21,9 @@ export function ConnectionNote({ state, seenAt, onReconnect }: { state: Connecti
     );
   }
   return (
-    <span role="status" className="inline-flex flex-wrap items-center gap-2 text-xs font-medium text-neutral">
+    <span className="inline-flex flex-wrap items-center gap-2 text-xs font-medium text-neutral">
       <WifiOff aria-hidden="true" className="size-4" />
-      Offline. Showing the state from {seenAt ? shortTime(seenAt) : "earlier"}.
+      <span role="alert">Offline. Showing the state from {seenAt ? shortTime(seenAt) : "earlier"}.</span>
       <button type="button" className={button.secondary} onClick={onReconnect}>
         Reconnect
       </button>

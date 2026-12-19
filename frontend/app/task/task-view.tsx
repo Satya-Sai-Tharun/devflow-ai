@@ -11,7 +11,7 @@ import { follow, type Change, type Connection } from "../../lib/follow";
 import { reasonText } from "../../lib/reasons";
 import { isTerminal, statusOf, type Task } from "../../lib/tasks";
 import { clean } from "../../lib/text";
-import { fullTime } from "../../lib/time";
+import { fullTime, shortTime } from "../../lib/time";
 import { ApprovalPanel } from "./approval-panel";
 import { ConnectionNote } from "./connection";
 import { Timeline } from "./timeline";
@@ -36,7 +36,19 @@ export function TaskView({ id, missing }: { id: string; missing: React.ReactNode
   const stream = useRef<ReturnType<typeof follow>>(undefined);
   const retryKey = useRef<string>(undefined);
   const [decided, setDecided] = useState<string>();
-  const expired = useCallback(() => void stream.current?.refresh(), []);
+  const expired = useCallback(() => {
+    setDecided("This request expired. The task failed with reason approval expired.");
+    void stream.current?.refresh();
+  }, []);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const acted = useRef(false);
+
+  // An action often removes or disables the button that had focus.
+  useEffect(() => {
+    if (busy || !acted.current) return;
+    acted.current = false;
+    if (document.activeElement === document.body) heading.current?.focus();
+  }, [busy]);
 
   useEffect(() => {
     const followed = follow(id, {
@@ -59,9 +71,16 @@ export function TaskView({ id, missing }: { id: string; missing: React.ReactNode
     };
   }, [id, url]);
 
+  const title = useCallback((element: HTMLHeadingElement | null) => {
+    heading.current = element;
+    takeFocus(element);
+  }, []);
+
   async function act(run: () => Promise<unknown>) {
     setBusy(true);
+    acted.current = true;
     setActionError(undefined);
+    setDecided(undefined);
     try {
       await run();
     } catch (error) {
@@ -86,7 +105,7 @@ export function TaskView({ id, missing }: { id: string; missing: React.ReactNode
         if (failure.code !== "conflict_approval_not_pending" && failure.code !== "conflict_task_terminal") throw failure;
         throw new ApiFailure(failure.status, failure.code, "This request expired or changed. Review the current state.", failure.requestId);
       }
-      setDecided(decision === "approve" ? "You approved this request." : "You rejected this request.");
+      setDecided(`${decision === "approve" ? "Approved" : "Rejected"} by you at ${shortTime(new Date().toISOString())}.`);
     });
 
   const retry = () =>
@@ -108,6 +127,8 @@ export function TaskView({ id, missing }: { id: string; missing: React.ReactNode
   const view = statusOf(task);
   const cancelling = view.label === "Cancelling";
   const cancellable = !isTerminal(task.status) && !cancelling;
+  // The decision has its own bar, and two would cover each other.
+  const barred = task.status === "failed" || (cancellable && !task.pending_approval);
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
@@ -115,7 +136,7 @@ export function TaskView({ id, missing }: { id: string; missing: React.ReactNode
         Back to tasks
       </Link>
       <div data-testid="task-header" className="flex flex-wrap items-center gap-3">
-        <h1 ref={takeFocus} tabIndex={-1} className="sr-only">
+        <h1 ref={title} tabIndex={-1} className="sr-only">
           Task
         </h1>
         <StatusBadge {...view} />
@@ -148,7 +169,7 @@ export function TaskView({ id, missing }: { id: string; missing: React.ReactNode
       ) : null}
 
       {actionError ? <ErrorNote error={actionError} /> : null}
-      {decided ? (
+      {decided && !task.pending_approval ? (
         <p role="status" className="text-sm font-medium">
           {decided}
         </p>
@@ -164,7 +185,7 @@ export function TaskView({ id, missing }: { id: string; missing: React.ReactNode
       ) : null}
       <StatePanel task={task} cancelling={cancelling} />
 
-      <div data-action-bar={task.status === "failed" || undefined} className={`flex flex-wrap gap-2 ${task.status === "failed" ? actionBar : ""}`}>
+      <div data-action-bar={barred || undefined} className={`flex flex-wrap gap-2 ${barred ? actionBar : ""}`}>
         {task.status === "failed" ? (
           <button type="button" className={button.primary} disabled={busy} onClick={retry}>
             {busy ? <Spinner /> : null}

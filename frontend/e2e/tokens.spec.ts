@@ -53,3 +53,18 @@ test("after copying, the dialog closes without a question", async ({ page, conte
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("listitem").filter({ hasText: "ci" })).toContainText("Write");
 });
+
+test("copying works where the clipboard API is missing, and focus survives a revoke", async ({ page }) => {
+  // Plain HTTP on a host other than localhost has no navigator.clipboard.
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true }));
+  await page.getByRole("button", { name: "Create token" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("plain");
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await dialog.getByRole("button", { name: "Copy" }).click();
+  await expect(dialog.getByRole("button", { name: "Copied" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Revoke" }).click();
+  await dialog.getByRole("button", { name: "Revoke token" }).click();
+  await expect(page.getByRole("heading", { name: "Access tokens" })).toBeFocused();
+});

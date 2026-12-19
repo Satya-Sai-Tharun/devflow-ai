@@ -34,3 +34,19 @@ test("the theme choice survives a reload and a task link keeps its query", async
   await page.goto("/task?id=x");
   await expect(page).toHaveURL(/\/task\/\?id=x$/);
 });
+
+test("a sign-out that never reached the server says so and stays", async ({ page }) => {
+  await page.goto("/sign-in/?next=%2Fsettings%2F");
+  await signIn(page, createUser());
+  await page.route("**/api/v1/session", (route) => route.abort());
+  await page.getByRole("main").getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByText("You are still signed in.")).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/$/);
+});
+
+test("signing in while offline says so", async ({ page, context }) => {
+  await page.goto("/sign-in/");
+  await context.setOffline(true);
+  await signIn(page, "nobody");
+  await expect(page.getByText("You're offline.")).toBeVisible();
+});

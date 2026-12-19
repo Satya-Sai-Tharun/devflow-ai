@@ -18,6 +18,13 @@
   window.addEventListener("pageshow", function (event) {
     if (event.persisted) window.location.reload();
   });
+  // Another tab changed the choice.
+  window.addEventListener("storage", function (event) {
+    if (event.key !== KEY) return;
+    choice = event.newValue === "light" || event.newValue === "dark" ? event.newValue : "system";
+    apply();
+    window.dispatchEvent(new window.Event(KEY));
+  });
   window.devflowTheme = {
     get: function () {
       return choice;
