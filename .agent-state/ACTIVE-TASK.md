@@ -6,7 +6,7 @@
 
 ## Verification on 2026-12-19 (SSE-003)
 - `backend/tests/listener.rs`: with the deadline disabled, `a_client_that_stops_reading_is_dropped` failed; with it, `cargo test --test listener` gave 2 passed, 0 failed.
-- On a throwaway PostgreSQL 17 container: `cargo test -- --include-ignored` in `backend/` and `cli/` (exit without a failed test), `cargo clippy --all-targets -- -D warnings` in both; `cargo fmt --check` after formatting the new test; `serve` started and answered `/healthz`.
+- On a throwaway PostgreSQL 17 container: `cargo test -- --include-ignored` in `backend/` (1 + 0 + 8 + 2 + 1 + 3 + 3 + 29 + 0 passed) and `cli/` (2 + 5 passed), `cargo clippy --all-targets -- -D warnings` in both; `cargo fmt --check` after formatting the new test; `serve` started and answered `/healthz`.
 - Not run: CI on GitHub; a stalled event stream against a running server; the load test again with the new socket wrapper.
 
 ## Previous task: REVIEW-LOAD-001
