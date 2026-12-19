@@ -42,7 +42,7 @@
 | MVP API contract | `docs/API_CONTRACTS.md` §4.1 | **Accepted** | Milestone 3 | `project_id` **removed**; no project entity or project-scoped endpoint in the MVP. Workspace tenancy supplies isolation |
 | Health / readiness | `docs/API_CONTRACTS.md` §9.4 | **Accepted** | Milestone 4 | Public `/healthz` and `/readyz` outside `/api/v1`; readiness reports dependency failure honestly; `/metrics` internal or token-gated |
 | Model provider strategy and spend controls | [0005](docs/decisions/0005-model-provider-strategy.md) | **Proposed — not binding** | Milestone 5 | Hosted-provider permission, concrete spend limits, and the local model/hardware baseline remain open. **Mock remains the default; hosted stays disabled** |
-| Data retention and privacy | [0006](docs/decisions/0006-data-retention-and-privacy.md) | **Accepted** | Before any content is stored | Windows accepted; no raw prompts or replies; erasure keeps the anonymised decision fact. No retention job exists; `SR-23` is not started |
+| Data retention and privacy | [0006](docs/decisions/0006-data-retention-and-privacy.md) | **Accepted** | Before any content is stored | Windows accepted; no raw prompts or replies; erasure keeps the anonymised decision fact. A manual `devflow-api prune` enforces the windows; `SR-23` is partial (no erasure) |
 | Tool execution sandbox | [0009](docs/decisions/0009-tool-execution-sandbox.md) | **Proposed — not binding** | Milestone 7 | Sandbox implementation, egress rules, approval-required operations, and resource ceilings remain open. **Tool permissions stay server-enforced and absence of an allow rule stays denial** |
 
 **Standing restrictions while 0005 and 0009 remain Proposed:** mock inference is the default for tests and CI; hosted providers are disabled by default; secrets are never logged; tool permissions are server-enforced and absence of an allow rule means denial; **an expired approval permits no action.**
@@ -61,12 +61,12 @@
 - Minimal CI added on 2026-12-18 (`.github/workflows/ci.yml`); it has not run yet.
 - The documentation validator ([`tools/validate-docs.ps1`](tools/validate-docs.ps1)) is a job in that workflow.
 
-**Current status:** The Rust API and the agent graph are on `dev` (latest commits not pushed). CI has not run yet, so Milestone 1 is not complete.
+**Current status:** The Rust API, CLI, worker and agent graph are on `dev` (latest commits not pushed). CI has not run yet, so Milestone 1 is not complete.
 
 **Exit:** Reproducible setup and baseline checks.
 
 ## Milestone 2 — Core task domain
-Partly started: the lifecycle transition function (`backend/src/task.rs`) and the core tables (`backend/migrations/0003_core_tasks.sql`) exist. The API submits, reads, lists, cancels and approves tasks; no worker runs them, and retry semantics are not built.
+Partly started: the lifecycle transition function (`backend/src/task.rs`) and the core tables (`backend/migrations/0003_core_tasks.sql`) exist. The API submits, reads, lists, cancels and approves tasks, and the worker runs them; retry semantics are not built.
 
 - Resolve the schema gaps listed in `docs/reviews/2026-12-18-architecture-gaps.md`.
 - Implement task model and explicit lifecycle transition function.
@@ -77,7 +77,7 @@ Partly started: the lifecycle transition function (`backend/src/task.rs`) and th
 **Exit:** Domain rules are test-covered and independent of web/CLI presentation.
 
 ## Milestone 3 — API contract and Rust CLI
-Partly started: session sign-in, personal access tokens, task submit, read, list, cancel and approval, and the Rust CLI in `cli/` (branch `feature/cli`, not merged) exist. The CLI does not stream events yet.
+Partly started: session sign-in, personal access tokens, task submit, read, list, cancel and approval, and the Rust CLI in `cli/`, including `devflow watch`, exist. The exit criterion is met for the CLI; no dashboard exists.
 
 - Implement task submission, read, cancellation, and approval API contracts as appropriate.
 - Submission persists task and dispatch intent, then returns `202 Accepted`.
@@ -100,7 +100,7 @@ Partly started: session sign-in, personal access tokens, task submit, read, list
 **Exit:** Core flows work against the shared API contract on web and on each of the four platforms.
 
 ## Milestone 5 — Durable background execution and orchestration
-Partly started: `agent/` has the staged graph with PostgreSQL checkpoints and a mock adapter, and a worker (2026-12-19) that claims outbox rows, runs the graph, pauses at approval gates, expires overdue ones, and honours cancellation. Not built: a Compose service for the worker, retries as new attempts, bounded concurrency beyond one job at a time, real models. No item below is complete.
+Partly started: `agent/` has the staged graph with PostgreSQL checkpoints and a mock adapter, and a worker (2026-12-19) that claims outbox rows, runs the graph, pauses at approval gates, expires overdue ones, and honours cancellation. Compose starts the worker. It runs a fixed, **Proposed** number of job threads (4) with a bounded shutdown (`feature/worker-concurrency`, not committed). Not built: retries as new attempts, real models. No item below is complete.
 
 - Choose and document queue, transactional dispatch/outbox, retry, and recovery design.
 - Add worker lifecycle and bounded concurrency.
@@ -110,7 +110,7 @@ Partly started: `agent/` has the staged graph with PostgreSQL checkpoints and a 
 **Exit:** API submission is decoupled from graph execution and worker recovery behavior is tested.
 
 ## Milestone 6 — SSE and human approval
-Partly started: `GET /api/v1/tasks/{task_id}/events` replays and polls stored events with re-authorization, and `devflow watch` follows it; cancel and approval endpoints exist. No progress events, dashboard or `task.snapshot` event yet (`docs/API_CONTRACTS.md` § 4.3).
+Partly started: `GET /api/v1/tasks/{task_id}/events` sends a `task.snapshot` on connect, replays and polls stored events with re-authorization, resumes from the `Last-Event-ID` header or a `last_event_id` query parameter, and caps open streams per process and per user; `devflow watch` follows it; cancel and approval endpoints exist. No progress events, dashboard or write deadline yet (`docs/API_CONTRACTS.md` § 4.3).
 
 - Publish task progress and lifecycle events.
 - Add event IDs, reconnect behavior, snapshot reconciliation, and authorization.

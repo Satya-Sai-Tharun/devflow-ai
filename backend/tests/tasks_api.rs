@@ -876,7 +876,8 @@ impl Events {
     }
 }
 
-/// Opens `{task}/events`. An error reply is returned as `Err`.
+/// Opens `{task}/events` (`task?query` puts the query on that URL) and checks that the first
+/// event is a `task.snapshot` equal to `GET {task}`. An error reply is returned as `Err`.
 async fn stream(
     app: &Router,
     credential: &str,
@@ -888,7 +889,12 @@ async fn stream(
     } else {
         header::COOKIE
     };
-    let mut request = Request::get(format!("{task}/events")).header(name, credential);
+    let (task, query) = task.split_once('?').unwrap_or((task, ""));
+    let path = format!(
+        "{task}/events{}{query}",
+        if query.is_empty() { "" } else { "?" }
+    );
+    let mut request = Request::get(path).header(name, credential);
     if let Some(last) = last {
         request = request.header("last-event-id", last);
     }
@@ -908,10 +914,18 @@ async fn stream(
             body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
         });
     }
-    let events = Events {
+    let mut events = Events {
         body,
         buffer: String::new(),
     };
+    let (id, name, snapshot) = events.next().await.expect("no task.snapshot");
+    assert_eq!((id, name.as_str()), (None, "task.snapshot"));
+    assert!(snapshot.get("seq").is_none() && snapshot.get("event_id").is_none());
+    assert_eq!(snapshot["event"], "task.snapshot");
+    let got = read(app, credential, task).await;
+    for (field, value) in got.as_object().unwrap() {
+        assert_eq!(&snapshot[field], value, "{field}");
+    }
     Ok((parts.headers, events))
 }
 
@@ -988,6 +1002,61 @@ async fn a_bad_last_event_id_asks_for_a_snapshot(pool: PgPool) {
         assert!(data["reason"].is_string());
         assert!(data.get("seq").is_none());
     }
+}
+
+/// Pruning takes all of a task's events at once, so a resume never skips a gap silently.
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_pruned_last_event_id_asks_for_a_snapshot(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    let task = submit(&app, &cookie, "k1").await;
+    cancel(&app, &cookie, &task).await;
+    exec(
+        &pool,
+        "UPDATE tasks SET finished_at = now() - interval '100 days'",
+    )
+    .await;
+    let windows = devflow_api::retention::Windows::default();
+    devflow_api::retention::prune(&pool, &windows, true, 100)
+        .await
+        .unwrap();
+    assert_eq!(count(&pool, "task_events").await, 0);
+
+    let (_, mut events) = stream(&app, &cookie, &task, Some("2")).await.ok().unwrap();
+    let events = events.all().await;
+    assert_eq!(events.len(), 1);
+    assert_eq!(
+        (&events[0].0, events[0].1.as_str()),
+        (&None, "snapshot_required")
+    );
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn the_query_resumes_too_but_the_header_wins(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    let task = submit(&app, &cookie, "k1").await;
+    cancel(&app, &cookie, &task).await;
+
+    let resume = format!("{task}?last_event_id=2");
+    let (_, mut events) = stream(&app, &cookie, &resume, None).await.ok().unwrap();
+    assert_eq!(ids(&events.all().await), [3, 4]);
+
+    let bad = format!("{task}?last_event_id=abc");
+    let (_, mut events) = stream(&app, &cookie, &bad, None).await.ok().unwrap();
+    let events = events.all().await;
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].1, "snapshot_required");
+
+    let (_, mut events) = stream(&app, &cookie, &bad, Some("2")).await.ok().unwrap();
+    assert_eq!(ids(&events.all().await), [3, 4]);
+    let (_, mut events) = stream(&app, &cookie, &resume, Some("abc"))
+        .await
+        .ok()
+        .unwrap();
+    assert_eq!(events.all().await[0].1, "snapshot_required");
 }
 
 #[sqlx::test]
@@ -1084,21 +1153,47 @@ async fn a_stream_ends_when_its_grant_does(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn open_streams_are_capped_and_a_dropped_one_frees_its_slot(pool: PgPool) {
+    use devflow_api::events::{STREAM_LIMIT, USER_STREAM_LIMIT};
     let app = http::router(pool.clone());
-    let cookie = signed_in(&pool, &app, "alice").await;
-    let task = submit(&app, &cookie, "k1").await;
-
-    let mut open = Vec::new();
-    for _ in 0..devflow_api::events::STREAM_LIMIT {
-        open.push(stream(&app, &cookie, &task, None).await.ok().unwrap());
+    let mut users = Vec::new();
+    for n in 0..STREAM_LIMIT / USER_STREAM_LIMIT {
+        let cookie = signed_in(&pool, &app, &format!("user{n}")).await;
+        let task = submit(&app, &cookie, "k1").await;
+        users.push((cookie, task));
     }
-    let refused = stream(&app, &cookie, &task, None).await.err().unwrap();
-    assert_eq!(refused.status, StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(refused.body["error"]["code"], "service_unavailable");
-    assert_eq!(refused.body["error"]["retryable"], true);
+    let refused = |reply: Reply| {
+        assert_eq!(reply.status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(reply.body["error"]["code"], "service_unavailable");
+        assert_eq!(reply.body["error"]["retryable"], true);
+    };
 
+    // One user at their cap does not block another.
+    let (alice, alice_task) = &users[0];
+    let mut open = Vec::new();
+    for _ in 0..USER_STREAM_LIMIT {
+        open.push(stream(&app, alice, alice_task, None).await.ok().unwrap());
+    }
+    refused(stream(&app, alice, alice_task, None).await.err().unwrap());
+    let (bob, bob_task) = &users[1];
+    let (_, mut events) = stream(&app, bob, bob_task, None).await.ok().unwrap();
+    assert_eq!(events.next().await.unwrap().0, Some(1));
+    drop(events);
     open.pop();
-    let (_, mut events) = stream(&app, &cookie, &task, None).await.ok().unwrap();
+    let (_, mut events) = stream(&app, alice, alice_task, None).await.ok().unwrap();
+    assert_eq!(events.next().await.unwrap().0, Some(1));
+    open.push((Default::default(), events));
+
+    // Every user at their cap fills the process.
+    for (cookie, task) in &users[1..] {
+        for _ in 0..USER_STREAM_LIMIT {
+            open.push(stream(&app, cookie, task, None).await.ok().unwrap());
+        }
+    }
+    let late = signed_in(&pool, &app, "late").await;
+    let late_task = submit(&app, &late, "k1").await;
+    refused(stream(&app, &late, &late_task, None).await.err().unwrap());
+    open.pop();
+    let (_, mut events) = stream(&app, &late, &late_task, None).await.ok().unwrap();
     assert_eq!(events.next().await.unwrap().0, Some(1));
 }
 

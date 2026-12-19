@@ -45,7 +45,7 @@ Capture:
 - Avoid expensive effects on frequently updated panels.
 
 ## Server cost and native app measures
-Record these once the features exist; no targets are set and none has been load tested:
+Record these once the features exist; no targets are set and none has been measured:
 - Resident memory and CPU of the API and worker, idle and under load.
 - Container image size.
 - App download size and cold start time on each platform.
@@ -53,3 +53,29 @@ Record these once the features exist; no targets are set and none has been load 
 
 ## Benchmark protocol
 Record runtime, OS, hardware, dependency versions, workload, concurrency, warm/cold status, duration, percentiles, and command. Compare results before and after a change. Report p50/p95/p99 and error rates. Test a representative workload; do not use a single local request as proof of production performance.
+
+## Measurements
+
+### API reads and submission, local, 2026-12-19
+
+These are **local** results from one development machine, with the load generator on the same machine. They are not production performance.
+
+| Scenario | Virtual users | Requests/s | p50 | p95 | p99 | Errors |
+|---|---:|---:|---:|---:|---:|---:|
+| `POST /api/v1/tasks` | 10 | 2,008 | 4.72 ms | 5.84 ms | 7.22 ms | 0 of 120,560 |
+| `POST /api/v1/tasks` | 50 | 2,049 | 23.61 ms | 28.6 ms | 35.65 ms | 0 of 122,978 |
+| `GET /api/v1/tasks/{task_id}` | 10 | 6,570 | 1.39 ms | 1.94 ms | 2.46 ms | 0 of 394,241 |
+| `GET /api/v1/tasks/{task_id}` | 50 | 6,542 | 7.36 ms | 9.1 ms | 11.05 ms | 0 of 392,586 |
+| `GET /api/v1/tasks` (20 per page) | 10 | 7,170 | 1.26 ms | 1.82 ms | 2.33 ms | 0 of 430,236 |
+| `GET /api/v1/tasks` (20 per page) | 50 | 7,218 | 6.6 ms | 8.51 ms | 10.95 ms | 0 of 433,162 |
+
+- Environment: Windows 11 Home, AMD Ryzen 7 260, Docker Desktop (engine 29.6.2) with 16 CPUs and 7.4 GiB; release build of the API at commit `597b36b`; PostgreSQL 17.11 with default settings; database pool of 10 connections; k6 2.4.0 on the same Compose network.
+- Workload: one user, one bearer token, no pause between requests, 60 s per row, run in the order submit, get, list, so reads ran with about 243,000 tasks stored. `get` reads the same task every time. No warm-up was run or excluded.
+- **The worker was not running**, so this measures acceptance only: nothing consumed the outbox. Login, the event stream, cancellation and approval were not measured.
+- Every row is inside the p95 budgets above (200 ms for database reads and submission).
+
+Command, against a throwaway Compose project (it creates tasks), once per `MODE` (`submit`, `get`, `list`) and `VUS` (`10`, `50`), with `TOKEN` holding a write token:
+
+```bash
+docker run --rm -i --network devflow-loadtest_default -e TOKEN -e MODE=submit -e VUS=10 grafana/k6:latest run - < tools/loadtest.js
+```

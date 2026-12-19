@@ -12,9 +12,10 @@ import pytest
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
+from devflow_agent import worker
 from devflow_agent.checkpoint import postgres_checkpointer
 from devflow_agent.graph import MockModel, Step, build_graph
-from devflow_agent.worker import claim, connect, lock_task, run, run_once, start, sweep
+from devflow_agent.worker import claim, connect, lock_task, run, run_once, serve, start, sweep
 from tests.test_postgres import URL, needs_database
 
 MIGRATIONS = Path(__file__).resolve().parents[2] / "backend" / "migrations"
@@ -492,8 +493,13 @@ def test_a_cancel_intent_ends_a_task_whose_worker_died(url: str, conn: psycopg.C
     )
 
     assert work(url, conn)
+    # Until its lease runs out, the dead worker cannot be told from a slow one.
+    assert one(conn, "SELECT state FROM tasks") == "running"
+    conn.execute("UPDATE outbox SET lease_expires_at = now() - interval '1 second'")
+    conn.execute("UPDATE outbox SET next_attempt_at = now()")
+    assert work(url, conn) and work(url, conn) and not work(url, conn)
     assert one(conn, "SELECT state FROM tasks") == "cancelled"
-    assert one(conn, "SELECT status FROM outbox WHERE intent_type = 'cancel'") == "delivered"
+    assert rows(conn, "SELECT DISTINCT status FROM outbox") == [("delivered",)]
     assert one(conn, "SELECT count(*) FROM checkpoints") == 0
 
 
@@ -559,3 +565,96 @@ def test_a_step_longer_than_the_lease_keeps_it(url: str, conn: psycopg.Connectio
     assert len(model.executed) == 1
     assert one(conn, "SELECT state FROM tasks") == "completed"
     assert one(conn, "SELECT status, lease_owner FROM outbox") == ("delivered", "worker-1")
+
+
+class Held(MockModel):
+    """Its first step waits until the test lets it go."""
+
+    def __init__(self, steps: list[Step]) -> None:
+        super().__init__(steps)
+        self.entered, self.release = threading.Event(), threading.Event()
+
+    def execute(self, step: Step) -> str:
+        self.entered.set()
+        assert self.release.wait(30)
+        return super().execute(step)
+
+
+def test_a_cancel_claimed_while_another_thread_runs_the_task_waits_for_it(
+    url: str, conn: psycopg.Connection
+) -> None:
+    task = seed(conn)
+    model = Held([Step("one"), Step("two")])
+
+    def first() -> None:
+        with connect(url) as own, postgres_checkpointer(url) as saver:
+            run_once(url, own, build_graph(model, saver), "thread-a")
+
+    a = threading.Thread(target=first)
+    a.start()
+    try:
+        assert model.entered.wait(30)
+        conn.execute("UPDATE tasks SET cancel_requested_at = now()")
+        conn.execute(
+            "INSERT INTO outbox (task_id, intent_type, max_attempts) VALUES (%s, 'cancel', 1)",
+            (task,),
+        )
+        with postgres_checkpointer(url) as saver:
+            assert run_once(url, conn, build_graph(MockModel([]), saver), "thread-b")
+        # Thread A is still mid-step: nothing has acknowledged the cancel yet.
+        assert one(conn, "SELECT state FROM tasks") == "running"
+        cancel = "SELECT status, attempt_count FROM outbox WHERE intent_type = 'cancel'"
+        assert one(conn, cancel) == ("pending", 0)
+    finally:
+        model.release.set()
+        a.join(timeout=30)
+    assert not a.is_alive()
+
+    assert [step.description for step in model.executed] == ["one"]
+    assert one(conn, "SELECT state, terminal_reason FROM tasks") == (
+        "cancelled",
+        "cancelled_by_request",
+    )
+    assert one(conn, "SELECT outcome FROM task_attempts") == "cancelled"
+    conn.execute("UPDATE outbox SET next_attempt_at = now()")
+    assert work(url, conn)
+    assert one(conn, cancel)[0] == "delivered"
+    assert one(conn, "SELECT count(*) FROM task_events WHERE event_type = 'task.cancelled'") == 1
+
+
+def test_serve_runs_jobs_on_several_threads(url: str, conn: psycopg.Connection) -> None:
+    for _ in range(3):
+        seed(conn)
+    stop, result = threading.Event(), []
+    loop = threading.Thread(target=lambda: result.append(serve(url, stop, 2, 30)))
+    loop.start()
+    try:
+        deadline = time.monotonic() + 30
+        while rows(conn, "SELECT DISTINCT state FROM tasks") != [("completed",)]:
+            assert time.monotonic() < deadline, "the threads never ran the tasks"
+            time.sleep(0.2)
+    finally:
+        stop.set()
+        loop.join(timeout=40)
+    assert result == [True]
+
+
+def test_serve_stops_every_thread_when_one_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fails(url: str, stop: threading.Event) -> None:
+        raise psycopg.OperationalError("down")
+
+    monkeypatch.setattr(worker, "run", fails)
+    stop = threading.Event()
+    assert not serve("unused", stop, threads=2, join_seconds=5)
+    assert stop.is_set()
+
+
+def test_serve_gives_up_on_a_stuck_thread_after_the_bound(monkeypatch: pytest.MonkeyPatch) -> None:
+    stuck = threading.Event()
+    monkeypatch.setattr(worker, "run", lambda url, stop: stuck.wait(30))
+    stop = threading.Event()
+    stop.set()
+    began = time.monotonic()
+    serve("unused", stop, threads=2, join_seconds=0.5)
+    assert time.monotonic() - began < 5
+    stuck.set()

@@ -4,7 +4,7 @@
 
 > **Repository reality:** A Rust (Axum, SQLx) foundation exists under `backend/` with health and readiness routes migrations for the checkpoint and core task tables. The orchestrator is a LangGraph graph in Python ([ADR 0013](decisions/0013-python-langgraph-agent.md)). Today there is only a LangGraph graph in `agent/` with a mock adapter and PostgreSQL checkpoints; no running worker or API connection, and no tool gateway. A paused task is resumed with `resume()`, which rejects an incomplete decision, and closed with `expire_if_overdue()`; neither authorizes the approver. The Rust sketches below describe shapes, not the code in `agent/`.
 >
-> Numeric values and technology choices that the owner has not approved are explicitly marked **Proposed** or **Unresolved decision**. No performance benchmark is reported for this project.
+> Numeric values and technology choices that the owner has not approved are explicitly marked **Proposed** or **Unresolved decision**. No agent runtime benchmark is reported for this project.
 
 ## 1. Status and scope
 
@@ -951,7 +951,7 @@ Struck-through rows are resolved by an Accepted ADR. Each remaining row needs an
 | **Whether hosted providers are permitted at all** | Affects cost, privacy, availability risk, and what "free-first" means in practice | §4, §13 of this document |
 | ~~Approval timeout policy~~ **Resolved** (ADR 0010) | Expiry moves the task to `failed`; default window 24 hours. Notification remains open | §9 of this document |
 | **Routing/fallback policy** (§13.2, §13.3) | Determines cost, comparability, and failure behavior | §13 of this document |
-| ~~Retention/privacy for checkpoints, logs, prompts, and results~~ **Resolved** (ADR 0006) | Windows accepted; legal hold, operator access and regulatory obligations remain open. No retention job exists | [`DATABASE.md`](DATABASE.md), [`SECURITY.md`](SECURITY.md) |
+| ~~Retention/privacy for checkpoints, logs, prompts, and results~~ **Resolved** (ADR 0006) | Windows accepted; legal hold, operator access and regulatory obligations remain open. `devflow-api prune` enforces the windows when run (DATABASE.md § 9.6) | [`DATABASE.md`](DATABASE.md), [`SECURITY.md`](SECURITY.md) |
 
 Additionally, [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §12 lists the remaining architecture decisions, including the sandbox choice, which this document depends on but does not own.
 

@@ -1,10 +1,61 @@
 # Active Task
 
-**Task ID:** WORKER-001
-**Status:** Implemented and checked locally; merged into `dev` at the owner's request, not pushed.
-**Branch/base:** `feature/worker` from `dev` at `c742aac`.
-**Objective:** A Python worker that runs accepted tasks through the LangGraph graph, writing PostgreSQL directly (plan: `docs/superpowers/plans/2026-12-19-worker.md`; ADR 0013 amendment of 2026-12-19).
-**Scope exclusions:** a Compose worker service and Python Dockerfile, real models, tools, retries as new attempts, commit, merge, push.
+**Task ID:** REVIEW-LOAD-001
+**Status:** Committed on `feature/worker-concurrency`; not merged, not pushed.
+**Objective:** Task 4 of `docs/superpowers/plans/2026-12-19-pending-work.md`: a review of the batch and a local load test.
+
+The pending-work batch is six commits on stacked branches above `dev`: milestone status, stream completion, retention, worker concurrency, two Compose fixes, load test. This record is committed on top.
+
+## Verification on 2026-12-19 (REVIEW-LOAD-001)
+- A reviewer subagent reviewed `224b9cf..9f3640a` read-only: no defect of medium severity or higher, two low findings, both fixed in `597b36b`. The `security-review` skill was not run on this batch, and the two commits after `9f3640a` were not reviewed.
+- Load test of task reads and submission: results, setup and limits in `docs/PERFORMANCE.md`.
+- Compose run on a throwaway project: with 300 tasks queued, the worker was stopped with 4 running; it exited 0 in under 1 s with none left running, and after a restart all 300 completed with no error line in its log. The mock model's steps are short, so a step outlasting the 30 s wait was not exercised.
+- `docker compose config` shows a `DEVFLOW_RETAIN_*_DAYS` value from the env file reaching the backend; unset ones stay unset.
+- Not run: CI on GitHub.
+
+## Previous task: WORKER-002
+**Task ID:** WORKER-002
+**Status:** Committed at `9f3640a`.
+**Branch/base:** `feature/worker-concurrency` from `7e6a5fe`.
+**Objective:** Task 3 of `docs/superpowers/plans/2026-12-19-pending-work.md`: job threads with a bounded shutdown; a `cancel` job confirms only when no other job of the task holds a live lease.
+**Scope exclusions:** retries as new attempts, real models, commit, merge, push.
+
+## Verification on 2026-12-19 (WORKER-002)
+- Tests written first. The race test (thread A mid-step, thread B claims the `cancel` job) failed with the code unchanged: B confirmed `cancelled` while A was still running. The `serve` tests first failed at import.
+- After: on the throwaway PostgreSQL 17 container, with `0001` to `0006` applied to `devflow_test`, `uv run pytest -q` in `agent/` gave 53 passed; `uv run ruff check .`, `uv run ruff format --check .` and `uv run pyright` clean.
+- Behaviour change: a cancel of a task whose worker died is confirmed only after that worker's lease expires; `test_a_cancel_intent_ends_a_task_whose_worker_died` now expires the lease first.
+- Job threads (4), shutdown wait (30 s) and the cancel deferral (`BACKOFF_SECONDS`) are **Proposed** values.
+- Not run: CI on GitHub; a Compose run; the Rust tests (no Rust file changed).
+
+## Previous task: RETENTION-001
+**Status:** Implemented and checked locally; not committed at the time.
+**Branch/base:** `feature/retention` from `47a78b1`.
+**Objective:** Task 2 of `docs/superpowers/plans/2026-12-19-pending-work.md`: `devflow-api prune`, a dry run unless `--apply` (`docs/DATABASE.md` § 9.6).
+**Scope exclusions:** erasure, the per-task event cap, session and token cleanup, scheduling, commit, merge, push.
+
+## Verification on 2026-12-19 (RETENTION-001)
+- Tests written first: `backend/tests/retention.rs` (3 tests) and `a_pruned_last_event_id_asks_for_a_snapshot` in `tasks_api.rs`. Before the module existed, `cargo test --no-run` failed: `devflow_api::retention` unresolved.
+- After: on the throwaway PostgreSQL 17 container, with `devflow_test` dropped and recreated empty, `cargo test -- --include-ignored` in `backend/` (1 + 0 + 8 + 1 + 3 + 3 + 29 passed) and `cli/` (2 + 5 passed); `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` in both.
+- `devflow watch` of a pruned task: the new step in `cli/tests/cli.rs` failed first ("the event stream dropped before the task finished"); `watch` now also ends successfully on a terminal `task.snapshot` with nothing after it.
+- Mutation check: with checkpoints matched on the unhyphenated ID, both retention database tests failed; restored.
+- `cargo run -- prune` and `prune --apply` on the migrated `devflow_test`: counts printed, one `retention.pruned` audit row; `DEVFLOW_RETAIN_TASKS_DAYS=0` and `prune --force` exit 1. `devflow_test` was then dropped and recreated empty.
+- Not run: CI on GitHub; a large data set; a run interrupted part-way.
+
+## Previous task: SSE-002
+**Status:** Committed at `47a78b1`.
+**Branch/base:** `feature/stream-completion` from `dev` at `40f7983`, on top of its own commit `9c0c79a`.
+**Objective:** Task 1 of `docs/superpowers/plans/2026-12-19-pending-work.md`: `task.snapshot` at connect, a `last_event_id` query parameter, a per-user stream cap, and a decision on the write deadline.
+**Scope exclusions:** progress events, stream rate limits, event retention, commit, merge, push.
+
+## Verification on 2026-12-19 (SSE-002)
+- Tests written first. The stream test helper now requires a first `task.snapshot` without `id`, `seq` or `event_id` that equals `GET /api/v1/tasks/{task_id}`. With the code unchanged, `cargo test --test tasks_api -- --include-ignored` gave 21 passed, 7 failed, all 7 at that check.
+- After the implementation, on the throwaway PostgreSQL 17 container: `cargo test -- --include-ignored` in `backend/` (1 + 0 + 8 + 1 + 3 + 28 passed) and `cli/` (2 + 5 passed); `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` in both.
+- New tests: the query parameter resumes and the header wins over it, in both directions; one user at the per-user cap does not block another, a dropped stream frees its per-user slot, and every user at their cap fills the process cap.
+- The write deadline is not built: a timer inside the stream cannot fire while hyper has stopped polling the body for a stalled client (`docs/API_CONTRACTS.md` § 4.3).
+- Not run: CI on GitHub; a real stalled TCP client.
+
+## Previous task: WORKER-001
+Merged into `dev` at the owner's request, not pushed. Branch/base: `feature/worker` from `dev` at `c742aac`. Objective: a Python worker that runs accepted tasks through the LangGraph graph, writing PostgreSQL directly (plan: `docs/superpowers/plans/2026-12-19-worker.md`; ADR 0013 amendment of 2026-12-19).
 
 ## Verification on 2026-12-19 (Tasks 2 and 3)
 - Tests written first. With the new tests in place and the code unchanged, `uv run pytest` in `agent/` could not import `sweep` from `devflow_agent.worker`, and `tests/test_graph.py` had 2 failures (approval ID not UUIDv7; no `[approval]` switch).
@@ -20,7 +71,7 @@
 - Compose check, project `devflow-fixcheck`, password `p#w/d@x%41z`, host ports 55433 and 58000: the worker ran as `10001:10001` with no published port and logged that it was waiting; after `migrate`, `create-user`, `devflow login` and `submit`, the task was `completed` within 3 s with 0 worker restarts. That project's containers, images and volume were removed.
 - Not run: CI on GitHub; a heartbeat connection lost mid-step.
 
-## Previous task
+## Earlier task
 SSE-001 is merged into `dev`.
 
 ## Handoff

@@ -716,7 +716,7 @@ Changed on 2026-12-18 by [`decisions/0012`](decisions/0012-rust-backend-and-taur
 
 ## 9. Retention, deletion and privacy
 
-**The windows below were accepted by the owner on 2026-12-18** ([`decisions/0006`](decisions/0006-data-retention-and-privacy.md)). This is not legal advice. Raw prompts and model replies are not retained, and erasure keeps the anonymised decision fact. No retention or erasure job exists yet; legal hold, operator access and regulatory obligations remain open.
+**The windows below were accepted by the owner on 2026-12-18** ([`decisions/0006`](decisions/0006-data-retention-and-privacy.md)). This is not legal advice. Raw prompts and model replies are not retained, and erasure keeps the anonymised decision fact. `devflow-api prune` (§9.6) enforces the windows when an operator runs it; no erasure job exists. Legal hold, operator access and regulatory obligations remain open.
 
 ### 9.1 Data classification
 
@@ -752,7 +752,7 @@ Classification uses the vocabulary from [`decisions/0006`](decisions/0006-data-r
 
 **Pruning `task_events` must never break replay correctness.** A client whose `Last-Event-ID` has been pruned must receive the `snapshot_required` signal (`docs/API_CONTRACTS.md` §7.6) and re-fetch `GET /api/v1/tasks/{task_id}` rather than silently receiving a stream with a gap. Test this path explicitly.
 
-**No retention job exists.** These windows describe a job to be implemented, not a running process; it requires an owner decision, a documented procedure, and tests.
+These windows are enforced by `devflow-api prune` (§9.6), which nothing runs on a schedule. The per-task `task_events` cap is not built.
 
 ### 9.3 Deletion and erasure procedure (Proposed)
 
@@ -781,6 +781,21 @@ Classification uses the vocabulary from [`decisions/0006`](decisions/0006-data-r
 - Pruning writes an audit event and nulls the reference rather than deleting the step row, preserving that the step ran, its duration, and its outcome.
 - Checkpoint pruning is not queue delivery: `SPEC.md` states that checkpoints support graph recovery but do not by themselves guarantee reliable queue delivery.
 
+### 9.6 The prune command
+
+`devflow-api prune` is a dry run that prints a count per step and table; `devflow-api prune --apply` deletes. Nothing runs it automatically. Each window is a `DEVFLOW_RETAIN_*_DAYS` setting (`.env.example`) defaulting to §9.2; a value under 1 day, or an outputs window longer than the task window, is refused. Under Compose, `compose.yaml` passes each through to the backend when it is set in the shell or `.env`; otherwise the default applies. A task ages from `finished_at`, which only a terminal task has, so a `queued`, `running`, `needs_approval` or `blocked` task loses nothing however old it is. In order, each step in batches of 500 with a commit and a 60-second statement timeout per batch:
+
+| Step | Deleted when | What happens |
+|---|---|---|
+| `outbox_delivered`, `outbox_dead_letter` | `delivered_at` or `dead_lettered_at` older than 7 or 90 days, and the task is terminal | Rows deleted |
+| `outputs` | Task finished more than 30 days ago | `checkpoints`, `checkpoint_blobs` and `checkpoint_writes` rows whose `thread_id` is the task's hyphenated `public_id` are deleted; `task_steps.outputs_ref` and `outputs_summary` are set to null and the step row is kept |
+| `events` | 90 days | All of a task's `task_events` in one statement, so a resume with a pruned `Last-Event-ID` gets `snapshot_required`, never a stream with a gap |
+| `steps` | 180 days | `task_steps` rows |
+| `tasks` | 365 days | `DELETE FROM tasks`: its attempts, transitions, approvals, `idempotency_keys` and anything left cascade in that one statement, which is the only way attempts go. `audit_events` rows that name the task stay |
+| `audit` | `occurred_at` older than 730 days | `audit_events` rows |
+
+With `--apply`, one `audit_events` row (`retention.pruned`, actor `system`) records the counts and windows and nothing else. A dry run counts each step against the current rows, so its `tasks` counts include rows an earlier step would delete first. Erasure (§9.3), the per-task event cap, `tasks.request_payload_ref` content, and session and token cleanup are not done. A run that fails part-way keeps the batches already committed and writes no audit row.
+
 ## 10. Backup, restore and recovery
 
 **No backup exists.** There is no provisioned database, no backup job, no WAL archiving configuration, no snapshot schedule, and no restore drill in this repository. Everything below is a **requirement** with **Proposed** values.
@@ -807,7 +822,7 @@ A restore rewinds time, so everything that depends on "now" must be re-derived r
 
 ## 11. Performance considerations
 
-No latency target is met until it is **measured**; [`PERFORMANCE.md`](PERFORMANCE.md) is authoritative for budgets and the benchmark protocol, and `PROJECT_CONTEXT.md` records that no performance number has ever been measured for this project.
+No latency target is met until it is **measured**; [`PERFORMANCE.md`](PERFORMANCE.md) is authoritative for budgets and the benchmark protocol, where the only measurement so far is a local load test of API reads and submission.
 
 ### 11.1 Expected hot paths
 
@@ -858,12 +873,12 @@ None may be resolved implicitly in code, and none is resolved by this document. 
 | 2 | **Migration tool** | **ACCEPTED 2026-12-18** | **SQLx migrations** (§8.5) |
 | 3 | **Tenancy model** | **ACCEPTED 2026-10-13** | **A workspace is the isolation boundary, with an owning user.** `tasks.workspace_id` is non-null and every query is scoped by it; a client never supplies it. See [`decisions/0003`](decisions/0003-auth-and-tenancy.md). Roles are `owner`, `member`, `viewer` (ADR 0015). |
 | 4 | **Row-level security** | **Open** | Whether RLS is adopted in addition to application-level scoping. If used, every table needs policies and every pooled connection needs correct workspace context — a misconfiguration leaks across workspaces. Not required for the MVP; application-level scoping is the accepted mechanism |
-| 5 | **Retention windows** | **ACCEPTED 2026-12-18** | §9.2 ([`decisions/0006`](decisions/0006-data-retention-and-privacy.md)). The job that enforces them is not built |
+| 5 | **Retention windows** | **ACCEPTED 2026-12-18** | §9.2 ([`decisions/0006`](decisions/0006-data-retention-and-privacy.md)), enforced by the manual `devflow-api prune` (§9.6) |
 | 6 | **Audit append-only, with or without legal hold** | **Partly open** | Erasure anonymises the decision fact (ADR 0006); legal hold is undecided |
 | 7 | **Primary-key strategy** | **ACCEPTED 2026-10-13** | **Internal `bigint` identity primary key plus a separate public UUIDv7 `public_id`.** The internal key is never exposed. See §3.1 and [`decisions/0008`](decisions/0008-database-identity-and-migrations.md) |
 | 8 | **Request/result payload storage** | **Open** | Inline `jsonb` vs object storage by reference vs hybrid by size threshold. Affects backup size, restore time, deletion completeness (§9.3), and retention scope |
 | 9 | **Redis usage** | **DEFERRED 2026-10-13** | **Redis is not required for correctness** and is not used in the first implementation. Anything later placed in Redis must stay reconstructible from PostgreSQL (§2.2). See [`decisions/0002`](decisions/0002-durable-job-dispatch.md) |
-| 10 | **Checkpoint storage** | **ACCEPTED 2026-12-18** | PostgreSQL, with tables owned by SQLx migrations ([`decisions/0014`](decisions/0014-agent-checkpoint-storage.md)). Pruning (§9.5) is not built |
+| 10 | **Checkpoint storage** | **ACCEPTED 2026-12-18** | PostgreSQL, with tables owned by SQLx migrations ([`decisions/0014`](decisions/0014-agent-checkpoint-storage.md)). Pruned by `devflow-api prune` (§9.6) |
 | 11 | **Read replica for reporting** | **Open** | Determines whether long analytical queries can be isolated from the task API |
 | 12 | **Backup RPO/RTO and drill cadence** | **Open** | The §10 values, or owner-specified. An untested restore is not a recovery plan |
 
