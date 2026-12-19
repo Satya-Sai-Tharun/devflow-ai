@@ -893,11 +893,19 @@
           "requested_at",
           "expires_at",
           "scope",
-          "summary"
+          "summary",
+          "detail"
         ],
         "properties": {
           "approval_id": {
             "type": "string"
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The whole of what would be allowed, written by the model; `null` for who may not read\nthe prompt."
           },
           "expires_at": {
             "type": "string"

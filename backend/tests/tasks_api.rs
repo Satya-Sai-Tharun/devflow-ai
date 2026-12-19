@@ -1860,3 +1860,33 @@ async fn a_completed_task_with_an_answer_returns_it_as_the_summary(pool: PgPool)
         list.body
     );
 }
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn approval_content_is_shown_only_to_those_who_may_read_the_prompt(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let alice = signed_in(&pool, &app, "alice").await;
+    let task = submit(&app, &alice, "k1").await;
+    gate(&pool, &task, "1 hour").await;
+    exec(&pool, "UPDATE approvals SET detail = 'the file content'").await;
+
+    let got = read(&app, &alice, &task).await;
+    assert_eq!(got["pending_approval"]["detail"], "the file content");
+    let list = send(&app, "GET", "/api/v1/tasks", Some(&alice), None, None).await;
+    assert!(
+        !list.body.to_string().contains("file content"),
+        "{}",
+        list.body
+    );
+    // A viewer of someone else's task: no prompt, and no content of what it wants to do.
+    let bob = signed_in(&pool, &app, "bob").await;
+    exec(
+        &pool,
+        "INSERT INTO workspace_members (workspace_id, user_id, role) \
+         SELECT t.workspace_id, u.id, 'viewer' FROM tasks t, users u WHERE u.username = 'bob'",
+    )
+    .await;
+    let got = read(&app, &bob, &task).await;
+    assert_eq!(got["pending_approval"]["detail"], Value::Null, "{got}");
+    assert!(!got.to_string().contains("file content"), "{got}");
+}

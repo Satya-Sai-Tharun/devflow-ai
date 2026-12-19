@@ -381,6 +381,7 @@ async fn answers_and_model_calls_age_out(pool: PgPool) {
     for task in [&old, &month, &recent] {
         for sql in [
             "UPDATE tasks SET answer = 'a' WHERE id = $1",
+            "UPDATE approvals SET detail = 'd' WHERE task_id = $1",
             "INSERT INTO model_calls (task_id, attempt_id, kind, provider, model, input_tokens, \
              output_tokens, duration_ms, outcome) SELECT id, current_attempt_id, 'plan', \
              'ollama', 'm', 1, 1, 1, 'ok' FROM tasks WHERE id = $1",
@@ -410,4 +411,11 @@ async fn answers_and_model_calls_age_out(pool: PgPool) {
     );
     assert_eq!(get(&done, "outputs.tasks"), 2);
     assert_eq!(get(&done, "steps.model_calls"), 1);
+    assert_eq!(get(&done, "outputs.approvals"), 2);
+    let kept: Vec<i64> =
+        sqlx::query_scalar("SELECT task_id FROM approvals WHERE detail IS NOT NULL")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(kept, [recent.id]);
 }

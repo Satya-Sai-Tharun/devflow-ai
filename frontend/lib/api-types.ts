@@ -279,6 +279,11 @@ export interface components {
         };
         PendingApproval: {
             approval_id: string;
+            /**
+             * @description The whole of what would be allowed, written by the model; `null` for who may not read
+             *     the prompt.
+             */
+            detail: string | null;
             expires_at: string;
             requested_at: string;
             scope: string;

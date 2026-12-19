@@ -87,7 +87,8 @@ def digest(call: ToolCall) -> str:
 
 def wrap(tool: str, output: str) -> str:
     """A tool result as data: no "<" of its own, so it cannot end the delimiter."""
-    body = output[:MAX_OUTPUT_CHARS].replace("<", "&lt;")
+    # NUL goes too: the checkpoint store refuses it.
+    body = output[:MAX_OUTPUT_CHARS].replace("\x00", "").replace("<", "&lt;")
     return f'<untrusted-tool-result tool="{tool}">\n{body}\n</untrusted-tool-result>'
 
 

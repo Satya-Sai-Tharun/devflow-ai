@@ -66,6 +66,9 @@ services:
       DEVFLOW_OLLAMA_MODEL:
       # Inside the container, Ollama on this machine is not at 127.0.0.1.
       DEVFLOW_OLLAMA_URL: ${DEVFLOW_OLLAMA_URL:-http://host.docker.internal:11434}
+      # The runner stays outside Compose: only it may call Docker.
+      DEVFLOW_RUNNER_URL:
+      DEVFLOW_RUNNER_TOKEN:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:

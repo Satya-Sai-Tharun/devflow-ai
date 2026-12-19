@@ -59,6 +59,7 @@ export function ApprovalPanel({ gate, busy, onDecide, onExpired }: Props) {
         </p>
       ) : null}
       <AgentText>{gate.summary}</AgentText>
+      {gate.detail ? <AgentText>{gate.detail}</AgentText> : null}
       <label className="block text-sm font-medium">
         Reason (optional)
         <input value={reason} maxLength={REASON_LIMIT} onChange={(event) => setReason(event.target.value)} className={`${field} mt-1 h-11`} />

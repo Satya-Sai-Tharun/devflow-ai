@@ -216,7 +216,19 @@ def build_graph(
             ok, source = tools.run(
                 state.get("sandbox", ""), read, new=not state.get("used_sandbox")
             )
-            extra = {"used_sandbox": True}
+            extra = {
+                "used_sandbox": True,
+                "invocations": [
+                    {
+                        "tool": "read_file",
+                        "digest": gateway.digest(read),
+                        "outcome": "success" if ok else "error",
+                        "ms": 0,
+                    }
+                ],
+            }
+            if ok and "\x00" in source:
+                ok, source = False, "the script holds a NUL character"
             if not ok or len(source.encode()) >= gateway.MAX_CONTENT_BYTES:
                 seen = gateway.wrap(name, source if not ok else "the script is over 64 KiB")
                 return {**counted, **extra, "observations": [*observations, seen]}

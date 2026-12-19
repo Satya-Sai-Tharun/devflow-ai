@@ -93,6 +93,8 @@ enum Act {
     ClearOutputs,
     /// Keeps the task, drops the model's answer (ADR 0006).
     ClearAnswer,
+    /// Keeps the decision, drops the content that was shown for it (ADR 0006).
+    ClearDetail,
     /// Rows the task delete takes with it by cascade.
     Count,
 }
@@ -149,6 +151,11 @@ pub async fn prune(
                     ClearOutputs,
                 ),
                 ("tasks", "id = ANY($1) AND answer IS NOT NULL", ClearAnswer),
+                (
+                    "approvals",
+                    "task_id = ANY($1) AND detail IS NOT NULL",
+                    ClearDetail,
+                ),
             ],
         ),
         // One batch holds every event of its tasks: a partial gap would replay silently.
@@ -216,6 +223,9 @@ pub async fn prune(
                     ),
                     (ClearAnswer, true) => {
                         format!("UPDATE {table} SET answer = NULL WHERE {filter}")
+                    }
+                    (ClearDetail, true) => {
+                        format!("UPDATE {table} SET detail = NULL WHERE {filter}")
                     }
                     _ => format!("SELECT count(*) FROM {table} WHERE {filter}"),
                 };
