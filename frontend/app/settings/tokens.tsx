@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { button, card, CopyButton, Dialog, ErrorNote, field, Skeleton, Spinner } from "../../components/ui";
 import { api, ApiFailure, asFailure } from "../../lib/api";
 import { clean } from "../../lib/text";
@@ -34,6 +34,15 @@ export function Tokens() {
   const [leaving, setLeaving] = useState(false);
   const [revoking, setRevoking] = useState<Token>();
   const [now, setNow] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const revoked = useRef(false);
+
+  // Revoking removes the button the dialog would give focus back to.
+  useEffect(() => {
+    if (!revoked.current || revoking) return;
+    revoked.current = false;
+    heading.current?.focus();
+  }, [tokens, revoking]);
 
   const load = useCallback(async () => {
     try {
@@ -86,14 +95,15 @@ export function Tokens() {
   const revoke = (token: Token) =>
     void run(async () => {
       await api(`${URL}/${token.token_id}`, { method: "DELETE" });
-      setRevoking(undefined);
       await load();
+      revoked.current = true;
+      setRevoking(undefined);
     });
 
   return (
     <section aria-labelledby="tokens" className="mt-8">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="tokens" className="text-lg font-semibold">
+        <h2 id="tokens" ref={heading} tabIndex={-1} className="text-lg font-semibold">
           Access tokens
         </h2>
         <button type="button" className={button.secondary} onClick={() => setCreating(true)}>

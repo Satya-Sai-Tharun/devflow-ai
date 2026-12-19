@@ -41,7 +41,7 @@ This is a design baseline, not a claim that controls are already implemented or 
 - Protect health and operational endpoints appropriately.
 
 ## Web app
-- The API serves the exported files with a content security policy: scripts from the same origin plus the hash of each inline script the build lists, no framing, no plugins (`backend/src/web.rs`, `backend/tests/web.rs`). Styles may be inline.
+- The API serves the exported files with a content security policy: scripts from the same origin plus, on each page, the hashes of that page's own inline scripts as the build lists them, no framing, no plugins (`backend/src/web.rs`, `backend/tests/web.rs`). Styles may be inline.
 - Paths under `/api/` never fall back to a page. HSTS belongs to whatever terminates TLS.
 
 ## Native clients

@@ -75,7 +75,6 @@ test("a dropped or expired stream resumes from the last event", async () => {
   expect(Source.all).toHaveLength(2);
   expect(Source.all[0].closed).toBe(true);
   expect(last().url).toBe("/api/v1/tasks/task_1/events?last_event_id=3");
-  expect(connections).toContain("reconnecting");
 });
 
 test("five failures in a row mean offline, and Reconnect tries again", async () => {
@@ -86,10 +85,48 @@ test("five failures in a row mean offline, and Reconnect tries again", async () 
     await vi.advanceTimersByTimeAsync(40_000);
   }
   expect(connections.at(-1)).toBe("offline");
-  expect(Source.all).toHaveLength(5);
   stream.reconnect();
   await flush();
-  expect(Source.all).toHaveLength(6);
+  expect(connections.at(-1)).toBe("reconnecting");
+});
+
+test("offline keeps trying quietly, and comes back by itself", async () => {
+  start();
+  await flush();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    last().onerror?.();
+    await vi.advanceTimersByTimeAsync(40_000);
+  }
+  const tried = Source.all.length;
+  const said = connections.length;
+  last().onerror?.();
+  await vi.advanceTimersByTimeAsync(31_000);
+  expect(Source.all.length).toBeGreaterThan(tried);
+  expect(connections.slice(said).every((state) => state === "offline")).toBe(true);
+  last().onopen?.();
+  expect(connections.at(-1)).toBe("live");
+});
+
+test("an expired stream is replaced without saying a word", async () => {
+  start();
+  await flush();
+  last().onopen?.();
+  const said = connections.length;
+  last().emit("task.stream_error", { code: "stream_expired", retryable: true });
+  await flush();
+  expect(Source.all).toHaveLength(2);
+  expect(connections.slice(said)).toEqual([]);
+});
+
+test("a stream that closes as the task finishes is not called a reconnect", async () => {
+  start();
+  await flush();
+  last().onopen?.();
+  current = task("completed", "2026-01-01T00:00:02Z");
+  last().onerror?.();
+  await flush();
+  expect(connections.at(-1)).toBe("ended");
+  expect(connections).not.toContain("reconnecting");
 });
 
 test("a finished task ends the stream instead of reconnecting", async () => {

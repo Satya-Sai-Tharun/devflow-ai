@@ -63,12 +63,24 @@ export function follow(id: string, handlers: Handlers) {
     clearTimeout(timer);
   }
 
+  // A stream also closes when the task ends, so ask before calling it a reconnect.
+  async function dropped() {
+    close();
+    if (stopped) return;
+    await refresh().catch(() => {});
+    retry();
+  }
+
   function retry() {
     close();
     if (stopped) return;
     if (task && isTerminal(task.status)) return handlers.onConnection("ended");
     failures += 1;
-    if (failures >= ATTEMPTS) return handlers.onConnection("offline");
+    if (failures >= ATTEMPTS) {
+      // Keep looking, quietly: a short outage must not leave the page stale for good.
+      timer = setTimeout(connect, 30_000);
+      return handlers.onConnection("offline");
+    }
     handlers.onConnection("reconnecting");
     const delay = Math.min(30_000, 1000 * 2 ** (failures - 1)) * (0.75 + Math.random() / 2);
     timer = setTimeout(connect, delay);
@@ -91,16 +103,18 @@ export function follow(id: string, handlers: Handlers) {
     opened.onopen = () => {
       handlers.onConnection("live");
     };
-    opened.onerror = () => retry();
+    opened.onerror = () => void dropped();
     opened.addEventListener("task.snapshot", (event) => {
       failures = 0;
       accept(JSON.parse(event.data) as Task);
     });
     opened.addEventListener("snapshot_required", () => void refresh().catch(() => {}));
     opened.addEventListener("task.stream_error", (event) => {
-      // An old stream is expected to expire; it is not a failure in a row.
-      if ((JSON.parse(event.data) as { code: string }).code === "stream_expired") failures = 0;
-      retry();
+      // An old stream is expected to expire: replace it without a word.
+      if ((JSON.parse(event.data) as { code: string }).code !== "stream_expired") return retry();
+      failures = 0;
+      close();
+      void connect();
     });
     for (const name of EVENTS) {
       opened.addEventListener(name, (event) => {

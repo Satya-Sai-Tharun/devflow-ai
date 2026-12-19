@@ -1,21 +1,33 @@
 "use client";
 
 import { LogOut } from "lucide-react";
-import { api } from "../lib/api";
-import { button } from "./ui";
+import { useState } from "react";
+import { api, ApiFailure, asFailure } from "../lib/api";
+import { button, ErrorNote } from "./ui";
 
 export function SignOut({ className = button.secondary }: { className?: string }) {
+  const [error, setError] = useState<ApiFailure>();
+
   async function signOut() {
-    // A failed request still leaves: the full page load drops everything held in memory.
-    await api("/api/v1/session", { method: "DELETE" }).catch(() => {});
+    setError(undefined);
+    try {
+      await api("/api/v1/session", { method: "DELETE" });
+    } catch (caught) {
+      const failure = asFailure(caught);
+      // 401 means the session is already gone. Anything else leaves it alive, so say so.
+      if (failure.status !== 401) return setError(failure);
+    }
     // A full load on purpose: nothing held in memory survives a change of session.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign("/sign-in/");
   }
   return (
-    <button type="button" className={className} onClick={signOut}>
-      <LogOut aria-hidden="true" className="size-4" />
-      Sign out
-    </button>
+    <>
+      {error ? <ErrorNote error={error} title="Sign-out failed. You are still signed in." /> : null}
+      <button type="button" className={className} onClick={signOut}>
+        <LogOut aria-hidden="true" className="size-4" />
+        Sign out
+      </button>
+    </>
   );
 }

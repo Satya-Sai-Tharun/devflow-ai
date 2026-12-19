@@ -1,5 +1,5 @@
 /** Task shapes from the API (docs/API_CONTRACTS.md § 4) and what the UI derives from them. */
-export type TaskItem = { task_id: string; status: string; created_at: string; updated_at: string; prompt_preview: string | null };
+export type TaskItem = { task_id: string; status: string; created_at: string; updated_at: string; prompt_preview: string | null; result: { verification: { status: string } } | null };
 
 export type Approval = { approval_id: string; requested_at: string; expires_at: string; scope: unknown; summary: string };
 
@@ -26,7 +26,7 @@ const STATES: Record<string, { label: string; tone: Tone; icon: Icon }> = {
   queued: { label: "Queued", tone: "neutral", icon: "clock" },
   running: { label: "Running", tone: "info", icon: "dot" },
   needs_approval: { label: "Needs approval", tone: "attention", icon: "shield" },
-  // Neutral until a passed check is seen: the list does not carry one.
+  // Neutral until a passed check is seen.
   completed: { label: "Completed", tone: "neutral", icon: "check" },
   failed: { label: "Failed", tone: "danger", icon: "cross" },
   cancelled: { label: "Cancelled", tone: "neutral", icon: "ban" },

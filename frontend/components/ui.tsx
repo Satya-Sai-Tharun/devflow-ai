@@ -20,7 +20,7 @@ export const field = "w-full rounded-sm border border-input bg-card px-3 text-ba
 export const card = "rounded-lg border bg-card p-4";
 /** On phones the main action is fixed above the bottom navigation (Design-system.md § 2.3). */
 export const actionBar =
-  "max-md:fixed max-md:inset-x-0 max-md:bottom-[calc(3.8125rem+env(safe-area-inset-bottom))] max-md:z-10 max-md:border-t max-md:bg-card max-md:p-3";
+  "max-md:fixed max-md:inset-x-0 max-md:m-0 max-md:bottom-[calc(3.8125rem+env(safe-area-inset-bottom))] max-md:z-10 max-md:border-t max-md:bg-card max-md:p-3";
 
 export function Spinner() {
   return <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />;
@@ -36,21 +36,37 @@ export function Skeleton({ rows }: { rows: number }) {
   );
 }
 
+/** `navigator.clipboard` exists only on HTTPS and localhost; the old command works everywhere. */
+async function copyText(value: string, beside: HTMLElement) {
+  if (navigator.clipboard) return navigator.clipboard.writeText(value);
+  const area = document.createElement("textarea");
+  area.value = value;
+  // Inside the same parent: everything outside an open dialog is inert.
+  beside.after(area);
+  area.select();
+  const done = document.execCommand("copy");
+  area.remove();
+  beside.focus();
+  if (!done) throw new Error("copy refused");
+}
+
 function CopyButton({ value, label = "Copy", onCopied }: { value: string; label?: string; onCopied?: () => void }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<boolean>();
   return (
     <button
       type="button"
       className={button.ghost}
-      onClick={() => navigator.clipboard.writeText(value).then(
+      onClick={(event) =>
+        copyText(value, event.currentTarget).then(
           () => {
             setCopied(true);
             onCopied?.();
           },
           () => setCopied(false),
-        )}
+        )
+      }
     >
-      {copied ? "Copied" : label}
+      {copied === undefined ? label : copied ? "Copied" : "Copy failed: select the text"}
     </button>
   );
 }
@@ -103,7 +119,7 @@ export function Dialog({ open, onClose, title, children }: { open: boolean; onCl
         event.preventDefault();
         onClose();
       }}
-      className="m-auto w-[min(32rem,calc(100%-2rem))] rounded-xl border bg-popover p-6 text-popover-foreground shadow-lg backdrop:bg-black/40"
+      className="m-auto w-[min(32rem,calc(100%-2rem))] rounded-xl border bg-popover p-6 text-popover-foreground shadow-lg backdrop:bg-overlay"
     >
       {open ? (
         <>

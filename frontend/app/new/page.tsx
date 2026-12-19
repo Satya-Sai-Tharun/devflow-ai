@@ -6,9 +6,16 @@ import { button, Dialog, ErrorNote, field, Spinner } from "../../components/ui";
 import { api, ApiFailure, asFailure } from "../../lib/api";
 import { PROMPT_LIMIT, promptLength } from "../../lib/tasks";
 
+// In memory only, so Back or a shortcut loses nothing; a full page load drops it.
+const draft = { prompt: "" };
+
 export default function NewTask() {
   const router = useRouter();
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setText] = useState(() => draft.prompt);
+  const setPrompt = (text: string) => {
+    draft.prompt = text;
+    setText(text);
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiFailure>();
   const [wait, setWait] = useState(0);
@@ -67,6 +74,7 @@ export default function NewTask() {
         redirectOn401: false,
       });
       attempt.current = undefined;
+      draft.prompt = "";
       router.push(`/task/?id=${task.task_id}`);
     } catch (caught) {
       const failure = asFailure(caught);
@@ -136,7 +144,15 @@ export default function NewTask() {
           <button type="button" className={button.secondary} onClick={() => setLeaving(undefined)}>
             Keep writing
           </button>
-          <button type="button" className={button.danger} onClick={() => router.push(leaving!)}>
+          <button
+            type="button"
+            className={button.danger}
+            onClick={() => {
+              setPrompt("");
+              setLeaving(undefined);
+              router.push(leaving!);
+            }}
+          >
             Discard
           </button>
         </div>

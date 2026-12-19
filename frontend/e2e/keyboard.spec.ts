@@ -72,3 +72,21 @@ test("shortcuts stay out of text fields, where Option+N and Ctrl+B mean somethin
   await expect(page.getByRole("dialog")).toBeHidden();
   expect((await page.getByRole("navigation", { name: "Main" }).boundingBox())!.width).toBe(240);
 });
+
+test("on a phone Cancel task is in the bottom bar", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 560 });
+  await page.route("**/api/v1/tasks/task_*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), status: "running", result: null } });
+  });
+  await page.route("**/events*", (route) => route.abort());
+  await page.goto("/new/");
+  await page.getByLabel("Describe the work").fill("A long one. ".repeat(60));
+  await page.getByRole("button", { name: "Start task" }).click();
+  const cancel = page.getByRole("button", { name: "Cancel task" });
+  await expect(cancel).toBeInViewport({ ratio: 1 });
+  const nav = (await page.getByRole("navigation", { name: "Main" }).boundingBox())!;
+  const box = (await cancel.boundingBox())!;
+  // Right above the navigation, so in the bar and not merely on screen.
+  expect(nav.y - (box.y + box.height)).toBeLessThan(24);
+});

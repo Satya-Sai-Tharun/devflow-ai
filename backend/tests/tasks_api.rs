@@ -1423,7 +1423,11 @@ async fn a_completed_task_returns_only_its_summary_and_verification(pool: PgPool
     // `stream` asserts that the `task.snapshot` it opens with matches `GET`, `result` included.
     assert!(stream(&app, &alice, &task, None).await.is_ok());
     let list = send(&app, "GET", "/api/v1/tasks", Some(&alice), None, None).await;
-    assert!(list.body["items"][0].get("result").is_none());
+    // The list carries the verdict only, never the summary.
+    assert_eq!(
+        list.body["items"][0]["result"],
+        json!({"verification": {"status": "passed"}})
+    );
 
     exec(&pool, "UPDATE workspace_members SET role = 'viewer'").await;
     assert_eq!(read(&app, &alice, &task).await["result"], expected);
@@ -1627,4 +1631,27 @@ async fn reads_say_what_the_task_is_and_why_it_ended(pool: PgPool) {
         .await
         .body;
     assert_eq!(task["terminal_reason"], "cancelled_by_request");
+}
+
+#[sqlx::test(migrator = "devflow_api::db::MIGRATOR")]
+#[ignore = "requires PostgreSQL"]
+async fn the_list_says_whether_a_completed_task_passed_its_checks(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "ada").await;
+    let failed = submit(&app, &cookie, "k1").await;
+    submit(&app, &cookie, "k2").await;
+    completed(
+        &pool,
+        &failed,
+        json!({"result_summary": "s", "verification_status": "failed"}),
+    )
+    .await;
+    let list = send(&app, "GET", "/api/v1/tasks", Some(&cookie), None, None)
+        .await
+        .body;
+    assert_eq!(list["items"][0]["result"], Value::Null);
+    assert_eq!(
+        list["items"][1]["result"],
+        json!({"verification": {"status": "failed"}})
+    );
 }

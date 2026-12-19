@@ -22,6 +22,9 @@ function load({ stored = null, systemDark = false, broken = false } = {}) {
   window.addEventListener = (name, fn) => (events[name] = fn);
   let reloads = 0;
   window.location = { reload: () => reloads++ };
+  window.dispatchEvent = () => (announced++, true);
+  window.Event = class {};
+  let announced = 0;
   window.window = window;
   runInNewContext(source, window);
   return {
@@ -29,6 +32,8 @@ function load({ stored = null, systemDark = false, broken = false } = {}) {
     theme: window.devflowTheme,
     stored: () => stored,
     reloads: () => reloads,
+    announced: () => announced,
+    elsewhere: (key, newValue) => events.storage?.({ key, newValue }),
     show: (persisted) => events.pageshow?.({ persisted }),
     system(value) {
       media.matches = value;
@@ -73,4 +78,12 @@ test("a page restored from the back/forward cache reloads, so signed-out data is
   expect(page.reloads()).toBe(0);
   page.show(true);
   expect(page.reloads()).toBe(1);
+});
+
+test("a choice made in another tab applies here", () => {
+  const page = load();
+  page.elsewhere("other", "dark");
+  expect(page.dark()).toBe(false);
+  page.elsewhere("devflow-theme", "dark");
+  expect([page.dark(), page.theme.get(), page.announced()]).toEqual([true, "dark", 1]);
 });

@@ -107,4 +107,4 @@ Commands, against a throwaway database with one user: `python tools/measure_work
 
 ### Web app size (2026-12-19)
 
-`npm run build` in `frontend/` (Windows 11, Node 24, Next 16.5.3): the JavaScript and CSS that a page refers to, including the `nomodule` polyfill, fonts excluded, total 618 kB (192 kB gzipped) for `out/index.html` and 629 kB (196 kB gzipped) for `out/task/index.html`. The empty shell measured 597 kB (186 kB gzipped) by the same rule. The API does not compress responses, so it sends the larger figure. LCP and INP are not measured.
+`npm run build` in `frontend/` (Windows 11, Node 24, Next 16.5.3): the JavaScript and CSS that a page refers to, including the `nomodule` polyfill, fonts excluded, total 618 kB (192 kB gzipped) for `out/index.html` and 629 kB (196 kB gzipped) for `out/task/index.html`. The empty shell measured 597 kB (186 kB gzipped) by the same rule. The build writes a gzip copy of each text file and the API serves it to clients that accept gzip, so a browser receives the smaller figure; API responses are not compressed. LCP and INP are not measured.
