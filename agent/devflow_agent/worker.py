@@ -41,7 +41,12 @@ TASK_DEADLINE_SECONDS = 30 * 60.0
 JOB_THREADS = 4
 JOIN_SECONDS = 30.0  # how long shutdown waits for running jobs
 DEMO_SCOPE = "demo:no_side_effect"  # the mock model's gated step changes nothing
-STAGES = {"planner": "planning", "execute": "executing", "verify": "verifying"}
+STAGES = {
+    "planner": "planning",
+    "execute": "executing",
+    "answer": "executing",
+    "verify": "verifying",
+}
 
 EDGES = {
     (edge["from"], edge["to"], reason)

@@ -106,7 +106,7 @@ def rows(conn: psycopg.Connection, query: Any, params: Any = None) -> list[Any]:
 
 
 class Raising(MockModel):
-    def execute(self, step: Step) -> str:
+    def execute(self, task: str, step: Step, results: list[str]) -> str:
         raise RuntimeError(PROMPT)
 
 
@@ -374,10 +374,10 @@ def test_a_run_that_passes_its_deadline_stops_before_the_next_step(
     task = seed(conn)
 
     class Slow(MockModel):
-        def execute(self, step: Step) -> str:
+        def execute(self, task: str, step: Step, results: list[str]) -> str:
             with connect(url) as other:
                 other.execute(OVERDUE)
-            return super().execute(step)
+            return super().execute(task, step, results)
 
     model = Slow([Step("one"), Step("two")])
     assert work(url, conn, model)
@@ -534,7 +534,7 @@ class Cancelling(MockModel):
         super().__init__(steps)
         self.url = url
 
-    def execute(self, step: Step) -> str:
+    def execute(self, task: str, step: Step, results: list[str]) -> str:
         with psycopg.connect(self.url, autocommit=True) as other:
             other.execute("UPDATE tasks SET cancel_requested_at = now()")
             other.execute(
@@ -542,7 +542,7 @@ class Cancelling(MockModel):
                 "SELECT task_id, max(seq) + 1, 'task.cancellation_requested', 'principal_x' "
                 "FROM task_events GROUP BY task_id"
             )
-        return super().execute(step)
+        return super().execute(task, step, results)
 
 
 def test_a_cancel_requested_mid_run_stops_before_the_next_step(
@@ -570,7 +570,7 @@ from devflow_agent.graph import MockModel, Step, build_graph
 from devflow_agent.worker import connect, run_once
 
 class Stuck(MockModel):
-    def execute(self, step):
+    def execute(self, task, step, results):
         print("in step", flush=True)
         time.sleep(60)
 
@@ -669,10 +669,10 @@ class Stealing(MockModel):
         super().__init__(steps)
         self.url = url
 
-    def execute(self, step: Step) -> str:
+    def execute(self, task: str, step: Step, results: list[str]) -> str:
         with psycopg.connect(self.url, autocommit=True) as other:
             other.execute("UPDATE outbox SET lease_owner = 'worker-2'")
-        return super().execute(step)
+        return super().execute(task, step, results)
 
 
 def test_a_worker_that_lost_its_lease_writes_nothing(url: str, conn: psycopg.Connection) -> None:
@@ -693,11 +693,11 @@ class Slow(MockModel):
         self.url = url
         self.stolen: list[Any] = []
 
-    def execute(self, step: Step) -> str:
+    def execute(self, task: str, step: Step, results: list[str]) -> str:
         time.sleep(2.5)
         with connect(self.url) as other:
             self.stolen.append(claim(other, "worker-2", 1))
-        return super().execute(step)
+        return super().execute(task, step, results)
 
 
 def test_a_step_longer_than_the_lease_keeps_it(url: str, conn: psycopg.Connection) -> None:
@@ -718,10 +718,10 @@ class Held(MockModel):
         super().__init__(steps)
         self.entered, self.release = threading.Event(), threading.Event()
 
-    def execute(self, step: Step) -> str:
+    def execute(self, task: str, step: Step, results: list[str]) -> str:
         self.entered.set()
         assert self.release.wait(30)
-        return super().execute(step)
+        return super().execute(task, step, results)
 
 
 def test_a_cancel_claimed_while_another_thread_runs_the_task_waits_for_it(
@@ -820,13 +820,17 @@ class Looking(MockModel):
         self.look()
         return super().plan(task)
 
-    def execute(self, step: Step) -> str:
+    def execute(self, task: str, step: Step, results: list[str]) -> str:
         self.look()
-        return super().execute(step)
+        return super().execute(task, step, results)
 
-    def verify(self, task: str, results: list[str]) -> bool:
+    def answer(self, task: str, results: list[str]) -> str:
         self.look()
-        return super().verify(task, results)
+        return super().answer(task, results)
+
+    def verify(self, task: str, answer: str) -> bool:
+        self.look()
+        return super().verify(task, answer)
 
 
 def test_the_stage_is_stored_while_each_step_runs(url: str, conn: psycopg.Connection) -> None:
@@ -834,7 +838,7 @@ def test_the_stage_is_stored_while_each_step_runs(url: str, conn: psycopg.Connec
     model = Looking(url)
     assert work(url, conn, model)
 
-    assert model.seen == ["planning", "executing", "executing", "verifying"]
+    assert model.seen == ["planning", "executing", "executing", "executing", "verifying"]
     assert one(conn, "SELECT state, version FROM tasks") == ("completed", 2)
     assert events(conn) == [
         "task.status_changed",
