@@ -12,9 +12,9 @@ export class ApiFailure extends Error {
   }
 }
 
-type Options = { method?: string; body?: unknown; headers?: Record<string, string> };
+type Options = { method?: string; body?: unknown; headers?: Record<string, string>; redirectOn401?: boolean };
 
-export async function api<T = undefined>(path: string, { method = "GET", body, headers = {} }: Options = {}): Promise<T> {
+export async function api<T = undefined>(path: string, { method = "GET", body, headers = {}, redirectOn401 = true }: Options = {}): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
@@ -30,7 +30,7 @@ export async function api<T = undefined>(path: string, { method = "GET", body, h
   const data = await response.json().catch(() => undefined);
   if (response.ok && data !== undefined) return data as T;
 
-  if (response.status === 401 && path !== "/api/v1/session") {
+  if (response.status === 401 && path !== "/api/v1/session" && redirectOn401) {
     const here = window.location.pathname + window.location.search;
     // A full load on purpose: nothing held in memory survives the end of a session.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination

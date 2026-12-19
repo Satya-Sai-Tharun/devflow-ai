@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { AgentText } from "../../components/agent-text";
 import { StatusBadge } from "../../components/status-badge";
-import { button, card, field } from "../../components/ui";
+import { actionBar, button, card, field } from "../../components/ui";
 import { expiry } from "../../lib/expiry";
 import { statusOf, type Approval } from "../../lib/tasks";
 import { clean } from "../../lib/text";
@@ -63,7 +63,10 @@ export function ApprovalPanel({ gate, busy, onDecide, onExpired }: Props) {
         Reason (optional)
         <input value={reason} maxLength={REASON_LIMIT} onChange={(event) => setReason(event.target.value)} className={`${field} mt-1 h-11`} />
       </label>
-      <div className="flex justify-end gap-2">
+      <div data-action-bar className={`${actionBar} flex flex-wrap items-center justify-end gap-2`}>
+        <p data-testid="decision-scope" className="mr-auto max-h-16 min-w-0 overflow-auto font-mono text-[13px] break-all md:hidden">
+          {scope}
+        </p>
         <button type="button" className={button.dangerOutline} disabled={busy || left.over} onClick={() => decide("reject")}>
           Reject
         </button>

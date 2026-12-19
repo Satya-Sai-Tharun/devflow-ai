@@ -64,3 +64,23 @@ test("the submission limit says how long to wait", async ({ page }) => {
   await expect(page.getByText(/Try again in \d+ s\./)).toBeVisible();
   await expect(page.getByRole("button", { name: "Start task" })).toBeDisabled();
 });
+
+test("a session that ended does not cost the prompt", async ({ page, context }) => {
+  const name = createUser();
+  await page.goto("/sign-in/?next=%2Fnew%2F");
+  await signIn(page, name);
+  const prompt = page.getByLabel("Describe the work");
+  await prompt.fill("Written before the session ended");
+  await context.clearCookies();
+  await page.getByRole("button", { name: "Start task" }).click();
+  await expect(page.getByText("Your session ended.")).toBeVisible();
+  await expect(prompt).toHaveValue("Written before the session ended");
+
+  const opening = context.waitForEvent("page");
+  await page.getByRole("link", { name: "Sign in in a new tab" }).click();
+  const other = await opening;
+  await signIn(other, name);
+  await expect(other).toHaveURL(/8765\/$/);
+  await page.getByRole("button", { name: "Start task" }).click();
+  await expect(page.getByTestId("prompt")).toHaveText("Written before the session ended");
+});

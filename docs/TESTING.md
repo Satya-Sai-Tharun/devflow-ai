@@ -49,7 +49,7 @@ The PostgreSQL checkpoint tests in `agent/tests/test_postgres.py` are skipped un
 - SSE reconnect and state reconciliation.
 - Avoid tests that depend on arbitrary fixed delays when event/state assertions are possible.
 
-**Run today** in `frontend/`: `npm run lint`, `npm test`, `npm run build`, `npm run typecheck`, then `npm run e2e -- --trace off`, which drives the built app served by the API in Chromium. CI runs them in the `web` job.
+**Run today** in `frontend/`: `npm run lint`, `npm test`, `npm run build`, `npm run typecheck`, then `npm run e2e -- --trace off`, which drives the built app served by the API in Chromium, with PostgreSQL and the Python worker ([`frontend/README.md`](../frontend/README.md)). Each browser test also fails on a page error, a Content Security Policy message or a missing exported file. CI runs them in the `web` job. No automated accessibility checker is used.
 
 ## Performance tests
 Record OS/runtime versions, hardware, dependency versions, dataset, concurrency, duration, warm/cold conditions, and exact command.

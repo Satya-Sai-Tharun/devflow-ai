@@ -38,7 +38,8 @@ export default function NewTask() {
     // In-app links do not unload the page, so they are caught before the router sees them.
     const click = (event: MouseEvent) => {
       const link = (event.target as Element).closest("a[href]");
-      if (!link) return;
+      // A link that opens another tab leaves the prompt where it is.
+      if (!link || link.getAttribute("target") === "_blank" || event.ctrlKey || event.metaKey || event.shiftKey) return;
       event.preventDefault();
       event.stopPropagation();
       setLeaving(link.getAttribute("href")!);
@@ -62,6 +63,8 @@ export default function NewTask() {
         method: "POST",
         body: { prompt },
         headers: { "idempotency-key": attempt.current.key },
+        // Leaving for the sign-in page here would lose what was written.
+        redirectOn401: false,
       });
       attempt.current = undefined;
       router.push(`/task/?id=${task.task_id}`);
@@ -109,6 +112,15 @@ export default function NewTask() {
         </p>
       ) : null}
       {error && error.status !== 429 ? <ErrorNote error={error} title="The task wasn't created." /> : null}
+      {error?.status === 401 ? (
+        <p role="status" className="rounded-md bg-warning-soft p-3 text-sm">
+          Your session ended. Your text is still here.{" "}
+          <a href="/sign-in/" target="_blank" className="font-medium underline">
+            Sign in in a new tab
+          </a>
+          , then press Start task again.
+        </p>
+      ) : null}
       <div className="flex justify-end gap-2">
         <button type="button" className={button.secondary} onClick={() => (dirty ? setLeaving("/") : router.push("/"))}>
           Cancel

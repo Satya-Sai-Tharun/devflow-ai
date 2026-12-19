@@ -84,6 +84,8 @@ export function follow(id: string, handlers: Handlers) {
     }
     if (stopped) return;
     const query = cursor ? `?last_event_id=${cursor}` : "";
+    // Two connects can overlap (a retry and "online"); only the newest stream stays.
+    source?.close();
     const opened = handlers.open(`/api/v1/tasks/${id}/events${query}`);
     source = opened;
     opened.onopen = () => {

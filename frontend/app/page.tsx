@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { StatusBadge } from "../components/status-badge";
 import { button, ErrorNote, Skeleton } from "../components/ui";
 import { api, ApiFailure, asFailure } from "../lib/api";
-import { isTerminal, mergeFirstPage, statusOf, type TaskItem } from "../lib/tasks";
+import { isTerminal, appendPage, mergeFirstPage, statusOf, type TaskItem } from "../lib/tasks";
 import { clean } from "../lib/text";
 import { shortTime } from "../lib/time";
 
@@ -24,7 +24,7 @@ export default function Tasks() {
     (after?: string) =>
       api<Page>(after ? `${PAGE}&cursor=${encodeURIComponent(after)}` : PAGE).then(
         ({ items: fresh, page }) => {
-          setItems((loaded) => (after ? [...(loaded ?? []), ...fresh] : mergeFirstPage(fresh, loaded ?? [])));
+          setItems((loaded) => (after ? appendPage(loaded ?? [], fresh) : mergeFirstPage(fresh, loaded ?? [])));
           // A first-page refresh must not rewind a cursor that "Load more" moved on.
           setCursor((current) => (after || current === null ? page.next_cursor : current));
           setSeenAt(new Date().toISOString());

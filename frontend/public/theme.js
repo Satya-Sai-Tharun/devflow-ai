@@ -14,6 +14,10 @@
   }
 
   system.addEventListener("change", apply);
+  // Back after sign-out must not show the page as it was left, so a restored page loads again.
+  window.addEventListener("pageshow", function (event) {
+    if (event.persisted) window.location.reload();
+  });
   window.devflowTheme = {
     get: function () {
       return choice;

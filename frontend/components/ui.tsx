@@ -18,6 +18,9 @@ export const button = {
 
 export const field = "w-full rounded-sm border border-input bg-card px-3 text-base";
 export const card = "rounded-lg border bg-card p-4";
+/** On phones the main action is fixed above the bottom navigation (Design-system.md § 2.3). */
+export const actionBar =
+  "max-md:fixed max-md:inset-x-0 max-md:bottom-[calc(3.8125rem+env(safe-area-inset-bottom))] max-md:z-10 max-md:border-t max-md:bg-card max-md:p-3";
 
 export function Spinner() {
   return <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />;

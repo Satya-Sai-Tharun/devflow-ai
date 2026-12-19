@@ -115,3 +115,12 @@ test("an older answer never replaces a newer one, and stop closes everything", a
   expect(Source.all).toHaveLength(1);
   expect(last().closed).toBe(true);
 });
+
+test("overlapping connects leave one stream open", async () => {
+  const stream = start();
+  await flush();
+  stream.reconnect();
+  stream.reconnect();
+  await flush();
+  expect(Source.all.filter((source) => !source.closed)).toHaveLength(1);
+});
