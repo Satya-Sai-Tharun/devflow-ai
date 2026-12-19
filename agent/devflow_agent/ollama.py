@@ -164,7 +164,8 @@ class OllamaModel:
             f"Task:\n{task}\n\nEarlier results:\n{json.dumps(results)}\n\n"
             f"Your step:\n{step.description}\n\nTool results in this step:\n{seen}\n\n"
             'Reply as JSON. To use a tool: {"tool": "...", "path": "...", "content": "..."}. '
-            'When the step is done: {"tool": "none", "result": "..."}.'
+            'When the step is done: {"tool": "none", "result": "..."}. '
+            "Do not repeat a call that already succeeded: reply with the result instead."
         )
         return self._ask("execute", prompt, _action, _ACTION_SHAPE)
 

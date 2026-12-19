@@ -269,7 +269,13 @@ def build_graph(
             "outcome": "success" if ok else "error",
             "ms": int((time.monotonic() - began) * 1000),
         }
-        seen = gateway.wrap(call.tool, output if ok else f"error: {output}")
+        # Without naming the call, a model cannot tell that it has already made it.
+        shown = gateway.ToolCall(call.tool, call.args)
+        if call.tool == "run_python":
+            shown = gateway.ToolCall(call.tool, {"path": call.args["path"]})
+        seen = f"You called {gateway.describe(shown)}.\n" + gateway.wrap(
+            call.tool, output if ok else f"error: {output}"
+        )
         return {
             "observations": [*state.get("observations", []), seen],
             "pending": None,
