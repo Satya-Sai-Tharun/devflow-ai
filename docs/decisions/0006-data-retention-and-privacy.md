@@ -11,6 +11,8 @@
 > 2. Raw prompts and model replies are not retained; store references and digests.
 > 3. On erasure the approval fact survives, anonymised: the event, action, outcome and time stay; the person and the content are removed.
 >
+> **Added 2026-12-19 (owner):** expired or revoked sign-in sessions and access tokens are deleted 30 days after they ended.
+>
 > **Still open:** regulatory or contractual obligations, operator access to task content, legal hold, and any per-task row cap on `task_events`. No retention or erasure job existed when this was decided; `devflow-api prune` enforces the windows since 2026-12-19 (`docs/DATABASE.md` § 9.6). Erasure is still not built.
 
 ## Context

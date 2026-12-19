@@ -16,6 +16,8 @@ pub struct Windows {
     /// Tasks with their attempts, transitions, approvals and anything else left of them.
     pub tasks: i32,
     pub audit: i32,
+    /// Sessions and access tokens, counted from when they expired or were revoked.
+    pub credentials: i32,
 }
 
 impl Default for Windows {
@@ -28,6 +30,7 @@ impl Default for Windows {
             steps: 180,
             tasks: 365,
             audit: 730,
+            credentials: 30,
         }
     }
 }
@@ -50,6 +53,7 @@ impl Windows {
             ("DEVFLOW_RETAIN_STEPS_DAYS", &mut windows.steps),
             ("DEVFLOW_RETAIN_TASKS_DAYS", &mut windows.tasks),
             ("DEVFLOW_RETAIN_AUDIT_DAYS", &mut windows.audit),
+            ("DEVFLOW_RETAIN_CREDENTIALS_DAYS", &mut windows.credentials),
         ] {
             if let Some(value) = lookup(name) {
                 *field = value
@@ -221,6 +225,27 @@ pub async fn prune(
         for ((table, ..), total) in actions.iter().zip(totals) {
             counts.push((format!("{step}.{table}"), total));
         }
+    }
+
+    // ponytail: one statement per table, unbatched; batch it if a run ever hits the timeout.
+    for table in ["sessions", "personal_access_tokens"] {
+        // `least` skips a NULL revoked_at.
+        let ended = "least(expires_at, revoked_at) < now() - make_interval(days => $1)";
+        let mut tx = pool.begin().await?;
+        sqlx::query("SET LOCAL statement_timeout = '60s'")
+            .execute(&mut *tx)
+            .await?;
+        let total = if apply {
+            let sql = AssertSqlSafe(format!("DELETE FROM {table} WHERE {ended}"));
+            let query = sqlx::query(sql).bind(windows.credentials);
+            query.execute(&mut *tx).await?.rows_affected() as i64
+        } else {
+            let sql = AssertSqlSafe(format!("SELECT count(*) FROM {table} WHERE {ended}"));
+            let query = sqlx::query_scalar::<_, i64>(sql).bind(windows.credentials);
+            query.fetch_one(&mut *tx).await?
+        };
+        tx.commit().await?;
+        counts.push((format!("credentials.{table}"), total));
     }
 
     if apply {

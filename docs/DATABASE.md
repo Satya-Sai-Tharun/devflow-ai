@@ -748,6 +748,7 @@ Classification uses the vocabulary from [`decisions/0006`](decisions/0006-data-r
 | `task_attempts` | 365 days | Retry and incident analysis |
 | `tasks`, `task_transitions` | 365 days after terminal | Enough history to investigate outcomes and approvals |
 | `audit_events` | 730 days | Longest, for security investigation; may conflict with erasure rights (§9.4) |
+| `sessions`, `personal_access_tokens` | 30 days after expiry or revocation | Ended credentials authorize nothing; `audit_events` keeps the record (owner decision, 2026-12-19) |
 | Redis counters and caches | Minutes to hours, TTL-based | Ephemeral by definition |
 
 **Pruning `task_events` must never break replay correctness.** A client whose `Last-Event-ID` has been pruned must receive the `snapshot_required` signal (`docs/API_CONTRACTS.md` §7.6) and re-fetch `GET /api/v1/tasks/{task_id}` rather than silently receiving a stream with a gap. Test this path explicitly.
@@ -793,8 +794,9 @@ These windows are enforced by `devflow-api prune` (§9.6), which nothing runs on
 | `steps` | 180 days | `task_steps` rows |
 | `tasks` | 365 days | `DELETE FROM tasks`: its attempts, transitions, approvals, `idempotency_keys` and anything left cascade in that one statement, which is the only way attempts go. `audit_events` rows that name the task stay |
 | `audit` | `occurred_at` older than 730 days | `audit_events` rows |
+| `credentials` | Expired or revoked, whichever came first, more than 30 days ago | `sessions` and `personal_access_tokens` rows, one statement per table |
 
-With `--apply`, one `audit_events` row (`retention.pruned`, actor `system`) records the counts and windows and nothing else. A dry run counts each step against the current rows, so its `tasks` counts include rows an earlier step would delete first. Erasure (§9.3), the per-task event cap, `tasks.request_payload_ref` content, and session and token cleanup are not done. A run that fails part-way keeps the batches already committed and writes no audit row.
+With `--apply`, one `audit_events` row (`retention.pruned`, actor `system`) records the counts and windows and nothing else. A dry run counts each step against the current rows, so its `tasks` counts include rows an earlier step would delete first. Erasure (§9.3), the per-task event cap, and `tasks.request_payload_ref` content are not done. A run that fails part-way keeps the batches already committed and writes no audit row.
 
 ## 10. Backup, restore and recovery
 

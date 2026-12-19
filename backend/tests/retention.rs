@@ -263,8 +263,9 @@ fn windows_default_to_the_accepted_values_and_refuse_under_a_day() {
         windows.steps,
         windows.tasks,
         windows.audit,
+        windows.credentials,
     ];
-    assert_eq!(days, [7, 90, 30, 90, 180, 365, 730]);
+    assert_eq!(days, [7, 90, 30, 90, 180, 365, 730, 30]);
 
     let with = |name: &'static str, value: &'static str| {
         Windows::from_lookup(move |wanted| (wanted == name).then(|| value.to_owned()))
@@ -276,4 +277,66 @@ fn windows_default_to_the_accepted_values_and_refuse_under_a_day() {
     }
     // Checkpoints have no foreign key, so their window may not exceed the task window.
     assert!(with("DEVFLOW_RETAIN_OUTPUTS_DAYS", "400").is_err());
+}
+
+/// Sessions and tokens go 30 days after they expire or are revoked, whichever came first.
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn prune_deletes_credentials_long_after_they_ended(pool: PgPool) {
+    auth::create_user(&pool, "alice", "correct horse battery")
+        .await
+        .unwrap();
+    // (label, days from now it expires, days ago it was revoked, stays)
+    let cases: [(&str, i32, Option<i32>, bool); 5] = [
+        ("live", 1, None, true),
+        ("just_expired", -29, None, true),
+        ("long_expired", -31, None, false),
+        ("just_revoked", 1, Some(29), true),
+        ("long_revoked", 1, Some(31), false),
+    ];
+    for (label, expires, revoked, _) in cases {
+        for sql in [
+            "INSERT INTO sessions (token_hash, user_id, created_at, expires_at, revoked_at) \
+             SELECT convert_to($1, 'UTF8'), id, now() - interval '60 days', \
+                 now() + make_interval(days => $2), now() - make_interval(days => $3) FROM users",
+            "INSERT INTO personal_access_tokens \
+                 (public_id, user_id, name, token_hash, scope, created_at, expires_at, revoked_at) \
+             SELECT gen_random_uuid(), id, $1, convert_to($1, 'UTF8'), 'read', now() - interval '60 days', \
+                 now() + make_interval(days => $2), now() - make_interval(days => $3) FROM users",
+        ] {
+            sqlx::query(sql)
+                .bind(label)
+                .bind(expires)
+                .bind(revoked)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    }
+    let windows = Windows::default();
+    let kept: Vec<&str> = cases.iter().filter(|c| c.3).map(|c| c.0).collect();
+    let left = async || {
+        let mut both = Vec::new();
+        for sql in [
+            "SELECT convert_from(token_hash, 'UTF8') FROM sessions ORDER BY 1",
+            "SELECT name FROM personal_access_tokens ORDER BY 1",
+        ] {
+            let names: Vec<String> = sqlx::query_scalar(sql).fetch_all(&pool).await.unwrap();
+            both.push(names);
+        }
+        both
+    };
+
+    let planned = retention::prune(&pool, &windows, false, 500).await.unwrap();
+    assert!(left().await.iter().all(|names| names.len() == cases.len()));
+    let done = retention::prune(&pool, &windows, true, 500).await.unwrap();
+    for label in ["credentials.sessions", "credentials.personal_access_tokens"] {
+        assert_eq!(get(&planned, label), 2, "{label}");
+        assert_eq!(get(&done, label), 2, "{label}");
+    }
+    let mut kept = kept;
+    kept.sort_unstable();
+    for names in left().await {
+        assert_eq!(names, kept);
+    }
 }
