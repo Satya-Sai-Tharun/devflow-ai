@@ -668,12 +668,10 @@ One UI ships to the web and, through Tauri 2, to Windows 11, macOS, Android, and
 
 ## 12. API changes this design needs
 
-**Proposed.** These are not in the API today. Contracts belong in [`docs/API_CONTRACTS.md`](docs/API_CONTRACTS.md); the owner decides.
+**Proposed.** The prompt, its list preview and the terminal reason were added on 2026-12-19 (API § 4); this one is not in the API. Contracts belong in [`docs/API_CONTRACTS.md`](docs/API_CONTRACTS.md); the owner decides.
 
 | Change | Why | Until it exists |
 |---|---|---|
-| Return `prompt` from `GET /api/v1/tasks/{task_id}`, and a bounded `prompt_preview` from `GET /api/v1/tasks` | The list and the task page need to say what the task is | The list shows task IDs, and the task page has no Prompt section |
-| Return the terminal reason in the snapshot | It is lost once events are pruned, and a reconnect may not replay it | Read it from replayed `task.status_changed` events; otherwise show "Reason unavailable" |
 | Return the caller's role or allowed actions (`allowed_transitions`, § 4.2 of the contracts) | Hide actions the caller can't take, instead of failing with `403` | Show the actions and handle `403` inline |
 
 ## 13. Later

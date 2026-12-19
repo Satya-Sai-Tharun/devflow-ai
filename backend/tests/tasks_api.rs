@@ -1588,3 +1588,43 @@ async fn a_task_keeps_at_most_1000_events_but_can_still_finish(pool: PgPool) {
     assert!(insert(1001, "approval.requested").await.is_err());
     assert!(insert(1002, "task.failed").await.is_ok());
 }
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn reads_say_what_the_task_is_and_why_it_ended(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "ada").await;
+    let long = "é".repeat(300);
+    let id = create(&app, &cookie, "k", &long).await.body["task_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let url = format!("/api/v1/tasks/{id}");
+
+    let list = send(&app, "GET", "/api/v1/tasks", Some(&cookie), None, None).await;
+    assert_eq!(list.headers[header::CACHE_CONTROL], "no-store");
+    // Cut by characters, never in the middle of one.
+    assert_eq!(list.body["items"][0]["prompt_preview"], "é".repeat(200));
+    assert!(list.body["items"][0].get("prompt").is_none());
+
+    let task = send(&app, "GET", &url, Some(&cookie), None, None)
+        .await
+        .body;
+    assert_eq!(task["prompt"], long);
+    assert_eq!(task["terminal_reason"], json!(null));
+
+    let cancel = send(
+        &app,
+        "POST",
+        &format!("{url}/cancel"),
+        Some(&cookie),
+        None,
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(cancel.status, StatusCode::ACCEPTED);
+    let task = send(&app, "GET", &url, Some(&cookie), None, None)
+        .await
+        .body;
+    assert_eq!(task["terminal_reason"], "cancelled_by_request");
+}
