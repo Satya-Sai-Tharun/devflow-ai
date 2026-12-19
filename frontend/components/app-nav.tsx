@@ -3,6 +3,8 @@
 import { ListTodo, Plus, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { SignOut } from "./sign-out";
+import { button } from "./ui";
 
 const ITEMS = [
   { href: "/", label: "Tasks", Icon: ListTodo },
@@ -20,7 +22,7 @@ export function AppNav() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-10 border-t border-sidebar-border bg-sidebar pb-[env(safe-area-inset-bottom)] text-sidebar-foreground md:sticky md:top-0 md:h-dvh md:w-18 md:shrink-0 md:border-t-0 md:border-r md:pb-0 lg:w-60"
+      className="fixed inset-x-0 bottom-0 z-10 border-t border-sidebar-border bg-sidebar pb-[env(safe-area-inset-bottom)] text-sidebar-foreground md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:w-18 md:shrink-0 md:border-t-0 md:border-r md:pb-0 lg:w-60"
     >
       <p className="hidden px-4 py-4 font-semibold lg:block">DevFlow AI</p>
       <ul className="flex justify-around gap-2 p-2 md:flex-col md:justify-start">
@@ -42,6 +44,9 @@ export function AppNav() {
           );
         })}
       </ul>
+      <div className="mt-auto hidden p-2 lg:block">
+        <SignOut className={`${button.ghost} w-full justify-start`} />
+      </div>
     </nav>
   );
 }
