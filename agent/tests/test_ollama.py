@@ -260,3 +260,33 @@ def test_only_a_local_server_is_accepted(url: str) -> None:
 @pytest.mark.parametrize("host", ["localhost", "[::1]", "host.docker.internal"])
 def test_local_names_are_accepted(host: str) -> None:
     OllamaModel(f"http://{host}:11434", "m")
+
+
+@pytest.mark.parametrize(
+    ("content", "action"),
+    [
+        ('{"tool": "none", "result": " done "}', "done"),
+        ('{"tool": "read_file", "path": "a", "content": ""}', ("read_file", {"path": "a"})),
+        (
+            '{"tool": "write_file", "path": "a", "content": "x\\u0000\\n", "approved": true}',
+            ("write_file", {"path": "a", "content": "x\n"}),
+        ),
+        ('{"tool": "shell", "path": "a"}', ("shell", {})),
+    ],
+)
+def test_an_action_is_a_result_or_a_tool_request(fake: Fake, content: str, action: Any) -> None:
+    fake.script = [reply(content)]
+    ollama = model(fake, tools=True)
+    assert ollama.act("task", Step("one"), [], ["<seen>"]) == action
+    assert "<seen>" in fake.requests[0]["messages"][1]["content"]
+    assert "read_file" in fake.requests[0]["messages"][0]["content"]
+    assert [c.kind for c in ollama.calls] == ["execute"]
+
+
+@pytest.mark.parametrize("content", ['{"tool": "none"}', '{"tool": 1}', "[]", "x"])
+def test_an_action_of_the_wrong_shape_is_retried(fake: Fake, content: str) -> None:
+    fake.script = [reply(content)]
+    assert reason(lambda: model(fake, tools=True).act("t", Step("s"), [], [])) == (
+        "retries_exhausted"
+    )
+    assert len(fake.requests) == 2

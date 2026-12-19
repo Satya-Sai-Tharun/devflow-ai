@@ -10,13 +10,20 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
-from typing import Any, NotRequired, Protocol, TypedDict
+from typing import TYPE_CHECKING, Any, NotRequired, Protocol, TypedDict
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
+if TYPE_CHECKING:
+    from devflow_agent.tools import RunnerClient
+
 LOGGER = logging.getLogger(__name__)
+
+# Proposed in docs/AGENT_RUNTIME.md section 6.
+MAX_CALLS_PER_STEP = 5
+MAX_CALLS_PER_TASK = 40
 
 
 @dataclass(frozen=True)
@@ -51,6 +58,12 @@ class Model(Protocol):
 
     def plan(self, task: str) -> list[Step]: ...
     def execute(self, task: str, step: Step, results: list[str]) -> str: ...
+    def act(
+        self, task: str, step: Step, results: list[str], observations: list[str]
+    ) -> str | tuple[object, object]:
+        """The step's result, or a tool and its arguments. Only asked when there are tools."""
+        ...
+
     def answer(self, task: str, results: list[str]) -> str: ...
     def verify(self, task: str, answer: str) -> bool: ...
 
@@ -73,6 +86,11 @@ class MockModel:
         self.executed.append(step)
         return f"done: {step.description}"
 
+    def act(
+        self, task: str, step: Step, results: list[str], observations: list[str]
+    ) -> str | tuple[object, object]:
+        return self.execute(task, step, results)
+
     def answer(self, task: str, results: list[str]) -> str:
         return ""  # nothing to say: the task result stays the report line
 
@@ -92,6 +110,14 @@ class State(TypedDict):
     approval: NotRequired[dict[str, Any] | None]
     approved: NotRequired[bool]
     decided_by: NotRequired[str]
+    # Tools: the sandbox of this task, the call awaiting approval or execution, what this step
+    # has seen, and the last node's calls for the worker to audit.
+    sandbox: NotRequired[str]
+    used_sandbox: NotRequired[bool]
+    pending: NotRequired[dict[str, Any] | None]
+    observations: NotRequired[list[str]]
+    tool_calls: NotRequired[int]
+    invocations: NotRequired[list[dict[str, Any]]]
     status: NotRequired[str]
     terminal_reason: NotRequired[str]
     report: NotRequired[str]
@@ -115,7 +141,11 @@ def build_graph(
     *,
     max_steps: int = 10,
     max_tokens: int = 40_000,
+    tools: "RunnerClient | None" = None,
 ):
+    # Here, not at the top: tools.py imports this module.
+    from devflow_agent import tools as gateway
+
     def planner(state: State) -> dict[str, Any]:
         steps = model.plan(state["task"])
         if not steps:
@@ -151,8 +181,92 @@ def build_graph(
         step = Step(**state.get("steps", [])[len(results)])
         if step.consequential and not state.get("approved"):
             return _failed("policy_denied")
-        result = model.execute(state["task"], step, results)
-        return {"results": [*results, result], "approval": None, "approved": False}
+        done = {"approval": None, "approved": False, "observations": []}
+        if tools is None or step.consequential:
+            result = model.execute(state["task"], step, results)
+            return {**done, "results": [*results, result]}
+        observations = state.get("observations", [])
+        action = model.act(state["task"], step, results, observations)
+        if isinstance(action, str):
+            return {**done, "results": [*results, action]}
+        if len(observations) >= MAX_CALLS_PER_STEP:
+            return _failed("budget_exhausted")
+        if state.get("tool_calls", 0) >= MAX_CALLS_PER_TASK:
+            return _failed("budget_exhausted")
+        return request(state, *action)
+
+    def request(state: State, tool: object, args: object) -> dict[str, Any]:
+        """Checks what the model asked for; nothing consequential runs from here."""
+        assert tools is not None
+        observations = state.get("observations", [])
+        counted = {"tool_calls": state.get("tool_calls", 0) + 1, "approval": None}
+        name = tool if isinstance(tool, str) and tool in gateway.TOOLS else "unknown"
+        try:
+            call = gateway.check(tool, args)
+        except gateway.Denied as denied:
+            seen = gateway.wrap(name, f"denied: {denied}")
+            record = {"tool": name, "digest": "", "outcome": "denied", "ms": 0}
+            return {**counted, "observations": [*observations, seen], "invocations": [record]}
+        shown, extra = call.args["path"], {}
+        if call.tool == "write_file":
+            shown += "\n\n" + call.args["content"]
+        elif call.tool == "run_python":
+            # The approver sees the source, and exactly that source runs.
+            read = gateway.ToolCall("read_file", {"path": call.args["path"]})
+            ok, source = tools.run(
+                state.get("sandbox", ""), read, new=not state.get("used_sandbox")
+            )
+            extra = {"used_sandbox": True}
+            if not ok or len(source.encode()) >= gateway.MAX_CONTENT_BYTES:
+                seen = gateway.wrap(name, source if not ok else "the script is over 64 KiB")
+                return {**counted, **extra, "observations": [*observations, seen]}
+            call = gateway.ToolCall(call.tool, {**call.args, "content": source})
+            shown += "\n\n" + source
+        pending = {"tool": call.tool, "args": call.args}
+        if not gateway.consequential(call):
+            return {**counted, **extra, "pending": pending}
+        summary = {
+            k: v for k, v in call.args.items() if not (call.tool == "run_python" and k == "content")
+        }
+        return {
+            **counted,
+            **extra,
+            "pending": pending,
+            "status": "needs_approval",
+            "approved": False,
+            "approval": {
+                "approval_id": str(uuid7()),
+                "action": gateway.describe(gateway.ToolCall(call.tool, summary)),
+                "detail": shown,
+                "scope": f"sandbox:{call.tool}",
+            },
+        }
+
+    def tool(state: State) -> dict[str, Any]:
+        assert tools is not None
+        pending = state.get("pending")
+        assert pending is not None
+        call = gateway.ToolCall(pending["tool"], pending["args"])
+        if gateway.consequential(call) and not state.get("approved"):
+            return _failed("policy_denied")
+        began = time.monotonic()
+        ok, output = tools.run(state.get("sandbox", ""), call, new=not state.get("used_sandbox"))
+        record = {
+            "tool": call.tool,
+            "digest": gateway.digest(call),
+            "outcome": "success" if ok else "error",
+            "ms": int((time.monotonic() - began) * 1000),
+        }
+        seen = gateway.wrap(call.tool, output if ok else f"error: {output}")
+        return {
+            "observations": [*state.get("observations", []), seen],
+            "pending": None,
+            "used_sandbox": True,
+            "approval": None,
+            "approved": False,
+            "status": "running",
+            "invocations": [record],
+        }
 
     def answer(state: State) -> dict[str, Any]:
         return {"answer": model.answer(state["task"], state.get("results", []))}
@@ -180,7 +294,12 @@ def build_graph(
                 update = _failed("internal_error")
             calls = model.calls[before:]
             spent += sum(c.input_tokens + c.output_tokens for c in calls)
-            return {**update, "tokens": spent, "calls": [asdict(c) for c in calls]}
+            return {
+                "invocations": [],
+                **update,
+                "tokens": spent,
+                "calls": [asdict(c) for c in calls],
+            }
 
         return run
 
@@ -190,11 +309,19 @@ def build_graph(
     def after_approval(state: State) -> str:
         if state.get("status") == "failed":
             return "report"
-        return "execute" if state.get("approved") else "approval"
+        if not state.get("approved"):
+            return "approval"
+        return "tool" if state.get("pending") else "execute"
 
     def after_execute(state: State) -> str:
         if state.get("status") == "failed":
             return "report"
+        if state.get("approval"):
+            return "approval"
+        if state.get("pending"):
+            return "tool"
+        if state.get("observations"):
+            return "execute"  # the step goes on: the model sees what happened
         done = len(state.get("results", []))
         return "gate" if done < len(state.get("steps", [])) else "answer"
 
@@ -203,6 +330,7 @@ def build_graph(
     builder.add_node("gate", gate)
     builder.add_node("approval", approval)  # not guarded: interrupt() raises to pause
     builder.add_node("execute", guarded(execute))
+    builder.add_node("tool", guarded(tool))
     builder.add_node("answer", guarded(answer))
     builder.add_node("verify", guarded(verify))
     builder.add_node("report", report)
@@ -211,12 +339,18 @@ def build_graph(
     builder.add_conditional_edges(
         "gate", lambda s: "approval" if s.get("approval") else "execute", ["approval", "execute"]
     )
-    builder.add_conditional_edges("approval", after_approval, ["approval", "execute", "report"])
-    builder.add_conditional_edges("execute", after_execute, ["gate", "answer", "report"])
+    builder.add_conditional_edges(
+        "approval", after_approval, ["approval", "execute", "tool", "report"]
+    )
+    builder.add_conditional_edges(
+        "execute", after_execute, ["gate", "answer", "report", "approval", "tool", "execute"]
+    )
+    builder.add_conditional_edges("tool", unless_failed("execute"), ["execute", "report"])
     builder.add_conditional_edges("answer", unless_failed("verify"), ["verify", "report"])
     builder.add_edge("verify", "report")
     builder.add_edge("report", END)
-    return builder.compile(checkpointer=checkpointer)
+    # A step with tools is a loop: the default limit of 25 nodes would end a long task.
+    return builder.compile(checkpointer=checkpointer).with_config({"recursion_limit": 500})
 
 
 def _pending_approval(graph: Any, config: Any) -> dict[str, Any] | None:
