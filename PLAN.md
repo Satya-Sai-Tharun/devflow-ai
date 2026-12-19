@@ -53,15 +53,15 @@
 - [x] Audit tracked/untracked files, Git state, existing package managers, and tool instructions.
 - [x] Confirm the API package location from `ARCHITECTURE.md`; the initial API was first created under the historical `services/api/` path and is now in `backend/`.
 - [x] Port the API foundation to Rust (ADR 0012, 2026-12-18).
-- [ ] See the CI workflow pass on GitHub.
+- [x] See the CI workflow pass on GitHub (2026-12-19, `dev` at `510b63e`).
 - [x] (Superseded by the port) Select Python 3.12 and `uv` for the API; Node 22 LTS and `pnpm` remain the documented web choices.
 - [x] (Superseded by the port) Establish pytest, Ruff, Pyright, Alembic, and API startup commands.
 - [x] Add `.env.example` with placeholders only.
 - [x] Relocate the backend Python project and provide root Docker Compose startup with explicit migrations (verified on this feature branch).
-- Minimal CI added on 2026-12-18 (`.github/workflows/ci.yml`); it has not run yet.
+- Minimal CI added on 2026-12-18 (`.github/workflows/ci.yml`).
 - The documentation validator ([`tools/validate-docs.ps1`](tools/validate-docs.ps1)) is a job in that workflow.
 
-**Current status:** The Rust API, CLI, worker and agent graph are on `dev` (latest commits not pushed). CI has not run yet, so Milestone 1 is not complete.
+**Current status:** The Rust API, CLI, worker and agent graph are on `dev`. CI passed on GitHub on 2026-12-19 at `510b63e` (all four jobs).
 
 **Exit:** Reproducible setup and baseline checks.
 
