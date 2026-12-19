@@ -8,6 +8,10 @@
 
 > **Owner decision (2026-12-18):** The backend, API, worker and CLI are written in **Rust**. The user interface is **Next.js + React + shadcn/ui**, packaged with **Tauri 2** for Windows 11, macOS, Android and iOS. The **web** build is kept. The reasons given are speed and the lowest practical server running cost.
 
+> **Owner decisions (2026-12-19):**
+> - Native sign-in follows the bearer-token proposal below: tokens in the OS keychain, issued by a sign-in that ends in a short-lived one-time code. Its design is reviewed before it is built.
+> - Windows first. macOS, Android and iOS only after Windows works.
+
 ## Context
 
 The repository held a small Python API foundation (health, readiness, one empty migration) and no frontend, worker or product schema. Changing language now costs little.
