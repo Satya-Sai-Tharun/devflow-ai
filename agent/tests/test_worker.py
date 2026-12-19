@@ -155,10 +155,23 @@ def test_a_queued_task_runs_to_completed(url: str, conn: psycopg.Connection) -> 
     assert [e[3] for e in events[1:3]] == ["running", "completed"]
     assert events[2][4] == 1
     assert all(PROMPT not in str(e) for e in events)
+    done = one(conn, "SELECT payload FROM task_events WHERE event_type = 'task.completed'")
+    assert done["truncated"] is False
     assert one(conn, "SELECT count(*) FROM audit_events WHERE actor_type = 'worker'") == 2
     outbox = one(conn, "SELECT status, delivered_at IS NOT NULL FROM outbox")
     assert outbox == ("delivered", True)
     assert not work(url, conn)
+
+
+def test_a_cut_summary_is_marked_as_truncated(url: str, conn: psycopg.Connection) -> None:
+    task = seed(conn)
+    with conn.transaction():
+        locked = lock_task(conn, task)
+        assert locked is not None
+        start(conn, locked, "worker-1")
+        worker.advance(conn, locked, "completed", "completed_verified", "x" * 201)
+    payload = one(conn, "SELECT payload FROM task_events WHERE event_type = 'task.completed'")
+    assert (len(payload["result_summary"]), payload["truncated"]) == (200, True)
 
 
 def test_a_model_that_raises_ends_failed(

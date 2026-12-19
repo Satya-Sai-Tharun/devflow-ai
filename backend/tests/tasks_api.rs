@@ -1367,3 +1367,135 @@ async fn only_a_failed_task_of_ones_own_workspace_can_be_retried(pool: PgPool) {
     assert_eq!(reply.status, StatusCode::FORBIDDEN);
     assert_eq!(count(&pool, "tasks").await, 3);
 }
+
+// ---- task result ----
+
+/// Completes a queued task and records its `task.completed` event, as the worker would.
+async fn completed(pool: &PgPool, task: &str, payload: Value) {
+    let id = uuid::Uuid::parse_str(task.rsplit_once('_').unwrap().1).unwrap();
+    sqlx::query(
+        "UPDATE tasks SET state = 'completed', terminal_reason = 'completed_verified', \
+         finished_at = now() WHERE public_id = $1",
+    )
+    .bind(id)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO task_events (task_id, seq, event_type, actor, payload) \
+         SELECT id, 2, 'task.completed', 'worker', $2 FROM tasks WHERE public_id = $1",
+    )
+    .bind(id)
+    .bind(payload)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+fn outcome() -> Value {
+    json!({
+        "result_summary": "<script>alert(1)</script>",
+        "verification_status": "passed",
+        "truncated": true,
+        "internal": "not for clients",
+    })
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_completed_task_returns_only_its_summary_and_verification(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let alice = signed_in(&pool, &app, "alice").await;
+    let task = submit(&app, &alice, "k1").await;
+    assert_eq!(read(&app, &alice, &task).await["result"], Value::Null);
+    completed(&pool, &task, outcome()).await;
+
+    let expected = json!({
+        "summary": "<script>alert(1)</script>",
+        "truncated": true,
+        "verification": {"status": "passed"},
+    });
+    let got = send(&app, "GET", &task, Some(&alice), None, None).await;
+    assert_eq!(got.body["result"], expected);
+    assert_eq!(got.headers[header::CACHE_CONTROL], "no-store");
+    let (reader, _) = token(&app, &alice, "read").await;
+    assert_eq!(read(&app, &reader, &task).await["result"], expected);
+    // `stream` asserts that the `task.snapshot` it opens with matches `GET`, `result` included.
+    assert!(stream(&app, &alice, &task, None).await.is_ok());
+    let list = send(&app, "GET", "/api/v1/tasks", Some(&alice), None, None).await;
+    assert!(list.body["items"][0].get("result").is_none());
+
+    exec(&pool, "UPDATE workspace_members SET role = 'viewer'").await;
+    assert_eq!(read(&app, &alice, &task).await["result"], expected);
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_result_is_hidden_from_everyone_who_cannot_read_the_task(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let alice = signed_in(&pool, &app, "alice").await;
+    let bob = signed_in(&pool, &app, "bob").await;
+    let task = submit(&app, &alice, "k1").await;
+    completed(&pool, &task, outcome()).await;
+    let (reader, token_id) = token(&app, &alice, "read").await;
+    let revoke = format!("/api/v1/tokens/{token_id}");
+    send(&app, "DELETE", &revoke, Some(&alice), None, None).await;
+
+    let denied = [
+        (None, StatusCode::UNAUTHORIZED),
+        (Some(reader.as_str()), StatusCode::UNAUTHORIZED),
+        (Some(bob.as_str()), StatusCode::NOT_FOUND),
+    ];
+    for (credential, status) in denied {
+        let reply = send(&app, "GET", &task, credential, None, None).await;
+        assert_eq!(reply.status, status, "{}", reply.body);
+        assert!(!reply.body.to_string().contains("script"), "{}", reply.body);
+    }
+    exec(&pool, "DELETE FROM workspace_members").await;
+    let reply = send(&app, "GET", &task, Some(&alice), None, None).await;
+    assert_eq!(reply.status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_result_needs_a_completed_task_and_a_well_formed_event(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let alice = signed_in(&pool, &app, "alice").await;
+    for (key, payload) in [
+        (
+            "k1",
+            json!({"result_summary": {"secret": 1}, "verification_status": "passed"}),
+        ),
+        (
+            "k2",
+            json!({"result_summary": "x", "verification_status": "definitely"}),
+        ),
+    ] {
+        let task = submit(&app, &alice, key).await;
+        completed(&pool, &task, payload).await;
+        assert_eq!(
+            read(&app, &alice, &task).await["result"],
+            Value::Null,
+            "{key}"
+        );
+    }
+
+    // A cancelled task is not completed, even beside a stray completion event.
+    let task = submit(&app, &alice, "k3").await;
+    cancel(&app, &alice, &task).await;
+    exec(
+        &pool,
+        "INSERT INTO task_events (task_id, seq, event_type, actor, payload) \
+         SELECT id, 9, 'task.completed', 'worker', \
+         '{\"result_summary\": \"x\", \"verification_status\": \"passed\"}' \
+         FROM tasks WHERE state = 'cancelled'",
+    )
+    .await;
+    assert_eq!(read(&app, &alice, &task).await["result"], Value::Null);
+
+    let task = submit(&app, &alice, "k4").await;
+    completed(&pool, &task, outcome()).await;
+    assert_ne!(read(&app, &alice, &task).await["result"], Value::Null);
+    exec(&pool, "DELETE FROM task_events").await; // as `prune` does
+    assert_eq!(read(&app, &alice, &task).await["result"], Value::Null);
+}

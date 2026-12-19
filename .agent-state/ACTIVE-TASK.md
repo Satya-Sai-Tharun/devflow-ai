@@ -1,5 +1,15 @@
 # Active Task
 
+**Task ID:** RESULT-001
+**Status:** Merged into `dev`, not pushed.
+**Objective:** a completed task's `result` on the snapshot (owner decision, 2026-12-19; `docs/superpowers/specs/2026-12-19-task-result-design.md`).
+
+## Verification on 2026-12-19 (RESULT-001)
+- Tests written first and seen to fail.
+- After, on a throwaway PostgreSQL 17 container: `cargo test -- --include-ignored` in `backend/` (1 + 0 + 8 + 2 + 1 + 1 + 5 + 3 + 35 + 0 passed) and `cli/` (3 + 5 passed), `cargo clippy --all-targets -- -D warnings` in both; in `agent/`, `uv run pytest -q` gave 56 passed, Ruff and Pyright clean.
+- A security check against a running API and worker: results and open points in the design document.
+- Not run: CI on GitHub.
+
 **Task ID:** EVIDENCE-003
 **Status:** On `test/restart-and-redaction`, not committed.
 **Objective:** map the threat-model tests to the tests that exist (NFR-05).

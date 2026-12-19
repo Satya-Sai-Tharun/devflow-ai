@@ -50,7 +50,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | Integration: snapshot matches persisted state; authorization enforced; cross-tenant access denied identically to not-found; internal sequential key never exposed. |
 | **Evidence required** | Integration test output including the ID-exposure assertion |
 | **Milestone** | 3 |
-| **Evidence status** | Partial: state, timestamps and membership checks (`another_workspace_looks_like_no_task_at_all` in `backend/tests/tasks_api.rs`); attempt history and results are not returned |
+| **Evidence status** | Partial: state, timestamps and membership checks (`another_workspace_looks_like_no_task_at_all` in `backend/tests/tasks_api.rs`); the result summary of a completed task is returned (`a_completed_task_returns_only_its_summary_and_verification`); attempt history is not |
 
 ### PR-003 — Lifecycle integrity
 
@@ -134,7 +134,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | Integration: verification pass and fail both recorded; a task cannot report `completed` in the "verified success" sense without a verification outcome; missing verification is surfaced, not silently treated as success. |
 | **Evidence required** | Integration test output; a sample recorded verification result |
 | **Milestone** | 5 |
-| **Evidence status** | Partial: the graph's verify stage (`test_failed_verification_fails` in `agent/tests/test_graph.py`); mock checks only, and no verification result is returned by the API |
+| **Evidence status** | Partial: the graph's verify stage (`test_failed_verification_fails` in `agent/tests/test_graph.py`); mock checks only; the API returns the verification status of a completed task |
 
 ### PR-010 — Tool governance
 
