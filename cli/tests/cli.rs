@@ -226,6 +226,29 @@ async fn the_cli_drives_the_api(pool: PgPool) {
         .unwrap();
     fails_with(&early, "conflict_invalid_transition");
 
+    // A gate, as the worker would open it.
+    let paused = json(&run(auth(), "", vec!["submit", "gated"]).await.unwrap());
+    let gate: String = sqlx::query_scalar(
+        "WITH t AS (UPDATE tasks SET state = 'needs_approval', started_at = now() \
+             WHERE description = 'gated' RETURNING id) \
+         INSERT INTO approvals (public_id, task_id, requested_action, requested_scope, \
+             requested_by_type, expires_at) \
+         SELECT gen_random_uuid(), id, 'Apply patch', '\"tool:repository.write\"', 'worker', \
+             now() + interval '1 hour' FROM t \
+         RETURNING 'appr_' || replace(public_id::text, '-', '')",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    let gate: &'static str = Box::leak(gate.into_boxed_str());
+    let approved = json(
+        &run(auth(), "", vec!["approve", id_of(&paused), gate])
+            .await
+            .unwrap(),
+    );
+    assert_eq!(approved["status"], "running");
+    assert_eq!(approved["approval"]["decision"], "approve");
+
     let listed = json(&run(auth(), "", vec!["list"]).await.unwrap());
     assert!(
         listed["items"]

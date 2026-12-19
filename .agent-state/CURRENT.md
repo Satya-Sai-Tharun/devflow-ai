@@ -22,7 +22,7 @@ When more than one commit has landed since the recorded commit, re-run `git rev-
 | Application source | `backend/src/`, `agent/devflow_agent/` |
 | Migrations | `backend/migrations/0001` to `0006` |
 | Dependency manifests | `backend/Cargo.toml`, `backend/Cargo.lock`, `cli/Cargo.toml`, `cli/Cargo.lock`, `agent/uv.lock` |
-| Tests | 8 tests in `backend/tests/api.rs`; 2 lifecycle tests in `backend/tests/task.rs`; 29 database API tests in `backend/tests/tasks_api.rs` and 4 retention tests in `backend/tests/retention.rs`; 1 unit test in `backend/src/events.rs`; 2 write-deadline tests in `backend/tests/listener.rs`; 1 PostgreSQL migration test, ignored by default; 2 unit tests in `cli/src/main.rs` and 5 in `cli/tests/cli.rs`, 1 of them needing PostgreSQL; 53 tests in `agent/tests/`, 29 of them needing PostgreSQL |
+| Tests | 8 tests in `backend/tests/api.rs`; 2 lifecycle tests in `backend/tests/task.rs`; 29 database API tests in `backend/tests/tasks_api.rs` and 4 retention tests in `backend/tests/retention.rs`; 1 unit test in `backend/src/events.rs`; 2 write-deadline tests in `backend/tests/listener.rs`; 1 PostgreSQL migration test, ignored by default; 2 unit tests in `cli/src/main.rs` and 5 in `cli/tests/cli.rs`, 1 of them needing PostgreSQL; 55 tests in `agent/tests/`, 31 of them needing PostgreSQL |
 | Local checks, 2026-12-18 | Run locally on the branch before commit with `cargo test`, `cargo clippy`, the migration test on PostgreSQL 17, and a Compose smoke test; agent: `uv run pytest`, Ruff and Pyright; see `ACTIVE-TASK.md` for results |
 | CI/CD workflows | `.github/workflows/ci.yml`; passed on GitHub on 2026-12-19 at `510b63e` (all four jobs) |
 | Deployment | Planning guidance only; no production target |

@@ -158,7 +158,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | Integration: duplicate delivery produces exactly one effective transition; worker kill mid-job → reclaim → completion; retry exhaustion → dead-letter, never silent drop; checkpoint resume correctness; graceful shutdown releases leases. |
 | **Evidence required** | Fault-injection test output; recorded at-least-once behaviour (never claimed as exactly-once) |
 | **Milestone** | 5 |
-| **Evidence status** | Partial: claim, lease, dead-letter and replay tests in `agent/tests/test_worker.py`; no worker-kill fault injection |
+| **Evidence status** | Partial: claim, lease, dead-letter, replay and worker-kill tests in `agent/tests/test_worker.py`; a killed node runs again, which is harmless only while no step has a side effect |
 
 ### PR-012 — Observability
 
@@ -194,7 +194,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | Integration: each core command works against the live API; authorization failures surfaced clearly; CLI performs no direct database access and embeds no lifecycle rules. |
 | **Evidence required** | Integration test output; review confirming no duplicated logic |
 | **Milestone** | 3 |
-| **Evidence status** | Partial: `the_cli_drives_the_api` in `cli/tests/cli.rs` covers submit, list, get, watch, cancel and reject; `approve` is not exercised there |
+| **Evidence status** | Partial: `the_cli_drives_the_api` in `cli/tests/cli.rs` covers submit, list, get, watch, cancel, approve and reject; the no-duplicated-logic review is not recorded |
 
 ### PR-015 — Usable UI states
 
