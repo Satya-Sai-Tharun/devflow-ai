@@ -168,6 +168,9 @@ array cannot carry a next-page cursor or total.
   in traces, so a user-reported error can be located (supports `PR-012`).
 - `X-Request-ID` is **not** a correlation ID for asynchronous work. The durable correlation key for a
   task is the `task_id`; per-attempt work additionally carries an `attempt` number.
+- **Built (2026-12-19):** the submission's ID is stored on the task and logged by the worker, and
+  each submit, retry, cancel and approval audit row carries its request's ID. A client may choose
+  the value, so it locates records and decides nothing.
 
 ### 1.8 Idempotency for task submission
 

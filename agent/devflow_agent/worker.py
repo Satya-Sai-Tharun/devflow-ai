@@ -59,6 +59,7 @@ class Job:
     intent: str
     attempts: int
     max_attempts: int
+    request_id: str | None  # of the submission; client-chosen, for finding records only
 
 
 @dataclass
@@ -93,7 +94,8 @@ def claim(conn: psycopg.Connection, worker: str, lease_seconds: float) -> Job | 
         "((status = 'pending' AND next_attempt_at <= now()) "
         "OR (status = 'claimed' AND lease_expires_at <= now())) "
         "ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) "
-        "RETURNING id, task_id, intent_type, attempt_count, max_attempts",
+        "RETURNING id, task_id, intent_type, attempt_count, max_attempts, "
+        "(SELECT correlation_id FROM tasks WHERE id = outbox.task_id)",
         (worker, lease_seconds),
     ).fetchone()
     return Job(*row) if row else None
@@ -166,8 +168,14 @@ def advance(
     )
     conn.execute(
         "INSERT INTO audit_events (actor_type, action, target_type, target_id, task_id, outcome, "
-        "payload) VALUES ('worker', 'task.status_changed', 'task', %s, %s, 'success', %s)",
-        (task.id, task.id, Jsonb({"from_state": task.state, "to_state": to, "reason": reason})),
+        "payload, correlation_id) VALUES ('worker', 'task.status_changed', 'task', %s, %s, "
+        "'success', %s, (SELECT correlation_id FROM tasks WHERE id = %s))",
+        (
+            task.id,
+            task.id,
+            Jsonb({"from_state": task.state, "to_state": to, "reason": reason}),
+            task.id,
+        ),
     )
     event(conn, task, "task.status_changed", {}, (task.state, to), reason)
     task.state = to
@@ -470,6 +478,15 @@ def dispatch(
                 summary = str(values.get("report", ""))
                 advance(conn, task, values["status"], values.get("terminal_reason"), summary)
         deliver(conn, job, worker)
+    if task is not None:
+        LOGGER.info(
+            "job %s: task_%s is %s, attempt %s, request %s",
+            job.id,
+            task.public_id.hex,
+            task.state,
+            task.attempt,
+            job.request_id,
+        )
 
 
 def run_once(
@@ -485,7 +502,14 @@ def run_once(
     job = claim(conn, worker, lease_seconds)
     if job is None:
         return False
-    LOGGER.info("job %s: %s for task %s, attempt %s", job.id, job.intent, job.task_id, job.attempts)
+    LOGGER.info(
+        "job %s: %s for task %s, attempt %s, request %s",
+        job.id,
+        job.intent,
+        job.task_id,
+        job.attempts,
+        job.request_id,
+    )
     if job.attempts > job.max_attempts:
         give_up(conn, job, worker, "lease_expired")  # earlier workers died holding it
         return True

@@ -170,7 +170,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | Unit: redaction removes secret-shaped values from log/audit payloads. Integration: correlation ID propagates API→queue→worker→tool. Review: no secret material in logs. |
 | **Evidence required** | Redaction unit test output; a traced task spanning all components |
 | **Milestone** | 5, extended through 9 |
-| **Evidence status** | Partial: every API response carries `X-Request-ID` (`every_task_route_requires_a_session` in `backend/tests/tasks_api.rs`); no metrics and no traced propagation to the worker; `backend/tests/logging.rs` and `test_a_model_that_raises_ends_failed` check that the database password and model error text are not logged; there is no redaction layer for log or audit payloads |
+| **Evidence status** | Partial: every API response carries `X-Request-ID` (`every_task_route_requires_a_session` in `backend/tests/tasks_api.rs`); the submission ID reaches the task, the audit rows and the worker log (`the_request_id_is_stored_with_the_task_and_its_audit_rows`, `test_the_submission_request_id_reaches_the_worker_log_and_audit`); no metrics, spans or tool-call correlation; `backend/tests/logging.rs` and `test_a_model_that_raises_ends_failed` check that the database password and model error text are not logged; there is no redaction layer for log or audit payloads |
 
 ### PR-013 — Performance
 

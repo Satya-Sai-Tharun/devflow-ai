@@ -159,8 +159,8 @@ async fn audit(
     approval: Option<(i64, Value)>,
 ) -> Result<(), ApiError> {
     sqlx::query(
-        "INSERT INTO audit_events (actor_type, actor_id, action, target_type, target_id, task_id, outcome, payload) \
-         VALUES ('user', $1, $2, $3, $4, $5, 'success', $6)",
+        "INSERT INTO audit_events (actor_type, actor_id, action, target_type, target_id, task_id, outcome, payload, correlation_id) \
+         VALUES ('user', $1, $2, $3, $4, $5, 'success', $6, $7)",
     )
     .bind(user)
     .bind(action)
@@ -168,6 +168,7 @@ async fn audit(
     .bind(approval.as_ref().map_or(task.id, |(id, _)| *id))
     .bind(task.id)
     .bind(approval.map(|(_, payload)| sqlx::types::Json(payload)))
+    .bind(crate::error::current_request_id())
     .execute(conn)
     .await?;
     Ok(())
