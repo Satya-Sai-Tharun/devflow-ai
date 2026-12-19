@@ -1,0 +1,76 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { AgentText } from "../../components/agent-text";
+import { StatusBadge } from "../../components/status-badge";
+import { button, card, field } from "../../components/ui";
+import { expiry } from "../../lib/expiry";
+import { statusOf, type Approval } from "../../lib/tasks";
+import { clean } from "../../lib/text";
+import { fullTime } from "../../lib/time";
+
+const REASON_LIMIT = 500;
+
+type Props = {
+  gate: Approval;
+  busy: boolean;
+  onDecide: (decision: "approve" | "reject", reason: string) => void;
+  onExpired: () => void;
+};
+
+export function ApprovalPanel({ gate, busy, onDecide, onExpired }: Props) {
+  const [reason, setReason] = useState("");
+  const [now, setNow] = useState(() => Date.now());
+  const left = expiry(gate.expires_at, now);
+  // Verbatim: the scope is a platform fact and is never paraphrased.
+  const scope = clean(typeof gate.scope === "string" ? gate.scope : JSON.stringify(gate.scope));
+
+  useEffect(() => {
+    if (left.over) return onExpired();
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(15_000, Math.max(1000, Date.parse(gate.expires_at) - now)));
+    return () => clearTimeout(timer);
+  }, [now, left.over, gate.expires_at, onExpired]);
+
+  const decide = (decision: "approve" | "reject") => onDecide(decision, reason.trim());
+
+  return (
+    <section aria-labelledby="decision" className={`${card} space-y-3 border-attention`}>
+      <div className="flex flex-wrap items-center gap-3">
+        <StatusBadge {...statusOf({ status: "needs_approval" })} />
+        <h2 id="decision" className="text-lg font-semibold">
+          Decision needed
+        </h2>
+      </div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+        <dt className="text-muted-foreground">Scope</dt>
+        <dd className="font-mono break-all">{scope}</dd>
+        <dt className="text-muted-foreground">Expires</dt>
+        <dd>
+          {fullTime(gate.expires_at)} <span className={left.soon ? "font-medium text-warning" : "text-muted-foreground"}>({left.text})</span>
+        </dd>
+        <dt className="text-muted-foreground">Requested</dt>
+        <dd>{fullTime(gate.requested_at)}</dd>
+        <dt className="text-muted-foreground">Gate</dt>
+        <dd className="font-mono break-all">{clean(gate.approval_id)}</dd>
+      </dl>
+      {left.urgent ? (
+        <p role="alert" className="text-sm font-medium text-warning">
+          {left.over ? "This request expired." : "This request expires in under 5 minutes."}
+        </p>
+      ) : null}
+      <AgentText>{gate.summary}</AgentText>
+      <label className="block text-sm font-medium">
+        Reason (optional)
+        <input value={reason} maxLength={REASON_LIMIT} onChange={(event) => setReason(event.target.value)} className={`${field} mt-1 h-11`} />
+      </label>
+      <div className="flex justify-end gap-2">
+        <button type="button" className={button.dangerOutline} disabled={busy || left.over} onClick={() => decide("reject")}>
+          Reject
+        </button>
+        <button type="button" className={button.primary} disabled={busy || left.over} onClick={() => decide("approve")}>
+          Approve
+        </button>
+      </div>
+    </section>
+  );
+}

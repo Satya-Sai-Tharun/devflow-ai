@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentText } from "../../components/agent-text";
 import { StatusBadge } from "../../components/status-badge";
 import { button, card, CopyButton, Dialog, ErrorNote, Skeleton, Spinner } from "../../components/ui";
@@ -12,6 +12,7 @@ import { reasonText } from "../../lib/reasons";
 import { isTerminal, statusOf, type Task } from "../../lib/tasks";
 import { clean } from "../../lib/text";
 import { fullTime } from "../../lib/time";
+import { ApprovalPanel } from "./approval-panel";
 import { ConnectionNote } from "./connection";
 import { Timeline } from "./timeline";
 
@@ -28,6 +29,8 @@ export function TaskView({ id, missing }: { id: string; missing: React.ReactNode
   const [busy, setBusy] = useState(false);
   const stream = useRef<ReturnType<typeof follow>>(undefined);
   const retryKey = useRef<string>(undefined);
+  const [decided, setDecided] = useState<string>();
+  const expired = useCallback(() => void stream.current?.refresh(), []);
 
   useEffect(() => {
     const followed = follow(id, {
@@ -67,6 +70,18 @@ export function TaskView({ id, missing }: { id: string; missing: React.ReactNode
     setConfirming(false);
     void act(() => api(`${url}/cancel`, { method: "POST", body: {} }));
   };
+
+  const decide = (approvalId: string, decision: "approve" | "reject", reason: string) =>
+    void act(async () => {
+      try {
+        await api(`${url}/approval`, { method: "POST", body: { approval_id: approvalId, decision, reason: reason || undefined } });
+      } catch (error) {
+        const failure = asFailure(error);
+        if (failure.code !== "conflict_approval_not_pending" && failure.code !== "conflict_task_terminal") throw failure;
+        throw new ApiFailure(failure.status, failure.code, "This request expired or changed. Review the current state.", failure.requestId);
+      }
+      setDecided(decision === "approve" ? "You approved this request." : "You rejected this request.");
+    });
 
   const retry = () =>
     void act(async () => {
@@ -125,6 +140,20 @@ export function TaskView({ id, missing }: { id: string; missing: React.ReactNode
       ) : null}
 
       {actionError ? <ErrorNote error={actionError} /> : null}
+      {decided ? (
+        <p role="status" className="text-sm font-medium">
+          {decided}
+        </p>
+      ) : null}
+      {task.pending_approval ? (
+        <ApprovalPanel
+          key={task.pending_approval.approval_id}
+          gate={task.pending_approval}
+          busy={busy}
+          onDecide={(decision, reason) => decide(task.pending_approval!.approval_id, decision, reason)}
+          onExpired={expired}
+        />
+      ) : null}
       <StatePanel task={task} cancelling={cancelling} />
 
       <div className="flex flex-wrap gap-2">
