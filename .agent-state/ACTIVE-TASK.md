@@ -5,7 +5,7 @@
 **Plan:** `docs/superpowers/plans/2026-12-19-web-screens.md`.
 
 ## Verification on 2026-12-19 (WEB-002)
-- In `frontend/` on Windows 11: `npm test` 33 passed; `npm run lint`, `npm run build` and `npm run typecheck` clean; `npm run e2e -- --trace off` against a throwaway PostgreSQL 17 container 28 passed.
+- In `frontend/` on Windows 11: `npm test` 33 passed; `npm run lint`, `npm run build` and `npm run typecheck` clean; `npm run e2e -- --trace off` against a throwaway PostgreSQL 17 container 29 passed.
 - `cargo test -- --include-ignored` in `backend/` and `cli/`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` in `backend/`: passed. The backend image builds, and its web stage holds no `.env` file.
 - An independent review found five defects; they, the minor findings and the items deferred from the foundation review are fixed, with tests except for the dev-server redirect (checked with `curl`), the Docker ignore rule (checked in a build), the dialog backdrop colour and the longer browser-test timeout.
 - Not run: CI on GitHub (the `web` job changed); a screen reader; any browser other than Chromium; a `security-review` of the branch.
