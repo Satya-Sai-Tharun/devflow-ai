@@ -272,6 +272,10 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 
 **Invariants:** `status = 'claimed'` ⟹ `lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL`; `status = 'dead_letter'` ⟹ `dead_lettered_at IS NOT NULL`. Dead-letter rows are **not** retried automatically: re-drive is a deliberate, audited operation that inserts a **new** outbox row and creates a new explicit attempt — consistent with `SPEC.md`'s rule that retries are explicit and terminal tasks are never silently reopened.
 
+**Event cap (2026-12-19).** Migration `0009` refuses a task event numbered above 1000, except status changes and terminal events, so a capped task can still finish. Today's lifecycle events stay far below it.
+
+**Wake-up (2026-12-19).** Migration `0008` sends `NOTIFY outbox` when rows are inserted; an idle worker listens and claims at once. The notification is only a hint and carries no data (`decisions/0002`): the worker still polls every 2 s, which covers a lost notification, a retry falling due and an expired lease.
+
 **Reconciliation with [`decisions/0002`](decisions/0002-durable-job-dispatch.md).** That record (Accepted) chooses this transactional outbox with the statuses `pending`, `claimed`, `delivered` and `dead_letter`. `claimed` means a lease is held and `delivered` means the intent is finished, so expired leases can be reclaimed. The worker may poll `outbox` directly; Redis and `LISTEN`/`NOTIFY` are optional accelerators only (§2.2).
 
 ### Agent checkpoint tables (implemented)
@@ -798,7 +802,7 @@ These windows are enforced by `devflow-api prune` (§9.6), which nothing runs on
 | `audit` | `occurred_at` older than 730 days | `audit_events` rows |
 | `credentials` | Expired or revoked, whichever came first, more than 30 days ago | `sessions` and `personal_access_tokens` rows, one statement per table |
 
-With `--apply`, one `audit_events` row (`retention.pruned`, actor `system`) records the counts and windows and nothing else. A dry run counts each step against the current rows, so its `tasks` counts include rows an earlier step would delete first. Erasure (§9.3), the per-task event cap, and `tasks.request_payload_ref` content are not done. A run that fails part-way keeps the batches already committed and writes no audit row.
+With `--apply`, one `audit_events` row (`retention.pruned`, actor `system`) records the counts and windows and nothing else. A dry run counts each step against the current rows, so its `tasks` counts include rows an earlier step would delete first. Erasure (§9.3) and `tasks.request_payload_ref` content are not done. A run that fails part-way keeps the batches already committed and writes no audit row.
 
 ## 10. Backup, restore and recovery
 

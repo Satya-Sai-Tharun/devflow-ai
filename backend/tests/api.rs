@@ -56,6 +56,8 @@ fn invalid_values_name_the_variable() {
         ("DEVFLOW_LOG_LEVEL", "LOUD"),
         ("DEVFLOW_LOG_FORMAT", "xml"),
         ("DEVFLOW_API_PORT", "0"),
+        ("DEVFLOW_SUBMIT_LIMIT_PER_MINUTE", "0"),
+        ("DEVFLOW_STREAM_LIFETIME_SECONDS", "forever"),
     ] {
         assert!(error(&[("DEVFLOW_DATABASE_URL", URL), (name, value)]).contains(name));
     }

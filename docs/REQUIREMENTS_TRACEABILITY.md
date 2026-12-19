@@ -122,7 +122,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | Integration: requested vs worker-confirmed cancellation are distinguishable; repeated cancel is idempotent; cancel on a terminal task is handled explicitly; timeout produces an honest distinguishable outcome. |
 | **Evidence required** | Integration test output for both cancellation phases and timeout |
 | **Milestone** | 6 |
-| **Evidence status** | Partial: requested and confirmed cancellation are distinct (`cancelling_a_running_task_only_records_the_request` in `backend/tests/tasks_api.rs`, `test_a_cancel_requested_mid_run_stops_before_the_next_step` in `agent/tests/test_worker.py`); no task deadline or timeout outcome |
+| **Evidence status** | Partial: requested and confirmed cancellation are distinct (`cancelling_a_running_task_only_records_the_request` in `backend/tests/tasks_api.rs`, `test_a_cancel_requested_mid_run_stops_before_the_next_step` in `agent/tests/test_worker.py`); a running task past its deadline fails with `budget_exhausted` (`test_the_sweep_fails_a_task_that_has_run_past_its_deadline`, `test_a_run_that_passes_its_deadline_stops_before_the_next_step`); a hung step keeps its thread |
 
 ### PR-009 — Verification
 
@@ -182,7 +182,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | Performance: API p50/p95/p99 by endpoint class; queue wait; worker throughput; DB pool saturation; model/tool latency; frontend INP/LCP and bundle size. Each result must record environment, workload, concurrency, duration, percentiles, and command. |
 | **Evidence required** | A recorded benchmark report meeting the `docs/PERFORMANCE.md` protocol. **No benchmark has been run yet; no budget is met or disproven.** |
 | **Milestone** | 9 |
-| **Evidence status** | Partial: one local load test of API reads and submission (`docs/PERFORMANCE.md`); queue wait, worker throughput and UI are not measured |
+| **Evidence status** | Partial: one local load test of API reads and submission (`docs/PERFORMANCE.md`); queue wait and worker throughput measured once with the mock model; the UI is not measured |
 
 ### PR-014 — CLI parity
 
@@ -194,7 +194,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | Integration: each core command works against the live API; authorization failures surfaced clearly; CLI performs no direct database access and embeds no lifecycle rules. |
 | **Evidence required** | Integration test output; review confirming no duplicated logic |
 | **Milestone** | 3 |
-| **Evidence status** | Partial: `the_cli_drives_the_api` in `cli/tests/cli.rs` covers submit, list, get, watch, cancel, approve and reject; the no-duplicated-logic review is not recorded |
+| **Evidence status** | Partial: `the_cli_drives_the_api` in `cli/tests/cli.rs` covers submit, list, get, watch, cancel, approve and reject; reviewed on 2026-12-19: no database access, one API call per command except `login`; the one lifecycle rule it holds is that `watch` ends on `completed`, `failed` or `cancelled` |
 
 ### PR-015 — Usable UI states
 
@@ -243,7 +243,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | Integration: step/tool/token/time ceilings enforced; runaway loop terminated by the circuit breaker; concurrency limit respected under load. |
 | **Evidence required** | Integration + load test output demonstrating each ceiling triggers |
 | **Milestone** | 5, extended in 7 |
-| **Evidence status** | Partial: plan size (`test_empty_or_oversized_plan_fails` in `agent/tests/test_graph.py`), job threads (`test_serve_runs_jobs_on_several_threads` in `agent/tests/test_worker.py`), body size and stream caps (`open_streams_are_capped_and_a_dropped_one_frees_its_slot` in `backend/tests/tasks_api.rs`); no token, cost or wall-clock ceiling |
+| **Evidence status** | Partial: plan size (`test_empty_or_oversized_plan_fails` in `agent/tests/test_graph.py`), job threads (`test_serve_runs_jobs_on_several_threads` in `agent/tests/test_worker.py`), body size and stream caps (`open_streams_are_capped_and_a_dropped_one_frees_its_slot` in `backend/tests/tasks_api.rs`); task deadline, submission rate limit and stream lifetime (`a_user_can_submit_only_so_many_tasks_a_minute`, `a_stream_ends_at_the_end_of_its_lifetime`); no token or cost ceiling |
 
 ### NFR-04 — Reproducible setup
 
@@ -288,13 +288,13 @@ Statuses below reflect the full security requirements, not just the foundation s
 | SR-09 | Security-relevant decisions audited append-only with actor/task/attempt/stage/outcome/correlation | TM-T-06, TM-R-03 | 5 | Not started |
 | SR-10 | Shell and repo-modifying operations sandboxed; egress denied by default except allowlist | TM-E-03, TM-AI-07, TM-AI-08 | 7 | Not started |
 | SR-11 | Consequential operations require a durable, single-use, scope-bound approval re-checked on resume | TM-E-06, TM-AI-14 | 6, 7 | Not started |
-| SR-12 | Wall-clock deadlines, iteration bounds, retry budgets, tool-call ceilings enforced | TM-D-02, TM-D-05, TM-AI-09 | 5 | Not started |
+| SR-12 | Wall-clock deadlines, iteration bounds, retry budgets, tool-call ceilings enforced | TM-D-02, TM-D-05, TM-AI-09 | 5 | Partial: task deadline, job attempt limit and plan size bound; no tool-call ceiling |
 | SR-13 | Per-task and per-tenant token/cost ceilings enforced before provider and tool calls | TM-AI-10 | 5 | Not started |
 | SR-14 | Model/tool/MCP/retrieved/repository content treated as untrusted data, never in the instruction position | TM-AI-02, TM-AI-03, TM-AI-04 | 5, 7 | Not started |
 | SR-15 | Secrets absent from tracked files, logs, and error envelopes; redacted at the logging boundary | TM-I-02 | 1 | Partial — configuration tests verify malformed/missing settings do not expose supplied credentials; broader tracked-file, logging, and redaction coverage remains unverified |
 | SR-16 | Idempotent job handling; duplicate delivery yields exactly one recorded effect | TM-T-03 | 5 | Partial: claim, lease and replay tests in `agent/tests/test_worker.py`; no tool has a side effect yet |
 | SR-17 | Cancellation acceptance represented distinctly from worker-acknowledged `cancelled` | TM-R-02 | 6 | Partial: `cancelling_a_running_task_only_records_the_request` in `backend/tests/tasks_api.rs` |
-| SR-18 | Request size/content-type/shape validated; submission, cancel, approve rate-limited | TM-D-01 | 3 | Partial: 64 KiB body limit and unknown fields refused (`bad_submissions_are_rejected_and_store_nothing`); no rate limit |
+| SR-18 | Request size/content-type/shape validated; submission, cancel, approve rate-limited | TM-D-01 | 3 | Partial: 64 KiB body limit and unknown fields refused (`bad_submissions_are_rejected_and_store_nothing`); submissions are limited per user; cancel and approval are not |
 | SR-19 | Checkpoints integrity-protected, deserialized via safe typed schemas, policy re-validated on resume | TM-T-02, TM-AI-11 | 5 | Not started |
 | SR-20 | Verification derived only from executed checks; "not run" distinguished from "passed"; runs in sandbox | TM-T-05, TM-AI-07 | 5, 7 | Not started |
 | SR-21 | Health/readiness endpoints leak no version, host, connection, or configuration detail | TM-I-06 | 3, 4 | Partial - generic `/healthz` and `/readyz` responses have unit and live outage evidence; full security requirement remains open |

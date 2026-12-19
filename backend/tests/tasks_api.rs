@@ -1499,3 +1499,92 @@ async fn a_result_needs_a_completed_task_and_a_well_formed_event(pool: PgPool) {
     exec(&pool, "DELETE FROM task_events").await; // as `prune` does
     assert_eq!(read(&app, &alice, &task).await["result"], Value::Null);
 }
+
+// ---- limits ----
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_user_can_submit_only_so_many_tasks_a_minute(pool: PgPool) {
+    let limits = http::Limits {
+        submit_per_minute: 2,
+        ..Default::default()
+    };
+    let app = http::router_with(pool.clone(), limits);
+    let alice = signed_in(&pool, &app, "alice").await;
+    let bob = signed_in(&pool, &app, "bob").await;
+    for key in ["k1", "k2"] {
+        assert_eq!(
+            create(&app, &alice, key, "x").await.status,
+            StatusCode::ACCEPTED
+        );
+    }
+
+    let refused = create(&app, &alice, "k3", "x").await;
+    assert_eq!(refused.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(refused.body["error"]["code"], "rate_limited");
+    assert_eq!(refused.headers[header::RETRY_AFTER], "60");
+    assert_eq!(count(&pool, "tasks").await, 2);
+    // A replay makes nothing, so it is not limited; nor is another user.
+    assert_eq!(
+        create(&app, &alice, "k1", "x").await.status,
+        StatusCode::ACCEPTED
+    );
+    assert_eq!(
+        create(&app, &bob, "k1", "x").await.status,
+        StatusCode::ACCEPTED
+    );
+    exec(
+        &pool,
+        "UPDATE tasks SET created_at = created_at - interval '2 minutes'",
+    )
+    .await;
+    assert_eq!(
+        create(&app, &alice, "k3", "x").await.status,
+        StatusCode::ACCEPTED
+    );
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_stream_ends_at_the_end_of_its_lifetime(pool: PgPool) {
+    let limits = http::Limits {
+        stream_lifetime: std::time::Duration::from_secs(1),
+        ..Default::default()
+    };
+    let app = http::router_with(pool.clone(), limits);
+    let alice = signed_in(&pool, &app, "alice").await;
+    let task = submit(&app, &alice, "k1").await;
+
+    let (_, mut events) = stream(&app, &alice, &task, None).await.ok().unwrap();
+    let mut last = None;
+    let wait = std::time::Duration::from_secs(10);
+    while let Some(event) = tokio::time::timeout(wait, events.next())
+        .await
+        .expect("the stream outlived its lifetime")
+    {
+        last = Some(event);
+    }
+    let (id, name, data) = last.unwrap();
+    assert_eq!((id, name.as_str()), (None, "task.stream_error"));
+    assert_eq!(data["code"], "stream_expired");
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_task_keeps_at_most_1000_events_but_can_still_finish(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let alice = signed_in(&pool, &app, "alice").await;
+    submit(&app, &alice, "k1").await;
+    let insert = |seq: i64, kind: &'static str| {
+        sqlx::query(
+            "INSERT INTO task_events (task_id, seq, event_type, actor) \
+             SELECT id, $1, $2, 'worker' FROM tasks",
+        )
+        .bind(seq)
+        .bind(kind)
+        .execute(&pool)
+    };
+    assert!(insert(1000, "approval.requested").await.is_ok());
+    assert!(insert(1001, "approval.requested").await.is_err());
+    assert!(insert(1002, "task.failed").await.is_ok());
+}

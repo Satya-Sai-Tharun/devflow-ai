@@ -1,5 +1,8 @@
 //! Task event stream over SSE (docs/API_CONTRACTS.md section 7). It reads stored
 //! `task_events` and polls PostgreSQL for new ones, so restarts and replicas need nothing.
+use std::time::Instant;
+
+use crate::http::Limits;
 use std::collections::{HashMap, VecDeque};
 use std::convert::Infallible;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -90,6 +93,8 @@ struct Live {
     queue: VecDeque<Event>,
     hurry: bool,
     done: bool,
+    /// The stream ends here; the client reconnects, and is authorized again.
+    until: Instant,
     _slot: Slot,
 }
 
@@ -97,6 +102,7 @@ pub async fn stream(
     principal: Principal,
     State(pool): State<PgPool>,
     Extension(slots): Extension<Slots>,
+    Extension(limits): Extension<Limits>,
     Path(path_id): Path<String>,
     Query(query): Query<HashMap<String, String>>,
     headers: HeaderMap,
@@ -144,6 +150,7 @@ pub async fn stream(
         queue,
         hurry: true,
         done: false,
+        until: Instant::now() + limits.stream_lifetime,
         _slot: slot,
     };
     let events = futures_util::stream::unfold(live, next);
@@ -162,6 +169,17 @@ async fn next(mut live: Live) -> Option<(Result<Event, Infallible>, Live)> {
         }
         if live.done {
             return None;
+        }
+        if Instant::now() >= live.until {
+            let payload = json!({
+                "code": "stream_expired",
+                "message": "This stream reached its maximum age; reconnect to continue.",
+                "retryable": true,
+            });
+            live.queue
+                .push_back(notice(live.task, "task.stream_error", payload));
+            live.done = true;
+            continue;
         }
         if !live.hurry {
             tokio::time::sleep(POLL).await;

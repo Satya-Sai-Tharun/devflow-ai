@@ -64,6 +64,14 @@ impl ApiError {
         "conflict_approval_not_pending",
         "That approval is not waiting for a decision.",
     );
+    pub const RATE_LIMITED: Self = ApiError {
+        retryable: true,
+        ..error(
+            StatusCode::TOO_MANY_REQUESTS,
+            "rate_limited",
+            "Too many submissions; try again in a minute.",
+        )
+    };
     pub const TOO_LARGE: Self = error(
         StatusCode::PAYLOAD_TOO_LARGE,
         "payload_too_large",
@@ -151,6 +159,12 @@ pub async fn request_id(request: Request, next: Next) -> Response {
             body["error"]["meta"] = json!({"current_state": state.as_str()});
         }
         response = (failure.status, Json(body)).into_response();
+        if failure.status == StatusCode::TOO_MANY_REQUESTS {
+            // The whole window: by then every counted submission has left it.
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from_static("60"));
+        }
         if failure.status == StatusCode::UNAUTHORIZED {
             let scheme = if bearer { "Bearer" } else { "Cookie" };
             response

@@ -30,7 +30,7 @@ On a running API with a real worker, a second user, forged credentials and a hos
 | Caching of the response | No `Cache-Control`. Fixed: `no-store` |
 | `<script>` in the summary | Returned as JSON text. A future web client must not render it as markup |
 
-Left open: a model can put secrets or prompt text in its summary and nothing redacts it (no redaction layer); anyone with database insert rights can add an event; no request rate limit exists. This was a targeted check, not a penetration test.
+Left open: a model can put secrets or prompt text in its summary and nothing redacts it (no redaction layer); anyone with database insert rights can add an event; no request rate limit existed at the time (submissions are limited since 2026-12-19). This was a targeted check, not a penetration test.
 
 ## Approaches
 1. Read the `task.completed` event (chosen): no migration, no new data, but the result lasts only as long as the events.

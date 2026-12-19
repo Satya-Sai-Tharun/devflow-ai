@@ -1,5 +1,32 @@
 # Active Task
 
+**Task ID:** LIMITS-001
+**Status:** On `feature/worker-wakeup` with WAKE-001 and EVIDENCE-004, committed.
+**Objective:** submission rate limit, per-task event cap, task deadline and stream lifetime (owner decision, 2026-12-19).
+
+## Verification on 2026-12-19 (LIMITS-001)
+- After, on a throwaway PostgreSQL 17 container: `cargo test -- --include-ignored` in `backend/` (1 + 0 + 8 + 2 + 1 + 1 + 5 + 3 + 38 + 0 passed) and `cli/` (3 + 6 passed), `cargo clippy --all-targets -- -D warnings` in both; in `agent/`, `uv run pytest -q` gave 59 passed, Ruff and Pyright clean.
+- Each of the five new controls was switched off in turn and its test failed.
+- Not run: CI on GitHub; a Compose run; the load test.
+
+**Task ID:** WAKE-001
+**Status:** On `feature/worker-wakeup` with EVIDENCE-004, committed.
+**Objective:** wake an idle worker when a job is committed (owner decision, 2026-12-19).
+
+## Verification on 2026-12-19 (WAKE-001)
+- `test_a_new_job_wakes_an_idle_worker_without_waiting_for_the_poll` failed before the change and passed after it.
+- The first measurement showed no change: the release binary had been built without migration `0008`, because Cargo did not watch `migrations/`. `backend/build.rs` fixes that; a probe migration added and removed was picked up by incremental builds, and the Docker image builds.
+- After: `cargo test -- --include-ignored` in `backend/` (1 + 0 + 8 + 2 + 1 + 1 + 5 + 3 + 35 + 0 passed) and `cli/` (3 + 5 passed), `cargo clippy --all-targets -- -D warnings` in `backend/`; in `agent/`, `uv run pytest -q` gave 57 passed, Ruff and Pyright clean. Paced queue wait p50 fell from 962 ms to 11 ms (`docs/PERFORMANCE.md`).
+- Not run: CI on GitHub; a Compose run; the submission load test.
+
+**Task ID:** EVIDENCE-004
+**Status:** On `test/worker-timing`, not committed.
+**Objective:** measure queue wait and worker throughput (PR-013) and record the CLI review (PR-014).
+
+## Verification on 2026-12-19 (EVIDENCE-004)
+- `tools/measure_worker.py` against a release API and one worker on a throwaway PostgreSQL 17 container: results in `docs/PERFORMANCE.md`; no worker warnings or errors.
+- No production code changed. Not run: the test suites; CI on GitHub.
+
 **Task ID:** RESULT-001
 **Status:** Merged into `dev`, not pushed.
 **Objective:** a completed task's `result` on the snapshot (owner decision, 2026-12-19; `docs/superpowers/specs/2026-12-19-task-result-design.md`).

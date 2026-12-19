@@ -511,7 +511,7 @@ Every value in this section is a **Proposed default requiring owner confirmation
 | Max tool calls per step | **Proposed** 5 | Bounds the side-effect surface and the cost of a single misbehaving step |
 | Max tool calls per task | **Proposed** 40 | Keeps total external interaction proportional to the step budget and limits blast radius |
 | Max wall-clock per stage | **Proposed** plan 60 s; execute 900 s; verify 600 s; report 60 s | Stages have very different expected durations; a single global timeout would either throttle planning or let execution run away |
-| Max wall-clock per task | **Proposed** 1800 s | Upper bound on worker occupancy per task; enables queue fairness and predictable lease behavior |
+| Max wall-clock per task | **Built:** 1800 s in `running`, across attempts, then `failed` with `budget_exhausted` (owner decision, 2026-12-19); `DEVFLOW_TASK_DEADLINE_SECONDS` | Upper bound on worker occupancy per task; enables queue fairness and predictable lease behavior |
 | Max retries per step | **Proposed** 3 | Enough to absorb transient provider/tool faults without amplifying an outage |
 | Retry backoff | **Proposed** exponential from 1 s, factor 2, cap 30 s, full jitter | Jitter prevents synchronized retry storms across workers and duplicate deliveries |
 | Max input tokens per model call | **Proposed** 32 000 | Context growth is the primary cost and latency driver; must be an explicit ceiling, not an emergent value |

@@ -329,6 +329,64 @@ def test_the_loop_runs_jobs_until_stopped(url: str, conn: psycopg.Connection) ->
     assert one(conn, "SELECT state FROM tasks") == "completed"
 
 
+def test_a_new_job_wakes_an_idle_worker_without_waiting_for_the_poll(
+    url: str, conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(worker, "POLL_SECONDS", 20.0)
+    stop = threading.Event()
+    loop = threading.Thread(target=run, args=(url, stop), daemon=True)
+    loop.start()
+    try:
+        time.sleep(1)  # the loop has found nothing and is waiting
+        task = seed(conn)
+        deadline = time.monotonic() + 5
+        query = "SELECT state FROM tasks WHERE id = %s"
+        while one(conn, query, (task,)) != "completed" and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert one(conn, query, (task,)) == "completed"
+    finally:
+        stop.set()
+        conn.execute("NOTIFY outbox")  # ends the long wait at once
+        loop.join(timeout=30)
+    assert not loop.is_alive()
+
+
+OVERDUE = "UPDATE tasks SET state_changed_at = now() - interval '31 minutes'"
+
+
+def test_the_sweep_fails_a_task_that_has_run_past_its_deadline(
+    url: str, conn: psycopg.Connection
+) -> None:
+    task = seed(conn)
+    started_by_a_dead_worker(conn, task)
+    assert sweep(conn) == 0
+
+    conn.execute(OVERDUE)
+    assert sweep(conn) == 1
+    state = one(conn, "SELECT state, terminal_reason FROM tasks WHERE id = %s", (task,))
+    assert state == ("failed", "budget_exhausted")
+    assert one(conn, "SELECT outcome FROM task_attempts") == "failed"
+
+
+def test_a_run_that_passes_its_deadline_stops_before_the_next_step(
+    url: str, conn: psycopg.Connection
+) -> None:
+    task = seed(conn)
+
+    class Slow(MockModel):
+        def execute(self, step: Step) -> str:
+            with connect(url) as other:
+                other.execute(OVERDUE)
+            return super().execute(step)
+
+    model = Slow([Step("one"), Step("two")])
+    assert work(url, conn, model)
+    assert len(model.executed) == 1
+    state = one(conn, "SELECT state, terminal_reason FROM tasks WHERE id = %s", (task,))
+    assert state == ("failed", "budget_exhausted")
+    assert one(conn, "SELECT status FROM outbox") == "delivered"
+
+
 def test_the_loop_waits_for_the_migrations() -> None:
     schema = sql.Identifier(f"worker_{uuid.uuid4().hex}")
     with psycopg.connect(URL, autocommit=True) as admin:

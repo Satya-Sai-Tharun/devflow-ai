@@ -566,7 +566,9 @@ Rows not listed have no test recorded here. `api:` is `backend/tests/tasks_api.r
 | TM-R-02 | worker: `test_a_cancel_requested_mid_run_stops_before_the_next_step` | No side-effecting stage exists |
 | TM-I-02 | `backend/tests/logging.rs`; worker: `test_a_model_that_raises_ends_failed` | No redaction layer, no tracked-file scan |
 | TM-I-06 | `readiness_fails_closed_without_disclosing_details` in `backend/tests/api.rs` | `/healthz` detail is not assessed |
-| TM-D-03 | api: `open_streams_are_capped_and_a_dropped_one_frees_its_slot` | Not run under load |
+| TM-D-01 | api: `a_user_can_submit_only_so_many_tasks_a_minute` | Per user only; no queue bound; cancel and approval not limited; not run under load |
+| TM-D-02 | worker: `test_the_sweep_fails_a_task_that_has_run_past_its_deadline`, `test_a_run_that_passes_its_deadline_stops_before_the_next_step` | A hung step keeps its thread; no load test |
+| TM-D-03 | api: `open_streams_are_capped_and_a_dropped_one_frees_its_slot`, `a_stream_ends_at_the_end_of_its_lifetime` | Not run under load |
 | TM-D-05 | worker: `test_max_attempts_leads_to_dead_letter` | No policy or validation failure path |
 
 **Test-plan note.** Several pass conditions above cannot be evaluated until unresolved decisions are made: erasure tests need the erasure path that ADR 0006 calls for (SR-23; `devflow-api prune` covers the retention windows only), sandbox tests need a sandbox technology (SR-10), and provider-payload tests need a decision on whether hosted providers are permitted (SR-24). Those rows should be marked blocked on the corresponding owner decision rather than implemented against a guess.
