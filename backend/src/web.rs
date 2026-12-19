@@ -38,7 +38,7 @@ fn header_value(hashes: &[&str]) -> Result<HeaderValue, WebError> {
         scripts.push_str(&format!(" '{hash}'"));
     }
     let policy = format!(
-        "default-src 'self'; {scripts}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; \
+        "default-src 'self'; {scripts}; style-src 'self'; img-src 'self' data:; \
          object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
     );
     HeaderValue::from_str(&policy).map_err(|_| WebError("csp-hashes.txt is not text".into()))

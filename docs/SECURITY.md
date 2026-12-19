@@ -41,7 +41,9 @@ This is a design baseline, not a claim that controls are already implemented or 
 - Protect health and operational endpoints appropriately.
 
 ## Web app
-- The API serves the exported files with a content security policy: scripts from the same origin plus, on each page, the hashes of that page's own inline scripts as the build lists them, no framing, no plugins (`backend/src/web.rs`, `backend/tests/web.rs`). Styles may be inline.
+- The API serves the exported files with a content security policy: scripts from the same origin plus, on each page, the hashes of that page's own inline scripts as the build lists them, no framing, no plugins (`backend/src/web.rs`, `backend/tests/web.rs`). Inline styles and style elements are refused.
+- Any request other than `GET`, `HEAD` or `OPTIONS` that a browser marks as coming from another origin is refused with `403`: `Sec-Fetch-Site` must be `same-origin` or `none`, or, from a browser without it, `Origin` must match `Host`. This is the cross-site request forgery control, alongside the `SameSite=Strict` cookie (`backend/src/http.rs`).
+- A `viewer` is not shown the prompt of a task someone else submitted.
 - Paths under `/api/` never fall back to a page. HSTS belongs to whatever terminates TLS.
 
 ## Native clients
