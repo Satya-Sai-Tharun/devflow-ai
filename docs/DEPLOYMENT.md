@@ -8,6 +8,8 @@ The accepted deployment topology decision is recorded in [`decisions/0004-deploy
 
 The backend image is built from the repository root with `backend/Dockerfile`, and the worker image from `agent/` with `agent/Dockerfile` (non-root, locked dependencies, no published port); local Compose configuration is in the root `compose.yaml`. A future server deployment can build and run the same backend image, but must provide separate production configuration and reviewed infrastructure. Do not publish the local development Compose settings as a production deployment.
 
+The API image also builds the web app and serves it from the same origin (`DEVFLOW_WEB_DIR`, set in the image; unset serves the API only). The session cookie is `Secure`, so anything other than `localhost` needs TLS in front.
+
 ## Production configuration and exposure
 
 - Supply production database credentials and application secrets from a secret manager or deployment platform. Do not use `.env.example` or the development-only values copied by `start-dev.bat`.

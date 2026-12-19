@@ -94,6 +94,28 @@ jobs:
       - run: for f in $(ls ../backend/migrations/*.sql | sort); do psql "$DEVFLOW_DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$f"; done
       - run: uv run pytest -rs
 
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      # The build writes next-env.d.ts, which the type check needs.
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npx playwright install --with-deps chromium
+      # Starts the API with `cargo run`, so no database is needed.
+      - run: npm run e2e -- --trace off
+
   docs:
     runs-on: windows-latest
     steps:

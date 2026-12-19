@@ -40,7 +40,7 @@ devflow-ai/
 ├── backend/                 # Cargo package: src/, tests/, migrations/, Dockerfile
 ├── cli/                     # Cargo package for the `devflow` command; HTTP only
 ├── agent/                   # Python LangGraph graph and tests
-├── frontend/                # Reserved for Next.js and Tauri; not scaffolded
+├── frontend/                # Next.js static export served by the API; Tauri not scaffolded
 ├── tools/                   # Documentation validator
 ├── docs/                    # Shared specifications and deployment guidance
 ├── .agent-state/            # Verified status and active task handoff

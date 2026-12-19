@@ -104,3 +104,7 @@ Submission throughput with many concurrent clients was not re-measured: `NOTIFY`
 - Not measured: more than one worker process, pool saturation, warm-up effects, a real model, the UI.
 
 Commands, against a throwaway database with one user: `python tools/measure_worker.py submit 1000` before starting `python -m devflow_agent.worker` (drain), or `submit 120 0.5` after it (paced), then `python tools/measure_worker.py report`; `python` is the one in `agent/.venv`, with `TOKEN`, `BASE_URL` and `DEVFLOW_DATABASE_URL` set. Since the submission limit was added, start the API with `DEVFLOW_SUBMIT_LIMIT_PER_MINUTE=1000000` to repeat this or the load test below.
+
+### Web app size (2026-12-19)
+
+`npm run build` in `frontend/` (Windows 11, Node 24), shell and empty pages only: the JavaScript and CSS that `out/index.html` refers to total 597 kB, 186 kB gzipped, fonts excluded. The API does not compress responses, so it sends the larger figure. LCP and INP are not measured.

@@ -1,5 +1,9 @@
 # Active Task
 
+**Task ID:** WEB-001
+**Status:** Web app foundation, merged into local `dev` task by task (owner instruction, 2026-12-19); not pushed.
+**Plan:** `docs/superpowers/plans/2026-12-19-web-foundation.md`. Next screen: sign-in.
+
 **Task ID:** LIMITS-001
 **Status:** On `feature/worker-wakeup` with WAKE-001 and EVIDENCE-004, committed.
 **Objective:** submission rate limit, per-task event cap, task deadline and stream lifetime (owner decision, 2026-12-19).

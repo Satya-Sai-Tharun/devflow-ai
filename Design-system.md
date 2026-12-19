@@ -662,7 +662,7 @@ One UI ships to the web and, through Tauri 2, to Windows 11, macOS, Android, and
 - Avoid unnecessary client dependencies and duplicated state.
 - Use stable keys and targeted state updates. Apply stream events through one reducer keyed by `seq`, and batch renders to at most one per animation frame.
 - Measure bundle size, Core Web Vitals and interaction responsiveness before and after major UI changes. [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) owns the budgets.
-- Define tokens as CSS variables and map them into Tailwind and shadcn through § 4.2. No theme or Tailwind configuration exists yet.
+- Define tokens as CSS variables and map them into Tailwind and shadcn through § 4.2. `frontend/app/globals.css` holds that block.
 - Do not create a second, competing token system, and do not let a third-party skill's palette override this document's brand values. The generic design-system skills under the gitignored `.agents`, `.claude` and `.opencode` trees may supply mechanics, never design authority.
 - Avoid one-off colours, spacing, radii and motion values.
 
