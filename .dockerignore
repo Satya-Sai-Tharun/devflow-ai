@@ -16,4 +16,5 @@ graphify-out
 .codex
 .opencode
 docs
-frontend
+frontend/out
+frontend/next-env.d.ts
