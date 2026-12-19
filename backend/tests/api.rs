@@ -103,3 +103,17 @@ async fn readiness_fails_closed_without_disclosing_details() {
     );
     assert_eq!(get("/readyz").await, expected);
 }
+
+#[test]
+fn the_web_app_is_served_only_when_a_directory_is_set() {
+    let url = ("DEVFLOW_DATABASE_URL", URL);
+    assert!(settings(&[url]).unwrap().web_dir.is_none());
+    assert!(
+        settings(&[url, ("DEVFLOW_WEB_DIR", "")])
+            .unwrap()
+            .web_dir
+            .is_none()
+    );
+    let set = settings(&[url, ("DEVFLOW_WEB_DIR", "/srv/web")]).unwrap();
+    assert_eq!(set.web_dir.unwrap().to_str(), Some("/srv/web"));
+}

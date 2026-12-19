@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use devflow_api::config::Settings;
 use devflow_api::listener::{DeadlineListener, WRITE_DEADLINE};
-use devflow_api::{auth, db, http, retention};
+use devflow_api::{auth, db, http, retention, web};
 
 #[tokio::main]
 async fn main() -> Result<(), String> {
@@ -79,7 +79,11 @@ async fn serve(settings: Settings) -> Result<(), Box<dyn Error>> {
         listener,
         limit: WRITE_DEADLINE,
     };
-    axum::serve(listener, http::router_with(pool.clone(), settings.limits))
+    let mut app = http::router_with(pool.clone(), settings.limits);
+    if let Some(dir) = &settings.web_dir {
+        app = web::attach(app, dir)?;
+    }
+    axum::serve(listener, app)
         .with_graceful_shutdown(shutdown())
         .await?;
     pool.close().await;
