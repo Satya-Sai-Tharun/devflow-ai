@@ -26,9 +26,6 @@ pub const USER_STREAM_LIMIT: usize = 10;
 /// Proposed: how often an open stream re-checks its grant and looks for new events.
 const POLL: Duration = Duration::from_secs(1);
 const HEARTBEAT: Duration = Duration::from_secs(15);
-// ponytail: no write deadline. While a client stalls, hyper stops polling the body, so a timer
-// in this stream never fires; one would wrap the connection's writer in `axum::serve`. Until
-// then the TCP stack ends a dead peer, and the caps bound how many slots one can hold.
 const BATCH: usize = 100;
 
 /// The stream slots shared by one router: one cap per process and one per user.
