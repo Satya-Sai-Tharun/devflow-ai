@@ -22,6 +22,7 @@ Sign-in could not be built until account creation, lifetimes, lockout and role p
 - **Sessions:** end after 8 hours idle or 7 days. **CLI tokens:** at most 90 days.
 - **Lockout:** 5 failed sign-ins lock the account for 15 minutes.
 - **Roles:** `owner` and `member` create, cancel and approve any task in the workspace; `viewer` only reads.
+- **Amendment, 2026-12-19 (owner decision):** a `viewer` reads a task's status and result but not the prompt of a task someone else submitted. The result summary and an approval's summary are agent text and may restate it.
 - **Token scopes (2026-12-19):** `read` and `write`; `write` includes `read`. A token never exceeds its user's role.
 
 ## Implementation notes

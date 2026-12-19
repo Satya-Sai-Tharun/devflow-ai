@@ -46,7 +46,8 @@ const SELECT: &str = "SELECT t.public_id, t.state, t.attempt_count, \
     to_char(t.finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS finished_at, \
     to_char(t.cancel_requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS cancel_requested_at, \
     (SELECT s.public_id FROM tasks s WHERE s.id = t.retry_of) AS retry_of, \
-    t.description AS prompt, t.terminal_reason \
+    CASE WHEN m.role <> 'viewer' OR t.owner_id = $1 THEN t.description END AS prompt, \
+    t.terminal_reason \
     FROM tasks t JOIN workspace_members m ON m.workspace_id = t.workspace_id AND m.user_id = $1";
 
 pub(crate) fn public(prefix: &str, id: Uuid) -> String {

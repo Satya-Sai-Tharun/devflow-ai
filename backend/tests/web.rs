@@ -11,7 +11,7 @@ use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
 
 const CSP: &str = "default-src 'self'; script-src 'self' 'sha256-abc'; \
-    style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; \
+    style-src 'self'; img-src 'self' data:; object-src 'none'; \
     base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
 fn export(hashes: Option<&str>) -> PathBuf {

@@ -1655,3 +1655,91 @@ async fn the_list_says_whether_a_completed_task_passed_its_checks(pool: PgPool) 
         json!({"verification": {"status": "failed"}})
     );
 }
+
+#[sqlx::test(migrator = "devflow_api::db::MIGRATOR")]
+#[ignore = "requires PostgreSQL"]
+async fn a_viewer_cannot_read_what_others_asked_for(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let ada = signed_in(&pool, &app, "ada").await;
+    let bob = signed_in(&pool, &app, "bob").await;
+    let task = submit(&app, &ada, "k1").await;
+    exec(
+        &pool,
+        "INSERT INTO workspace_members (workspace_id, user_id, role) \
+         SELECT t.workspace_id, u.id, 'member' FROM tasks t, users u WHERE u.username = 'bob'",
+    )
+    .await;
+    let prompt = read(&app, &ada, &task).await["prompt"].clone();
+    assert!(prompt.is_string());
+    // A member works on the workspace's tasks, so sees them.
+    assert_eq!(read(&app, &bob, &task).await["prompt"], prompt);
+
+    let viewer = "UPDATE workspace_members SET role = 'viewer' \
+                  WHERE user_id = (SELECT id FROM users WHERE username = 'bob') \
+                  AND role = 'member'";
+    exec(&pool, viewer).await;
+    assert_eq!(read(&app, &bob, &task).await["prompt"], Value::Null);
+    let list = send(&app, "GET", "/api/v1/tasks", Some(&bob), None, None).await;
+    let shared = list.body["items"].as_array().unwrap();
+    assert!(shared.iter().all(|item| item["prompt_preview"].is_null()));
+    // The stream opens with the same body as `GET`.
+    assert!(stream(&app, &bob, &task, None).await.is_ok());
+
+    // What someone submitted themselves stays theirs to read.
+    exec(&pool, "UPDATE workspace_members SET role = 'viewer'").await;
+    assert_eq!(read(&app, &ada, &task).await["prompt"], prompt);
+}
+
+/// A browser says where a request comes from; a page elsewhere must not act with our cookie.
+#[sqlx::test(migrator = "devflow_api::db::MIGRATOR")]
+#[ignore = "requires PostgreSQL"]
+async fn a_request_from_another_origin_changes_nothing(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "ada").await;
+    let post = |path: &str, headers: &[(&str, &str)]| {
+        let mut request = Request::builder()
+            .method("POST")
+            .uri(path)
+            .header(header::HOST, "app.example")
+            .header(header::COOKIE, &cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("idempotency-key", uuid::Uuid::new_v4().to_string());
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let body = Body::from(json!({"prompt": "x"}).to_string());
+        app.clone().oneshot(request.body(body).unwrap())
+    };
+
+    for headers in [
+        &[("sec-fetch-site", "cross-site")][..],
+        &[("sec-fetch-site", "same-site")],
+        &[("origin", "https://evil.example")],
+        &[("origin", "null")],
+    ] {
+        let reply = post("/api/v1/tasks", headers).await.unwrap();
+        assert_eq!(reply.status(), StatusCode::FORBIDDEN, "{headers:?}");
+    }
+    assert_eq!(count(&pool, "tasks").await, 0);
+    let login = post("/api/v1/session", &[("sec-fetch-site", "cross-site")]).await;
+    assert_eq!(login.unwrap().status(), StatusCode::FORBIDDEN);
+
+    for headers in [
+        &[("sec-fetch-site", "same-origin")][..],
+        &[("origin", "https://app.example")],
+        // The dev server forwards a different Host; the browser's own verdict wins.
+        &[
+            ("sec-fetch-site", "same-origin"),
+            ("origin", "http://localhost:3000"),
+        ],
+        // Not a browser: there is no cookie to borrow.
+        &[],
+    ] {
+        let reply = post("/api/v1/tasks", headers).await.unwrap();
+        assert!(
+            reply.status().is_success(),
+            "{headers:?}: {}",
+            reply.status()
+        );
+    }
+}
