@@ -802,6 +802,8 @@ Until decided, treat checkpoint content as potentially sensitive and avoid stori
 
 ## 12. Tool invocation contract
 
+**Status:** built for three sandbox tools in `agent/devflow_agent/tools.py` and `runner.py` (ADR 0009). There is no `ToolCallIntent` type or `tool_call_key`: the model replies with one JSON action at a time, and a redelivered job may run an approved call again inside the sandbox.
+
 ### 12.1 How the graph requests a tool
 
 1. The model returns `ToolCallIntent` entries inside an `AdapterResponse`. These are **requests**, not actions.

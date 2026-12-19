@@ -1,6 +1,16 @@
 # Active Task
 
-**Task ID:** MODEL-001
+**Task ID:** SANDBOX-001
+**Status:** Merged into local `dev` on 2026-12-20 (work order); not pushed.
+**Plan:** `docs/superpowers/plans/2026-12-20-tool-sandbox.md`.
+
+## Verification on 2026-12-20 (SANDBOX-001)
+- `agent/`: Ruff, Pyright, `pytest` 197 passed, including the breakout tests on real Docker. Before the last three commits, which touched only `agent/`: `backend/` 85, `cli/` 9, `frontend/` 35 unit and 29 browser tests, lint, types, build.
+- API, worker with `qwen2.5-coder:7b`, runner and `devflow approve` on a throwaway database: the model wrote a script, ran it and answered 5050; audit rows recorded; the sandbox was removed; no file content in the worker log.
+- Security review by the author, not a separate reviewer: found and fixed that a coding line or hidden characters could make the run differ from what was shown.
+- Not run: CI on GitHub (Docker sandbox tests skip where the image is absent); a Compose run with the runner; the approval screen in a browser with tool content (a render test only).
+
+## Earlier: MODEL-001
 **Status:** Merged into local `dev` on 2026-12-19 (work order); not pushed.
 **Plan:** `docs/superpowers/plans/2026-12-19-ollama-adapter.md`.
 

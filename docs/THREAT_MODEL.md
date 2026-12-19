@@ -635,3 +635,7 @@ If a decision weakens a control described here, the conflict-resolution order in
 - [`docs/TESTING.md`](TESTING.md) — test levels, quality gates, and the requirement to report exact commands and results. Defines the test categories referenced in §8.
 - [`docs/PERFORMANCE.md`](PERFORMANCE.md) — performance budgets and benchmark protocol; relevant to the availability threats in §5.5 and the spend ceilings in §6.
 - [`PLAN.md`](../PLAN.md) — milestone sequence; the tool gateway and MCP milestone is where the requirements in §7 become implementable, and Milestone 9 is where the sandbox, tenant isolation, and retention items are scheduled for review.
+
+## Note on the first tool sandbox (2026-12-20)
+
+Built: ADR 0009. The new boundary is the runner: it holds root-equivalent Docker access, listens on loopback only and requires a token. A process on this machine that has the token can create and use sandboxes, not arbitrary containers. Residual risks: a container escape; a process left by a timed-out script lives until its task ends; code written by an approved script can be imported by a later approved one without being shown.
