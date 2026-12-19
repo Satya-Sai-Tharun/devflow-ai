@@ -358,7 +358,9 @@ def run_graph(
         start: Any = approved(conn, task, snapshot.values["approval"])
         if start is None:
             return  # still waiting for a decision
-    elif snapshot.next:
+    elif snapshot.next or snapshot.tasks:
+        # `next` is empty but `tasks` is not when a worker died between saving a node's writes
+        # and saving the checkpoint that follows them: resuming applies the writes.
         start = None
     elif snapshot.values:
         return  # finished, but the outcome was never recorded

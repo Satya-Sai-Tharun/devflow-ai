@@ -1,5 +1,36 @@
 # Active Task
 
+**Task ID:** EVIDENCE-003
+**Status:** On `test/restart-and-redaction`, not committed.
+**Objective:** map the threat-model tests to the tests that exist (NFR-05).
+
+## Verification on 2026-12-19 (EVIDENCE-003)
+- `docs/THREAT_MODEL.md` § 8.1 added; it replaces the statement that no security test exists.
+- `every_task_route_requires_a_session` now covers the three token routes. On a throwaway PostgreSQL 17 container, `cargo test -- --include-ignored` in `backend/` passed.
+- Not run: CI on GitHub.
+
+**Task ID:** EVIDENCE-002
+**Status:** On `test/restart-and-redaction` (above `test/evidence-gaps`), not merged, not pushed.
+**Objective:** evidence for PR-005 (API restart mid-task) and PR-012 (no secrets in logs).
+
+## Verification on 2026-12-19 (EVIDENCE-002)
+- New `backend/tests/logging.rs` and new log assertions in `test_a_model_that_raises_ends_failed`. Each failed when a leak was added to the code on purpose, and passed with the code restored.
+- `cargo test --test logging` in `backend/` (1 passed), `cargo clippy --all-targets -- -D warnings`; in `agent/`, `uv run pytest -q` gave 55 passed, Ruff and Pyright clean.
+- API restart, by hand on a throwaway PostgreSQL 17 container: a task was submitted, `devflow-api serve` was stopped while the worker was inside a step (8 s), the worker finished alone, and a new `serve` reported the task `completed`.
+- Retry code (`POST .../retry`) read for access control and SQL injection: nothing found. This was not the `security-review` skill.
+- Not run: CI on GitHub; the full backend and CLI suites (no production code changed).
+
+**Task ID:** EVIDENCE-001
+**Status:** On `test/evidence-gaps`, not merged, not pushed.
+**Objective:** close two evidence gaps: a worker-kill test (PR-011) and `devflow approve` in the CLI test (PR-014).
+
+## Verification on 2026-12-19 (EVIDENCE-001)
+- The worker-kill test found a defect. A worker that died between saving a node's writes and saving the next checkpoint left a job that failed with `unhandled graph outcome` on every retry, until the task failed with `retries_exhausted`. `run_graph` now resumes such a thread.
+- `test_a_killed_worker_leaves_a_job_that_another_one_finishes` and `test_a_checkpoint_lost_after_a_nodes_writes_is_recovered` both failed before the fix and passed after it.
+- After, on a throwaway PostgreSQL 17 container: `cargo test -- --include-ignored` in `backend/` (1 + 0 + 8 + 2 + 1 + 5 + 3 + 32 + 0 passed) and `cli/` (2 + 5 passed); in `agent/`, with the migrations applied, `uv run pytest -q` gave 55 passed, Ruff and Pyright clean; `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` in `cli/`.
+- Not run: CI on GitHub.
+
+## Previous task: RETRY-001
 **Task ID:** RETRY-001
 **Status:** Merged into `dev`, not pushed.
 **Objective:** `POST /api/v1/tasks/{task_id}/retry` and `devflow retry`: a failed task runs again as a new linked task (owner decision, 2026-12-19).

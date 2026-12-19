@@ -1,5 +1,7 @@
 """The worker against PostgreSQL: each test gets a fresh schema with every migration applied."""
 
+import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -159,7 +161,9 @@ def test_a_queued_task_runs_to_completed(url: str, conn: psycopg.Connection) -> 
     assert not work(url, conn)
 
 
-def test_a_model_that_raises_ends_failed(url: str, conn: psycopg.Connection) -> None:
+def test_a_model_that_raises_ends_failed(
+    url: str, conn: psycopg.Connection, caplog: pytest.LogCaptureFixture
+) -> None:
     task = seed(conn)
     assert work(url, conn, Raising([Step("plan the change")]))
 
@@ -173,6 +177,9 @@ def test_a_model_that_raises_ends_failed(url: str, conn: psycopg.Connection) -> 
     assert last[:2] == ("task.failed", "internal_error")
     assert PROMPT not in last[2]
     assert one(conn, "SELECT status FROM outbox") == "delivered"
+    # The model's error text is the prompt: only its type may reach the log.
+    assert "execute failed (RuntimeError)" in caplog.text
+    assert PROMPT not in caplog.text
 
 
 def test_two_workers_never_claim_one_row(url: str, conn: psycopg.Connection) -> None:
@@ -482,6 +489,72 @@ def test_a_cancel_requested_mid_run_stops_before_the_next_step(
     assert seqs == list(range(1, len(seqs) + 1))
     assert one(conn, "SELECT outcome FROM task_attempts") == "cancelled"
     assert one(conn, "SELECT status FROM outbox") == "delivered"
+
+
+# A worker that stays inside its one step until it is killed.
+STUCK = """
+import sys, time
+from devflow_agent.checkpoint import postgres_checkpointer
+from devflow_agent.graph import MockModel, Step, build_graph
+from devflow_agent.worker import connect, run_once
+
+class Stuck(MockModel):
+    def execute(self, step):
+        print("in step", flush=True)
+        time.sleep(60)
+
+with connect(sys.argv[1]) as conn, postgres_checkpointer(sys.argv[1]) as saver:
+    run_once(sys.argv[1], conn, build_graph(Stuck([Step("plan the change")]), saver), "doomed")
+"""
+
+
+def test_a_killed_worker_leaves_a_job_that_another_one_finishes(
+    url: str, conn: psycopg.Connection
+) -> None:
+    task = seed(conn)
+    doomed = subprocess.Popen(
+        [sys.executable, "-c", STUCK, url],
+        cwd=MIGRATIONS.parents[1] / "agent",
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    watchdog = threading.Timer(30, doomed.kill)
+    watchdog.start()
+    try:
+        assert doomed.stdout is not None
+        assert doomed.stdout.readline() == "in step\n"
+    finally:
+        watchdog.cancel()
+        doomed.kill()
+        doomed.wait()
+    assert one(conn, "SELECT state FROM tasks WHERE id = %s", (task,)) == "running"
+    assert not work(url, conn)  # the dead worker's lease still holds
+
+    conn.execute("UPDATE outbox SET lease_expires_at = now() - interval '1 second'")
+    assert work(url, conn)
+    assert one(conn, "SELECT state FROM tasks WHERE id = %s", (task,)) == "completed"
+    assert one(conn, "SELECT status, attempt_count FROM outbox") == ("delivered", 2)
+
+
+def test_a_checkpoint_lost_after_a_nodes_writes_is_recovered(
+    url: str, conn: psycopg.Connection
+) -> None:
+    """A worker can die between saving a node's writes and saving the next checkpoint."""
+    task = seed(conn)
+    with postgres_checkpointer(url) as saver:
+        put = saver.put
+
+        def lose(config: Any, checkpoint: Any, metadata: Any, new_versions: Any) -> Any:
+            if metadata["step"] >= 1:  # the checkpoint that follows the planner
+                raise OSError("connection lost")
+            return put(config, checkpoint, metadata, new_versions)
+
+        saver.put = lose
+        graph = build_graph(MockModel([Step("plan the change")]), saver)
+        assert run_once(url, conn, graph, "worker-1", backoff_seconds=0)
+
+    assert work(url, conn)
+    assert one(conn, "SELECT state FROM tasks WHERE id = %s", (task,)) == "completed"
 
 
 def test_a_cancel_intent_ends_a_task_whose_worker_died(url: str, conn: psycopg.Connection) -> None:

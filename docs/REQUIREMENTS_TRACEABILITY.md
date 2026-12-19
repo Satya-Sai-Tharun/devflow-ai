@@ -86,7 +86,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | Integration: submission returns before graph completion; worker consumes and completes the task; **API restart mid-task does not affect execution**; worker crash → lease expiry → reclaim → completion. |
 | **Evidence required** | Integration test output; recorded evidence that no HTTP handler awaits graph execution |
 | **Milestone** | 5 |
-| **Evidence status** | Partial: `test_a_queued_task_runs_to_completed` and `test_an_expired_lease_is_reclaimed` in `agent/tests/test_worker.py`; mock model only; an API restart mid-task is not tested |
+| **Evidence status** | Partial: `test_a_queued_task_runs_to_completed` and `test_an_expired_lease_is_reclaimed` in `agent/tests/test_worker.py`; mock model only; an API restart mid-task was checked once by hand on 2026-12-19, with no automated test |
 
 ### PR-006 — Progress events
 
@@ -158,7 +158,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | Integration: duplicate delivery produces exactly one effective transition; worker kill mid-job → reclaim → completion; retry exhaustion → dead-letter, never silent drop; checkpoint resume correctness; graceful shutdown releases leases. |
 | **Evidence required** | Fault-injection test output; recorded at-least-once behaviour (never claimed as exactly-once) |
 | **Milestone** | 5 |
-| **Evidence status** | Partial: claim, lease, dead-letter and replay tests in `agent/tests/test_worker.py`; no worker-kill fault injection |
+| **Evidence status** | Partial: claim, lease, dead-letter, replay and worker-kill tests in `agent/tests/test_worker.py`; a killed node runs again, which is harmless only while no step has a side effect |
 
 ### PR-012 — Observability
 
@@ -170,7 +170,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | Unit: redaction removes secret-shaped values from log/audit payloads. Integration: correlation ID propagates API→queue→worker→tool. Review: no secret material in logs. |
 | **Evidence required** | Redaction unit test output; a traced task spanning all components |
 | **Milestone** | 5, extended through 9 |
-| **Evidence status** | Partial: every API response carries `X-Request-ID` (`every_task_route_requires_a_session` in `backend/tests/tasks_api.rs`); no metrics, no traced propagation to the worker, no redaction test |
+| **Evidence status** | Partial: every API response carries `X-Request-ID` (`every_task_route_requires_a_session` in `backend/tests/tasks_api.rs`); no metrics and no traced propagation to the worker; `backend/tests/logging.rs` and `test_a_model_that_raises_ends_failed` check that the database password and model error text are not logged; there is no redaction layer for log or audit payloads |
 
 ### PR-013 — Performance
 
@@ -194,7 +194,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | Integration: each core command works against the live API; authorization failures surfaced clearly; CLI performs no direct database access and embeds no lifecycle rules. |
 | **Evidence required** | Integration test output; review confirming no duplicated logic |
 | **Milestone** | 3 |
-| **Evidence status** | Partial: `the_cli_drives_the_api` in `cli/tests/cli.rs` covers submit, list, get, watch, cancel and reject; `approve` is not exercised there |
+| **Evidence status** | Partial: `the_cli_drives_the_api` in `cli/tests/cli.rs` covers submit, list, get, watch, cancel, approve and reject; the no-duplicated-logic review is not recorded |
 
 ### PR-015 — Usable UI states
 
@@ -265,7 +265,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | The security test plan in `docs/THREAT_MODEL.md` maps each significant threat to a concrete test. |
 | **Evidence required** | Completed security checklist with linked test evidence — currently **entirely unchecked** in `docs/SECURITY.md` |
 | **Milestone** | Continuous; gate in 9 |
-| **Evidence status** | Not started |
+| **Evidence status** | Partial: `docs/THREAT_MODEL.md` § 8.1 maps the threat tests that exist; no checklist item is complete |
 
 ---
 
