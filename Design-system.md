@@ -610,7 +610,7 @@ Ratios are computed, not measured on screens. Check them again in each platform'
 
 ## 8. Components
 
-Use shadcn/ui primitives where they apply: Button, Input, Textarea, Label, Radio Group, Dropdown Menu, Dialog, Alert Dialog, Sheet, Tooltip, Badge, Card, Table, Skeleton, Sonner (toasts), Separator, Collapsible, and Sidebar.
+Primitives are native elements styled with the tokens (`frontend/components/`), including `<dialog>` for confirmations; shadcn/ui can replace one where it falls short (**Proposed**, 2026-12-19).
 
 **Proposed rules:**
 
