@@ -639,3 +639,7 @@ If a decision weakens a control described here, the conflict-resolution order in
 ## Note on the first tool sandbox (2026-12-20)
 
 Built: ADR 0009. The new boundary is the runner: it holds root-equivalent Docker access, listens on loopback only and requires a token. A process on this machine that has the token can create and use sandboxes, not arbitrary containers. Residual risks: a container escape; a process left by a timed-out script lives until its task ends; code written by an approved script can be imported by a later approved one without being shown.
+
+## Note on the desktop app (2026-12-20)
+
+Built: the sign-in of ADR 0012. New boundary: the web view asks the Rust side, which holds the token and reaches only `/api/v1/` of one server. Residual risks: a program running as the same user can read the keychain, or ask for a code that the person then allows; a `write` token can approve tool actions; the builds are unsigned.

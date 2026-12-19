@@ -8,6 +8,7 @@ pub mod extract;
 pub mod http;
 pub mod listener;
 pub mod metrics;
+pub mod native;
 pub mod retention;
 pub mod schema;
 pub mod task;

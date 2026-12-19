@@ -7,6 +7,7 @@ import { AgentText } from "../../components/agent-text";
 import { StatusBadge } from "../../components/status-badge";
 import { actionBar, button, card, CopyButton, Dialog, ErrorNote, Skeleton, Spinner } from "../../components/ui";
 import { api, ApiFailure, asFailure } from "../../lib/api";
+import { openStream } from "../../lib/transport";
 import { follow, type Change, type Connection } from "../../lib/follow";
 import { reasonText } from "../../lib/reasons";
 import { isTerminal, statusOf, type Task } from "../../lib/tasks";
@@ -53,7 +54,7 @@ export function TaskView({ id, missing }: { id: string; missing: React.ReactNode
   useEffect(() => {
     const followed = follow(id, {
       fetchTask: () => api<Task>(url),
-      open: (path) => new EventSource(path),
+      open: openStream,
       onTask: (next) => {
         setTask(next);
         setSeenAt(new Date().toISOString());

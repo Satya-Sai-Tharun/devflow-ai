@@ -1890,3 +1890,149 @@ async fn approval_content_is_shown_only_to_those_who_may_read_the_prompt(pool: P
     assert_eq!(got["pending_approval"]["detail"], Value::Null, "{got}");
     assert!(!got.to_string().contains("file content"), "{got}");
 }
+
+// ---- native sign-in ----
+
+const VERIFIER: &str = "a-verifier-of-enough-length-0123456789abcdef";
+
+fn challenge() -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(VERIFIER.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+async fn code(app: &Router, credential: Option<&str>) -> Reply {
+    let body = json!({"code_challenge": challenge()});
+    send(
+        app,
+        "POST",
+        "/api/v1/native/codes",
+        credential,
+        None,
+        Some(body),
+    )
+    .await
+}
+
+async fn exchange(app: &Router, code: &str, verifier: &str) -> Reply {
+    let body = json!({"code": code, "code_verifier": verifier});
+    send(app, "POST", "/api/v1/native/token", None, None, Some(body)).await
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_code_becomes_one_write_token_for_thirty_days(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let alice = signed_in(&pool, &app, "alice").await;
+    let issued = code(&app, Some(&alice)).await;
+    assert_eq!(issued.status, StatusCode::CREATED, "{}", issued.body);
+    assert_eq!(issued.headers[header::CACHE_CONTROL], "no-store");
+    let secret = issued.body["code"].as_str().unwrap().to_owned();
+
+    let got = exchange(&app, &secret, VERIFIER).await;
+    assert_eq!(got.status, StatusCode::CREATED, "{}", got.body);
+    assert_eq!(got.headers[header::CACHE_CONTROL], "no-store");
+    let bearer = format!("Bearer {}", got.body["token"].as_str().unwrap());
+    let own = format!("/api/v1/tokens/{}", got.body["token_id"].as_str().unwrap());
+    let task = create(&app, &bearer, "k1", "from the app").await;
+    assert_eq!(task.status, StatusCode::ACCEPTED, "{}", task.body);
+    assert_eq!(
+        number(
+            &pool,
+            "SELECT count(*) FROM personal_access_tokens WHERE name = 'Desktop app' AND scope = 'write' \
+             AND expires_at BETWEEN now() + interval '29 days' AND now() + interval '31 days'",
+        )
+        .await,
+        1
+    );
+    assert_eq!(
+        number(&pool, "SELECT count(*) FROM audit_events WHERE action IN ('native.code_issued', 'token.created')").await,
+        2
+    );
+    // Sign-out in the app: the token revokes itself.
+    let gone = send(&app, "DELETE", &own, Some(&bearer), None, None).await;
+    assert_eq!(gone.status, StatusCode::NO_CONTENT, "{}", gone.body);
+    // Stored as a hash, and gone once used.
+    assert_eq!(number(&pool, "SELECT count(*) FROM native_codes").await, 0);
+    assert_eq!(
+        exchange(&app, &secret, VERIFIER).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_wrong_or_late_exchange_gets_nothing(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let alice = signed_in(&pool, &app, "alice").await;
+    let secret = |reply: Reply| reply.body["code"].as_str().unwrap().to_owned();
+
+    let first = secret(code(&app, Some(&alice)).await);
+    let wrong = exchange(&app, &first, "another-verifier-of-enough-length-abcdefgh").await;
+    assert_eq!(wrong.status, StatusCode::UNAUTHORIZED);
+    // A wrong guess spends the code.
+    assert_eq!(
+        exchange(&app, &first, VERIFIER).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+
+    let late = secret(code(&app, Some(&alice)).await);
+    exec(
+        &pool,
+        "UPDATE native_codes SET expires_at = now() - interval '1 second'",
+    )
+    .await;
+    assert_eq!(
+        exchange(&app, &late, VERIFIER).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+
+    let disabled = secret(code(&app, Some(&alice)).await);
+    exec(&pool, "UPDATE users SET is_active = false").await;
+    assert_eq!(
+        exchange(&app, &disabled, VERIFIER).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        number(&pool, "SELECT count(*) FROM personal_access_tokens").await,
+        0
+    );
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn only_a_session_of_this_site_can_ask_for_a_code(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let alice = signed_in(&pool, &app, "alice").await;
+    let (write, _) = token(&app, &alice, "write").await;
+    assert_eq!(code(&app, None).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(code(&app, Some(&write)).await.status, StatusCode::FORBIDDEN);
+    for bad in ["", "abc", &"G".repeat(64)] {
+        let body = json!({"code_challenge": bad});
+        let reply = send(
+            &app,
+            "POST",
+            "/api/v1/native/codes",
+            Some(&alice),
+            None,
+            Some(body),
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    let cross = Request::builder()
+        .method("POST")
+        .uri("/api/v1/native/codes")
+        .header(header::COOKIE, &alice)
+        .header("sec-fetch-site", "cross-site")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({"code_challenge": challenge()}).to_string(),
+        ))
+        .unwrap();
+    let reply = app.clone().oneshot(cross).await.unwrap();
+    assert_eq!(reply.status(), StatusCode::FORBIDDEN);
+    assert_eq!(number(&pool, "SELECT count(*) FROM native_codes").await, 0);
+}

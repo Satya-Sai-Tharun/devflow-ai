@@ -15,7 +15,7 @@ use utoipa_axum::routes;
 
 use crate::error::ApiError;
 use crate::schema::{ErrorReply, Health};
-use crate::{auth, decisions, error, events, metrics, tasks, tokens};
+use crate::{auth, decisions, error, events, metrics, native, tasks, tokens};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -47,6 +47,8 @@ fn routes() -> OpenApiRouter<PgPool> {
         .routes(routes!(auth::login, auth::logout))
         .routes(routes!(tokens::list, tokens::create))
         .routes(routes!(tokens::revoke))
+        .routes(routes!(native::code))
+        .routes(routes!(native::token))
         .routes(routes!(tasks::list, tasks::create))
         .routes(routes!(tasks::get))
         .routes(routes!(events::stream))

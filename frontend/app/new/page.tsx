@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { button, Dialog, ErrorNote, field, Spinner } from "../../components/ui";
+import { AppSignIn, useInApp } from "../../components/app-sign-in";
 import { api, ApiFailure, asFailure } from "../../lib/api";
 import { PROMPT_LIMIT, promptLength } from "../../lib/tasks";
 
@@ -10,6 +11,7 @@ import { PROMPT_LIMIT, promptLength } from "../../lib/tasks";
 const draft = { prompt: "" };
 
 export default function NewTask() {
+  const app = useInApp();
   const router = useRouter();
   const [prompt, setText] = useState(() => draft.prompt);
   const setPrompt = (text: string) => {
@@ -120,7 +122,12 @@ export default function NewTask() {
         </p>
       ) : null}
       {error && error.status !== 429 ? <ErrorNote error={error} title="The task wasn't created." /> : null}
-      {error?.status === 401 ? (
+      {error?.status === 401 && app ? (
+        <div role="status" className="space-y-3 rounded-md bg-warning-soft p-3 text-sm">
+          <p>Your sign-in ended. Your text is still here. Sign in, then press Start task again.</p>
+          <AppSignIn onDone={() => setError(undefined)} />
+        </div>
+      ) : error?.status === 401 ? (
         <p role="status" className="rounded-md bg-warning-soft p-3 text-sm">
           Your session ended. Your text is still here.{" "}
           <a href="/sign-in/" target="_blank" className="font-medium underline">

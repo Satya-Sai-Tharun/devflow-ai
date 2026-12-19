@@ -1,6 +1,6 @@
 # Tool gateway and sandbox
 
-**Date:** 2026-12-20 · **Milestone:** 7 · **ADR:** 0009 · **Status:** awaiting owner approval
+**Date:** 2026-12-20 · **Milestone:** 7 · **ADR:** 0009 · **Status:** approved by the owner and built on 2026-12-20
 
 ## Goal
 

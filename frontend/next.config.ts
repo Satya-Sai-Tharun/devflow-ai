@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
         // Next's own slash redirect would also catch /api/, so only the pages get one, as in production.
         skipTrailingSlashRedirect: true,
         redirects: async () =>
-          ["/sign-in", "/new", "/task", "/settings"].map((path) => ({ source: path, destination: `${path}/`, permanent: false })),
+          ["/sign-in", "/new", "/task", "/settings", "/connect"].map((path) => ({ source: path, destination: `${path}/`, permanent: false })),
         rewrites: async () => [{ source: "/api/:path*", destination: "http://127.0.0.1:8000/api/:path*" }],
       }
     : { output: "export" }),

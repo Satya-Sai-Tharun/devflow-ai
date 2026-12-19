@@ -42,6 +42,8 @@ fn every_operation_is_documented_with_its_authentication() {
             "get /api/v1/tokens",
             "get /healthz open",
             "get /readyz open",
+            "post /api/v1/native/codes",
+            "post /api/v1/native/token open",
             "post /api/v1/session open",
             "post /api/v1/tasks",
             "post /api/v1/tasks/{task_id}/approval",

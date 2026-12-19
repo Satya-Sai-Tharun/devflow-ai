@@ -1,6 +1,16 @@
 # Active Task
 
-**Task ID:** SANDBOX-001
+**Task ID:** DESKTOP-001
+**Status:** Merged into local `dev` on 2026-12-20 (work order); not pushed.
+**Plan:** `docs/superpowers/plans/2026-12-20-desktop-app.md`.
+
+## Verification on 2026-12-20 (DESKTOP-001)
+- `backend/` 88, shell (`frontend/src-tauri/`) 8, web 48 unit and 29 browser tests; lint, types, web build.
+- The built app, driven through its debugging port against a throwaway API, runner and `qwen2.5-coder:7b`: sign-in through the connect page, task list, new task, live approval, completion, sign-out with the token revoked; no token in web storage; no console errors.
+- Security review by the author only: no finding of medium or higher.
+- Not run: CI on GitHub (it does not build the shell); a server over `https`; a second machine.
+
+## Earlier: SANDBOX-001
 **Status:** Merged into local `dev` on 2026-12-20 (work order); not pushed.
 **Plan:** `docs/superpowers/plans/2026-12-20-tool-sandbox.md`.
 

@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+    "/api/v1/native/codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A one-time code for a native app (session only) */
+        post: operations["create_native_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/native/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Exchange a one-time code for a token */
+        post: operations["exchange_native_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/session": {
         parameters: {
             query?: never;
@@ -217,6 +251,10 @@ export interface components {
             requested: boolean;
             requested_at: string | null;
         };
+        CodeRequest: {
+            /** @description SHA-256 of the app's verifier, in lowercase hex. */
+            code_challenge: string;
+        };
         CreatedToken: {
             expires_at: string;
             name: string;
@@ -260,12 +298,25 @@ export interface components {
         ErrorReply: {
             error: components["schemas"]["ErrorBody"];
         };
+        Exchange: {
+            code: string;
+            code_verifier: string;
+        };
         Health: {
             /** @description `ok`, or `degraded` when the database is not ready. */
             status: string;
         };
         ListedResult: {
             verification: components["schemas"]["Verification"];
+        };
+        NativeCode: {
+            code: string;
+        };
+        NativeToken: {
+            expires_at: string;
+            token: string;
+            /** @description For revoking it at sign-out. */
+            token_id: string;
         };
         NewToken: {
             /** Format: int32 */
@@ -372,6 +423,72 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    create_native_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Valid for 60 seconds, once */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeCode"];
+                };
+            };
+            /** @description Refused */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorReply"];
+                };
+            };
+        };
+    };
+    exchange_native_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Exchange"];
+            };
+        };
+        responses: {
+            /** @description A write token for 30 days */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeToken"];
+                };
+            };
+            /** @description Refused */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorReply"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;

@@ -2,7 +2,7 @@
 
 ## 1. Status and scope
 
-**Status:** The product data model below is a design specification, partly built. SQLx migrations `0001` to `0005` under `backend/migrations/` create the core, sign-in and agent checkpoint tables ([ADR 0012](decisions/0012-rust-backend-and-tauri-clients.md)). The local development database is not a production deployment.
+**Status:** The product data model below is a design specification, partly built. SQLx migrations `0001` to `0005` under `backend/migrations/` create the core, sign-in and agent checkpoint tables; `0013` adds `native_codes` (hashed one-time codes of the desktop sign-in) ([ADR 0012](decisions/0012-rust-backend-and-tauri-clients.md)). The local development database is not a production deployment.
 
 Every table, column, constraint, index, trigger, policy, and window below is a **Proposed design to be implemented**, except what the migrations create (see the two "(implemented)" subsections of §3) and what an Accepted ADR decides. No SQL block is a migration; each is an **illustrative DDL sketch**. Nothing here is a claim about deployed state or measured behavior.
 

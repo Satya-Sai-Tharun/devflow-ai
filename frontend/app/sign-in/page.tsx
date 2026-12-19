@@ -1,11 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import { AppSignIn, useInApp } from "../../components/app-sign-in";
 import { button, ErrorNote, field, Spinner } from "../../components/ui";
 import { api, ApiFailure, asFailure } from "../../lib/api";
 import { safeNext } from "../../lib/next-path";
 
+const next = () => window.location.assign(safeNext(new URLSearchParams(window.location.search).get("next")));
+
 export default function SignIn() {
+  const app = useInApp();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiFailure>();
 
@@ -17,7 +21,7 @@ export default function SignIn() {
     try {
       await api("/api/v1/session", { method: "POST", body: { username: form.get("username"), password: form.get("password") } });
       // A full load on purpose: nothing held in memory survives a change of session.
-      window.location.assign(safeNext(new URLSearchParams(window.location.search).get("next")));
+      next();
     } catch (caught) {
       const failure = asFailure(caught);
       // One message for every 401: it never says which half was wrong.
@@ -26,6 +30,16 @@ export default function SignIn() {
       else setError(failure.code === "network" && !navigator.onLine ? say("You're offline.") : failure);
       setBusy(false);
     }
+  }
+
+  if (app) {
+    return (
+      <div className="mx-auto mt-16 w-full max-w-sm space-y-4">
+        <p className="font-semibold">DevFlow AI</p>
+        <h1 className="text-2xl font-semibold">Sign in to your workspace</h1>
+        <AppSignIn onDone={next} />
+      </div>
+    );
   }
 
   return (

@@ -3,6 +3,7 @@
 import { LogOut } from "lucide-react";
 import { useState } from "react";
 import { api, ApiFailure, asFailure } from "../lib/api";
+import { command, inApp } from "../lib/transport";
 import { button, ErrorNote } from "./ui";
 
 export function SignOut({ className = button.secondary }: { className?: string }) {
@@ -11,9 +12,11 @@ export function SignOut({ className = button.secondary }: { className?: string }
   async function signOut() {
     setError(undefined);
     try {
-      await api("/api/v1/session", { method: "DELETE" });
+      // The app revokes its own token; the website ends its session.
+      if (inApp()) await command("sign_out");
+      else await api("/api/v1/session", { method: "DELETE" });
     } catch (caught) {
-      const failure = asFailure(caught);
+      const failure = typeof caught === "string" ? new ApiFailure(0, "sign_out", caught) : asFailure(caught);
       // 401 means the session is already gone. Anything else leaves it alive, so say so.
       if (failure.status !== 401) return setError(failure);
     }
