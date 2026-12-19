@@ -380,20 +380,22 @@ pub async fn get(
     Ok((headers, Json(snapshot(&pool, &row).await?)))
 }
 
-/// What a completed task produced, from its `task.completed` event; `null` once `prune` has deleted
-/// the events. The stored payload is the worker's: only these fields, of these types, leave here.
+/// What a completed task produced: the verdict from its `task.completed` event, with the stored
+/// answer as the summary when there is one. `null` once `prune` has deleted the events. The stored
+/// payload is the worker's: only these fields, of these types, leave here.
 async fn result(pool: &PgPool, row: &Row) -> Result<Option<TaskResult>, ApiError> {
     if row.state != "completed" {
         return Ok(None);
     }
-    let payload: Option<Value> = sqlx::query_scalar(
-        "SELECT e.payload FROM task_events e JOIN tasks t ON t.id = e.task_id \
+    let found: Option<(Option<Value>, Option<String>, bool)> = sqlx::query_as(
+        "SELECT e.payload, t.answer, t.answer_truncated \
+         FROM task_events e JOIN tasks t ON t.id = e.task_id \
          WHERE t.public_id = $1 AND e.event_type = 'task.completed' ORDER BY e.seq DESC LIMIT 1",
     )
     .bind(row.public_id)
     .fetch_optional(pool)
-    .await?
-    .flatten();
+    .await?;
+    let (payload, answer, cut) = found.unwrap_or_default();
     let payload = payload.unwrap_or_default();
     Ok(
         match (
@@ -401,8 +403,11 @@ async fn result(pool: &PgPool, row: &Row) -> Result<Option<TaskResult>, ApiError
             payload["verification_status"].as_str(),
         ) {
             (Some(summary), Some(status @ ("passed" | "failed"))) => Some(TaskResult {
-                summary: summary.to_owned(),
-                truncated: payload["truncated"].as_bool().unwrap_or(false),
+                truncated: match answer {
+                    Some(_) => cut,
+                    None => payload["truncated"].as_bool().unwrap_or(false),
+                },
+                summary: answer.unwrap_or_else(|| summary.to_owned()),
                 verification: Verification {
                     status: status.to_owned(),
                 },

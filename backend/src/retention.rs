@@ -91,6 +91,8 @@ enum Act {
     Delete,
     /// Keeps the step row: that it ran, how long, and how it ended (section 9.5).
     ClearOutputs,
+    /// Keeps the task, drops the model's answer (ADR 0006).
+    ClearAnswer,
     /// Rows the task delete takes with it by cascade.
     Count,
 }
@@ -114,6 +116,7 @@ pub async fn prune(
         "task_events",
         "outbox",
         "idempotency_keys",
+        "model_calls",
     ]
     .map(|table| (table, OF_TASKS, Count));
     let steps = [
@@ -145,6 +148,7 @@ pub async fn prune(
                     "task_id = ANY($1) AND (outputs_ref IS NOT NULL OR outputs_summary IS NOT NULL)",
                     ClearOutputs,
                 ),
+                ("tasks", "id = ANY($1) AND answer IS NOT NULL", ClearAnswer),
             ],
         ),
         // One batch holds every event of its tasks: a partial gap would replay silently.
@@ -160,7 +164,10 @@ pub async fn prune(
             windows.steps,
             TASKS,
             None,
-            vec![("task_steps", OF_TASKS, Delete)],
+            vec![
+                ("task_steps", OF_TASKS, Delete),
+                ("model_calls", OF_TASKS, Delete),
+            ],
         ),
         // One statement: attempts are referenced without cascade, so only it can take them.
         (
@@ -207,6 +214,9 @@ pub async fn prune(
                     (ClearOutputs, true) => format!(
                         "UPDATE {table} SET outputs_ref = NULL, outputs_summary = NULL WHERE {filter}"
                     ),
+                    (ClearAnswer, true) => {
+                        format!("UPDATE {table} SET answer = NULL WHERE {filter}")
+                    }
                     _ => format!("SELECT count(*) FROM {table} WHERE {filter}"),
                 };
                 // Table names and filters are the constants above.

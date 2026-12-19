@@ -1837,3 +1837,26 @@ async fn an_idle_stream_sends_a_heartbeat(pool: PgPool) {
         .unwrap();
     assert_eq!(frame.into_data().unwrap(), ": keepalive\n\n");
 }
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_completed_task_with_an_answer_returns_it_as_the_summary(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let alice = signed_in(&pool, &app, "alice").await;
+    let task = submit(&app, &alice, "k1").await;
+    completed(&pool, &task, outcome()).await;
+    exec(&pool, "UPDATE tasks SET answer = 'the model answer'").await;
+
+    let got = read(&app, &alice, &task).await;
+    assert_eq!(got["result"]["summary"], "the model answer");
+    assert_eq!(got["result"]["truncated"], false);
+    assert_eq!(got["result"]["verification"]["status"], "passed");
+    exec(&pool, "UPDATE tasks SET answer_truncated = true").await;
+    assert_eq!(read(&app, &alice, &task).await["result"]["truncated"], true);
+    let list = send(&app, "GET", "/api/v1/tasks", Some(&alice), None, None).await;
+    assert!(
+        !list.body.to_string().contains("model answer"),
+        "{}",
+        list.body
+    );
+}
