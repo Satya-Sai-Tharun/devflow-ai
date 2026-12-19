@@ -346,7 +346,7 @@ All three families implement the same `AgentAdapter` trait. Selection is configu
 
 ### 4.2 `local` — Ollama or equivalent
 
-- **Status:** built in `agent/devflow_agent/ollama.py` (ADR 0005). Its limits are in that ADR, and they replace the proposed values in § 6 for steps, tokens, call time, retries and model concurrency. No model is approved yet. The `DEVFLOW_AGENT_ADAPTER` and `DEVFLOW_LOCAL_*` names in § 4.4 were not used: the built keys are `DEVFLOW_MODEL_PROVIDER`, `DEVFLOW_OLLAMA_MODEL` and `DEVFLOW_OLLAMA_URL`.
+- **Status:** built in `agent/devflow_agent/ollama.py` (ADR 0005). Its limits are in that ADR, and they replace the proposed values in § 6 for steps, tokens, call time, retries and model concurrency. The approved local model is in ADR 0005. The `DEVFLOW_AGENT_ADAPTER` and `DEVFLOW_LOCAL_*` names in § 4.4 were not used: the built keys are `DEVFLOW_MODEL_PROVIDER`, `DEVFLOW_OLLAMA_MODEL` and `DEVFLOW_OLLAMA_URL`.
 - **Owner/environment concerns, not architectural facts:** available hardware, GPU/CPU mix, memory ceiling, achievable tokens per second, context window, model quality, and model licensing. These change per machine and must be recorded as environment facts when measured, not assumed.
 - **Implications to design for:** slower and more variable latency than hosted providers, possible load-induced failures, possible cold-start delay on first call, and no cost-per-token signal (cost basis `not_applicable`).
 - **Deadlines matter more here.** Per-call deadlines and the task wall-clock budget must tolerate a slow local model without stalling the queue.

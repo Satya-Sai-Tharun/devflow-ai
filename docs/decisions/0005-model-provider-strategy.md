@@ -10,7 +10,7 @@
 > - Local models only, through Ollama. Hosted providers stay disabled, so no hosted spend limit is set.
 > - The local model must fit 8 GB of GPU memory and is chosen after measuring candidates.
 > - Ollama is called over its HTTP API with the standard library. Limits per task: 10 steps; per call 8192 context and 2048 output tokens, 180 s, 1 retry; 40 000 tokens per task; 1 model call at a time per worker process. Design: [`../superpowers/specs/2026-12-19-ollama-adapter-design.md`](../superpowers/specs/2026-12-19-ollama-adapter-design.md).
-> - Still open: the model itself.
+> - Local model: `qwen2.5-coder:7b`, chosen from the measurements in [`../PERFORMANCE.md`](../PERFORMANCE.md).
 
 ## Context
 
