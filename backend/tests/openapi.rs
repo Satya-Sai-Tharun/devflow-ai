@@ -51,3 +51,15 @@ fn every_operation_is_documented_with_its_authentication() {
         ]
     );
 }
+
+#[test]
+fn operation_ids_are_unique() {
+    let document = serde_json::to_value(http::openapi()).unwrap();
+    let mut seen = std::collections::HashSet::new();
+    for item in document["paths"].as_object().unwrap().values() {
+        for operation in item.as_object().unwrap().values() {
+            let id = operation["operationId"].as_str().unwrap();
+            assert!(seen.insert(id.to_owned()), "{id} is used twice");
+        }
+    }
+}

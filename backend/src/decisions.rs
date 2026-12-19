@@ -225,7 +225,7 @@ fn cancel_body(headers: &HeaderMap, body: &Bytes) -> Result<CancelRequest, ApiEr
 /// A running task is only asked to stop. Any other live task has no worker, so it is
 /// cancelled here (ADR 0015).
 #[utoipa::path(
-    post, path = "/api/v1/tasks/{task_id}/cancel", summary = "Request cancellation",
+    post, operation_id = "cancel_task", path = "/api/v1/tasks/{task_id}/cancel", summary = "Request cancellation",
     request_body(content = CancelRequest, description = "May be empty; the JSON content type is required"),
     params(("task_id" = String, Path)),
     responses((status = 202, body = CancelAccepted, description = "Recorded"), (status = "default", description = "Refused", body = ErrorReply))
@@ -347,7 +347,7 @@ async fn find_gate(
 }
 
 #[utoipa::path(
-    post, path = "/api/v1/tasks/{task_id}/approval", summary = "Approve or reject a pending step",
+    post, operation_id = "decide_approval", path = "/api/v1/tasks/{task_id}/approval", summary = "Approve or reject a pending step",
     request_body = ApprovalRequest,
     params(("task_id" = String, Path)),
     responses((status = 200, body = Decided, description = "The recorded decision"), (status = "default", description = "Refused", body = ErrorReply))

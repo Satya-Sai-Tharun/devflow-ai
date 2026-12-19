@@ -74,7 +74,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | Integration: the same request issued from CLI and dashboard yields equivalent results; CLI contains no duplicated domain logic (review + no direct DB access from CLI). |
 | **Evidence required** | Contract-generation step in CI; parity integration test output |
 | **Milestone** | 3–4 |
-| **Evidence status** | Partial: the API and the `devflow` CLI (`the_cli_drives_the_api` in `cli/tests/cli.rs`); the web app uses the same API; `docs/openapi.json` is generated from the handlers and checked by `the_committed_openapi_document_matches_the_code`; the CLI and web types are still written by hand |
+| **Evidence status** | Partial: the API and the `devflow` CLI (`the_cli_drives_the_api` in `cli/tests/cli.rs`); the web app uses the same API; `docs/openapi.json` is generated from the handlers and checked by `the_committed_openapi_document_matches_the_code`; the web types are generated from it (`npm run typecheck` fails on drift); the CLI reads bodies untyped |
 
 ### PR-005 — Background execution
 

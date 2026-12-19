@@ -44,7 +44,7 @@ async fn audit(
 }
 
 #[utoipa::path(
-    post, path = "/api/v1/tokens", summary = "Create a personal access token (session only)",
+    post, operation_id = "create_token", path = "/api/v1/tokens", summary = "Create a personal access token (session only)",
     request_body = NewToken,
     responses((status = 201, body = CreatedToken, description = "The token, shown once"), (status = "default", description = "Refused", body = ErrorReply))
 )]
@@ -113,7 +113,7 @@ type Listed = (
 );
 
 #[utoipa::path(
-    get, path = "/api/v1/tokens", summary = "List tokens, newest 100 (session only)",
+    get, operation_id = "list_tokens", path = "/api/v1/tokens", summary = "List tokens, newest 100 (session only)",
     responses((status = 200, body = TokenList, description = "Without the secrets"), (status = "default", description = "Refused", body = ErrorReply))
 )]
 /// Session only. Newest first, never the secret.
@@ -152,7 +152,7 @@ pub async fn list(
 }
 
 #[utoipa::path(
-    delete, path = "/api/v1/tokens/{token_id}", summary = "Revoke a token",
+    delete, operation_id = "revoke_token", path = "/api/v1/tokens/{token_id}", summary = "Revoke a token",
     params(("token_id" = String, Path)),
     responses((status = 204, description = "Revoked"), (status = "default", description = "Refused", body = ErrorReply))
 )]

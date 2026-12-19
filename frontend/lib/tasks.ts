@@ -1,25 +1,11 @@
-/** Task shapes from the API (docs/API_CONTRACTS.md § 4) and what the UI derives from them. */
-export type TaskItem = { task_id: string; status: string; created_at: string; updated_at: string; prompt_preview: string | null; result: { verification: { status: string } } | null };
+/** What the UI derives from the API's task shapes, which are generated from docs/openapi.json. */
+import type { components } from "./api-types";
 
-export type Approval = { approval_id: string; requested_at: string; expires_at: string; scope: unknown; summary: string };
-
-export type Task = {
-  task_id: string;
-  status: string;
-  created_at: string;
-  updated_at: string;
-  started_at: string | null;
-  finished_at: string | null;
-  attempt: number;
-  prompt: string | null;
-  terminal_reason: string | null;
-  retry_of: string | null;
-  /** Advisory; only while running. */
-  progress?: { stage: string } | null;
-  cancellation: { requested: boolean; confirmed: boolean; confirmed_at: string | null };
-  pending_approval: Approval | null;
-  result: { summary: string; truncated: boolean; verification: { status: string } } | null;
-};
+type Schemas = components["schemas"];
+export type TaskItem = Schemas["TaskListItem"];
+export type Approval = Schemas["PendingApproval"];
+export type Task = Schemas["Task"];
+export type TaskPage = Schemas["TaskList"];
 
 export type Tone = "success" | "warning" | "danger" | "info" | "attention" | "neutral";
 export type Icon = "clock" | "dot" | "shield" | "check" | "cross" | "ban" | "pause" | "loader" | "warning";
