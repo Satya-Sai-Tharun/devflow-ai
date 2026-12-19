@@ -2016,7 +2016,7 @@ async fn only_a_session_of_this_site_can_ask_for_a_code(pool: PgPool) {
             Some(body),
         )
         .await;
-        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{bad}");
     }
     let cross = Request::builder()
         .method("POST")
