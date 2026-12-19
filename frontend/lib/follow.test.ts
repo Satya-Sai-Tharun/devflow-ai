@@ -161,3 +161,19 @@ test("overlapping connects leave one stream open", async () => {
   await flush();
   expect(Source.all.filter((source) => !source.closed)).toHaveLength(1);
 });
+
+test("shows a new stage without refetching", async () => {
+  const stages: (string | undefined)[] = [];
+  follow("task_1", {
+    fetchTask,
+    open: (url) => new Source(url) as never,
+    onTask: (seen) => stages.push(seen.progress?.stage),
+    onConnection: () => {},
+    onChange: () => {},
+    onError: () => {},
+  });
+  await flush();
+  last().emit("task.progress", { stage: "verifying" });
+  expect(stages).toEqual([undefined, "verifying"]);
+  expect(fetchTask).toHaveBeenCalledTimes(1);
+});

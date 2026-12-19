@@ -108,6 +108,11 @@ export function follow(id: string, handlers: Handlers) {
       failures = 0;
       accept(JSON.parse(event.data) as Task);
     });
+    // Advisory and unsequenced: shown as it arrives, with no refetch.
+    opened.addEventListener("task.progress", (event) => {
+      const { stage } = JSON.parse(event.data) as { stage: string };
+      if (!stopped && task?.status === "running") accept({ ...task, progress: { stage } });
+    });
     opened.addEventListener("snapshot_required", () => void refresh().catch(() => {}));
     opened.addEventListener("task.stream_error", (event) => {
       // An old stream is expected to expire: replace it without a word.

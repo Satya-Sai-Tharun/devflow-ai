@@ -1743,3 +1743,37 @@ async fn a_request_from_another_origin_changes_nothing(pool: PgPool) {
         );
     }
 }
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_running_task_reports_its_stage(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    let task = submit(&app, &cookie, "k1").await;
+    assert_eq!(read(&app, &cookie, &task).await["progress"], Value::Null);
+    exec(
+        &pool,
+        "UPDATE tasks SET state = 'running', stage = 'planning'",
+    )
+    .await;
+    let got = read(&app, &cookie, &task).await;
+    assert_eq!(got["progress"], serde_json::json!({"stage": "planning"}));
+
+    let (_, mut events) = stream(&app, &cookie, &task, None).await.ok().unwrap();
+    assert_eq!(events.next().await.unwrap().0, Some(1));
+    exec(&pool, "UPDATE tasks SET stage = 'executing'").await;
+    // Advisory: no id, no seq, not stored (ADR 0015).
+    let (id, name, progress) = events.next().await.unwrap();
+    assert_eq!((id, name.as_str()), (None, "task.progress"));
+    assert_eq!(progress["stage"], "executing");
+    assert!(progress.get("seq").is_none() && progress.get("event_id").is_none());
+
+    // A finished task has no progress, whatever the column still holds.
+    exec(
+        &pool,
+        "UPDATE tasks SET state = 'completed', finished_at = now(), terminal_reason = 'completed_verified'",
+    )
+    .await;
+    assert_eq!(read(&app, &cookie, &task).await["progress"], Value::Null);
+    assert!(events.all().await.is_empty());
+}

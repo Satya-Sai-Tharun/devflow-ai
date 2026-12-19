@@ -236,6 +236,12 @@ export function TaskView({ id, missing }: { id: string; missing: React.ReactNode
   );
 }
 
+const STAGES: Record<string, string> = {
+  planning: "The agent is planning.",
+  executing: "The agent is carrying out the plan.",
+  verifying: "The agent is checking the result.",
+};
+
 function StatePanel({ task, cancelling }: { task: Task; cancelling: boolean }) {
   if (task.status === "completed") {
     if (!task.result) return <p className={card}>Result no longer available.</p>;
@@ -250,7 +256,7 @@ function StatePanel({ task, cancelling }: { task: Task; cancelling: boolean }) {
   }
   const messages: Record<string, string> = {
     queued: "Waiting for a worker.",
-    running: cancelling ? "Stopping at the next checkpoint." : "The agent is working.",
+    running: cancelling ? "Stopping at the next checkpoint." : (STAGES[task.progress?.stage ?? ""] ?? "The agent is working."),
     blocked: "Blocked. It can return to Queued.",
     failed: `Failed: ${reasonText(task.terminal_reason)}`,
     cancelled: task.finished_at ? `Cancelled at ${fullTime(task.finished_at)}.` : "Cancelled.",

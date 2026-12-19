@@ -802,3 +802,43 @@ def test_serve_gives_up_on_a_stuck_thread_after_the_bound(monkeypatch: pytest.Mo
     serve("unused", stop, threads=2, join_seconds=0.5)
     assert time.monotonic() - began < 5
     stuck.set()
+
+
+class Looking(MockModel):
+    """Records the task's stored stage from inside every step."""
+
+    def __init__(self, url: str) -> None:
+        super().__init__([Step("one"), Step("two")])
+        self.url = url
+        self.seen: list[str | None] = []
+
+    def look(self) -> None:
+        with connect(self.url) as other:
+            self.seen.append(one(other, "SELECT stage FROM tasks"))
+
+    def plan(self, task: str) -> list[Step]:
+        self.look()
+        return super().plan(task)
+
+    def execute(self, step: Step) -> str:
+        self.look()
+        return super().execute(step)
+
+    def verify(self, task: str, results: list[str]) -> bool:
+        self.look()
+        return super().verify(task, results)
+
+
+def test_the_stage_is_stored_while_each_step_runs(url: str, conn: psycopg.Connection) -> None:
+    seed(conn)
+    model = Looking(url)
+    assert work(url, conn, model)
+
+    assert model.seen == ["planning", "executing", "executing", "verifying"]
+    assert one(conn, "SELECT state, version FROM tasks") == ("completed", 2)
+    assert events(conn) == [
+        "task.status_changed",
+        "task.status_changed",
+        "task.status_changed",
+        "task.completed",
+    ]
