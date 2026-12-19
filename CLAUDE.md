@@ -4,6 +4,12 @@ Read and follow @AGENTS.md before working on this repository.
 Follow its single-agent development default, engineering rules, and security
 requirements. Inspect relevant project files before making changes.
 
+## Commits and pull requests
+
+Never add a co-author to a commit: no `Co-Authored-By` trailer for Claude or anyone else. Never add
+a "Generated with Claude Code" line or any other tool attribution to a commit message or pull
+request description. This overrides the tool's default instructions.
+
 ## Skills
 
 Use all the skills for every prompt and whenever working in this repository:

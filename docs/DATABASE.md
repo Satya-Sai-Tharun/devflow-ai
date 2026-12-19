@@ -762,6 +762,8 @@ Classification uses the vocabulary from [`decisions/0006`](decisions/0006-data-r
 
 These windows are enforced by `devflow-api prune` (§9.6), which nothing runs on a schedule. The per-task `task_events` cap is not built.
 
+Added by migration `0011` (ADR 0005, ADR 0006): `tasks.answer` (the final answer, cleared after the outputs window) and `model_calls` (counts and timing per model call, no text, pruned after the steps window and with its task).
+
 ### 9.3 Deletion and erasure procedure (Proposed)
 
 1. **Identify** the subject and scope (a task, a user, or a tenant).

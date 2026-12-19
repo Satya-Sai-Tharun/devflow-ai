@@ -1,5 +1,6 @@
 """The worker against PostgreSQL: each test gets a fresh schema with every migration applied."""
 
+import socket
 import subprocess
 import sys
 import threading
@@ -16,8 +17,19 @@ from psycopg.conninfo import make_conninfo
 
 from devflow_agent import worker
 from devflow_agent.checkpoint import postgres_checkpointer
-from devflow_agent.graph import MockModel, Step, build_graph
-from devflow_agent.worker import claim, connect, lock_task, run, run_once, serve, start, sweep
+from devflow_agent.graph import Call, MockModel, Step, build_graph
+from devflow_agent.ollama import OllamaModel
+from devflow_agent.worker import (
+    claim,
+    connect,
+    lock_task,
+    model_from_env,
+    run,
+    run_once,
+    serve,
+    start,
+    sweep,
+)
 from tests.test_postgres import URL, needs_database
 
 MIGRATIONS = Path(__file__).resolve().parents[2] / "backend" / "migrations"
@@ -106,7 +118,7 @@ def rows(conn: psycopg.Connection, query: Any, params: Any = None) -> list[Any]:
 
 
 class Raising(MockModel):
-    def execute(self, step: Step) -> str:
+    def execute(self, task: str, step: Step, results: list[str]) -> str:
         raise RuntimeError(PROMPT)
 
 
@@ -374,10 +386,10 @@ def test_a_run_that_passes_its_deadline_stops_before_the_next_step(
     task = seed(conn)
 
     class Slow(MockModel):
-        def execute(self, step: Step) -> str:
+        def execute(self, task: str, step: Step, results: list[str]) -> str:
             with connect(url) as other:
                 other.execute(OVERDUE)
-            return super().execute(step)
+            return super().execute(task, step, results)
 
     model = Slow([Step("one"), Step("two")])
     assert work(url, conn, model)
@@ -534,7 +546,7 @@ class Cancelling(MockModel):
         super().__init__(steps)
         self.url = url
 
-    def execute(self, step: Step) -> str:
+    def execute(self, task: str, step: Step, results: list[str]) -> str:
         with psycopg.connect(self.url, autocommit=True) as other:
             other.execute("UPDATE tasks SET cancel_requested_at = now()")
             other.execute(
@@ -542,7 +554,7 @@ class Cancelling(MockModel):
                 "SELECT task_id, max(seq) + 1, 'task.cancellation_requested', 'principal_x' "
                 "FROM task_events GROUP BY task_id"
             )
-        return super().execute(step)
+        return super().execute(task, step, results)
 
 
 def test_a_cancel_requested_mid_run_stops_before_the_next_step(
@@ -570,7 +582,7 @@ from devflow_agent.graph import MockModel, Step, build_graph
 from devflow_agent.worker import connect, run_once
 
 class Stuck(MockModel):
-    def execute(self, step):
+    def execute(self, task, step, results):
         print("in step", flush=True)
         time.sleep(60)
 
@@ -669,10 +681,10 @@ class Stealing(MockModel):
         super().__init__(steps)
         self.url = url
 
-    def execute(self, step: Step) -> str:
+    def execute(self, task: str, step: Step, results: list[str]) -> str:
         with psycopg.connect(self.url, autocommit=True) as other:
             other.execute("UPDATE outbox SET lease_owner = 'worker-2'")
-        return super().execute(step)
+        return super().execute(task, step, results)
 
 
 def test_a_worker_that_lost_its_lease_writes_nothing(url: str, conn: psycopg.Connection) -> None:
@@ -693,11 +705,11 @@ class Slow(MockModel):
         self.url = url
         self.stolen: list[Any] = []
 
-    def execute(self, step: Step) -> str:
+    def execute(self, task: str, step: Step, results: list[str]) -> str:
         time.sleep(2.5)
         with connect(self.url) as other:
             self.stolen.append(claim(other, "worker-2", 1))
-        return super().execute(step)
+        return super().execute(task, step, results)
 
 
 def test_a_step_longer_than_the_lease_keeps_it(url: str, conn: psycopg.Connection) -> None:
@@ -718,10 +730,10 @@ class Held(MockModel):
         super().__init__(steps)
         self.entered, self.release = threading.Event(), threading.Event()
 
-    def execute(self, step: Step) -> str:
+    def execute(self, task: str, step: Step, results: list[str]) -> str:
         self.entered.set()
         assert self.release.wait(30)
-        return super().execute(step)
+        return super().execute(task, step, results)
 
 
 def test_a_cancel_claimed_while_another_thread_runs_the_task_waits_for_it(
@@ -820,13 +832,17 @@ class Looking(MockModel):
         self.look()
         return super().plan(task)
 
-    def execute(self, step: Step) -> str:
+    def execute(self, task: str, step: Step, results: list[str]) -> str:
         self.look()
-        return super().execute(step)
+        return super().execute(task, step, results)
 
-    def verify(self, task: str, results: list[str]) -> bool:
+    def answer(self, task: str, results: list[str]) -> str:
         self.look()
-        return super().verify(task, results)
+        return super().answer(task, results)
+
+    def verify(self, task: str, answer: str) -> bool:
+        self.look()
+        return super().verify(task, answer)
 
 
 def test_the_stage_is_stored_while_each_step_runs(url: str, conn: psycopg.Connection) -> None:
@@ -834,7 +850,7 @@ def test_the_stage_is_stored_while_each_step_runs(url: str, conn: psycopg.Connec
     model = Looking(url)
     assert work(url, conn, model)
 
-    assert model.seen == ["planning", "executing", "executing", "verifying"]
+    assert model.seen == ["planning", "executing", "executing", "executing", "verifying"]
     assert one(conn, "SELECT state, version FROM tasks") == ("completed", 2)
     assert events(conn) == [
         "task.status_changed",
@@ -858,3 +874,102 @@ def test_the_submission_request_id_reaches_the_worker_log_and_audit(
     assert any(f"task_{public_id.hex} is completed, attempt 1" in line for line in lines)
     assert PROMPT not in caplog.text
     assert rows(conn, "SELECT DISTINCT correlation_id FROM audit_events") == [("trace-1",)]
+
+
+# ---- the model ----
+
+
+def test_the_mock_is_the_default_model() -> None:
+    assert isinstance(model_from_env({})(), MockModel)
+    assert isinstance(model_from_env({"DEVFLOW_MODEL_PROVIDER": ""})(), MockModel)
+
+
+def test_ollama_is_built_from_the_environment() -> None:
+    built = model_from_env(
+        {"DEVFLOW_MODEL_PROVIDER": "ollama", "DEVFLOW_OLLAMA_MODEL": "m", "DEVFLOW_OLLAMA_URL": ""}
+    )()
+    assert isinstance(built, OllamaModel)
+    assert (built.model, built.endpoint) == ("m", "http://127.0.0.1:11434/api/chat")
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"DEVFLOW_MODEL_PROVIDER": "openai"},
+        {"DEVFLOW_MODEL_PROVIDER": "ollama"},
+        {
+            "DEVFLOW_MODEL_PROVIDER": "ollama",
+            "DEVFLOW_OLLAMA_MODEL": "m",
+            "DEVFLOW_OLLAMA_URL": "http://example.com",
+        },
+    ],
+)
+def test_a_bad_model_setting_is_refused(env: dict[str, str]) -> None:
+    with pytest.raises(ValueError):
+        model_from_env(env)
+
+
+class Speaking(MockModel):
+    def __init__(self, text: str, passes: bool = True) -> None:
+        super().__init__([Step("one")], passes)
+        self.text = text
+
+    def answer(self, task: str, results: list[str]) -> str:
+        self.calls.append(Call("answer", "test", "m", 40, 20, 3, "ok"))
+        return self.text
+
+
+@pytest.mark.parametrize(
+    ("text", "stored", "cut"),
+    [("hello", "hello", False), ("x" * 8001, "x" * 8000, True), ("", None, False)],
+)
+def test_a_completed_task_keeps_its_answer(
+    url: str, conn: psycopg.Connection, text: str, stored: str | None, cut: bool
+) -> None:
+    seed(conn)
+    assert work(url, conn, Speaking(text))
+    assert one(conn, "SELECT answer, answer_truncated FROM tasks") == (stored, cut)
+
+
+def test_a_failed_task_keeps_no_answer_but_its_calls(url: str, conn: psycopg.Connection) -> None:
+    seed(conn)
+    assert work(url, conn, Speaking("hello", passes=False))
+    assert one(conn, "SELECT state, answer FROM tasks") == ("failed", None)
+    recorded = one(
+        conn,
+        "SELECT c.kind, c.provider, c.model, c.input_tokens, c.output_tokens, c.duration_ms, "
+        "c.outcome, c.attempt_id = t.current_attempt_id "
+        "FROM model_calls c JOIN tasks t ON t.id = c.task_id",
+    )
+    assert recorded == ("answer", "test", "m", 40, 20, 3, "ok", True)
+
+
+def test_a_model_that_is_down_fails_the_task_and_is_recorded(
+    url: str, conn: psycopg.Connection
+) -> None:
+    seed(conn)
+    with socket.socket() as held:
+        held.bind(("127.0.0.1", 0))
+        down = OllamaModel(f"http://127.0.0.1:{held.getsockname()[1]}", "m", timeout=5)
+        assert work(url, conn, down)
+    assert one(conn, "SELECT state, terminal_reason FROM tasks") == ("failed", "retries_exhausted")
+    assert rows(conn, "SELECT kind, outcome FROM model_calls") == [("plan", "error")] * 2
+
+
+def test_the_sweep_drops_the_checkpoints_of_finished_tasks_only(
+    url: str, conn: psycopg.Connection
+) -> None:
+    seed(conn)
+    assert work(url, conn)
+    waiting = seed(conn, prompt="[approval] change")
+    assert work(url, conn)
+    finished_and_waiting = "SELECT count(DISTINCT thread_id) FROM checkpoints"
+    assert one(conn, finished_and_waiting) == 2
+
+    sweep(conn)
+
+    kept = one(conn, "SELECT public_id::text FROM tasks WHERE id = %s", (waiting,))
+    for table in ("checkpoints", "checkpoint_blobs", "checkpoint_writes"):
+        found = rows(conn, f"SELECT DISTINCT thread_id FROM {table}")
+        assert found in ([(kept,)], []), table
+    assert one(conn, finished_and_waiting) == 1

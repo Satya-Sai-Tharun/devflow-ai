@@ -9,7 +9,7 @@ import secrets
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any, NotRequired, Protocol, TypedDict
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -25,10 +25,34 @@ class Step:
     consequential: bool = False
 
 
+@dataclass(frozen=True)
+class Call:
+    """One model call attempt, for the usage record: counts and timing, never text."""
+
+    kind: str
+    provider: str
+    model: str
+    input_tokens: int
+    output_tokens: int
+    duration_ms: int
+    outcome: str
+
+
+class ModelError(Exception):
+    """The model could not do its part; `reason` is the task's terminal reason."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
 class Model(Protocol):
+    calls: list[Call]
+
     def plan(self, task: str) -> list[Step]: ...
-    def execute(self, step: Step) -> str: ...
-    def verify(self, task: str, results: list[str]) -> bool: ...
+    def execute(self, task: str, step: Step, results: list[str]) -> str: ...
+    def answer(self, task: str, results: list[str]) -> str: ...
+    def verify(self, task: str, answer: str) -> bool: ...
 
 
 class MockModel:
@@ -38,17 +62,21 @@ class MockModel:
         self.steps = steps
         self.passes = passes
         self.executed: list[Step] = []
+        self.calls: list[Call] = []
 
     def plan(self, task: str) -> list[Step]:
         # Demo switch with no side effect: lets a person try an approval gate.
         gated = task.startswith("[approval]")
         return [*self.steps, *([Step("apply the change", consequential=True)] if gated else [])]
 
-    def execute(self, step: Step) -> str:
+    def execute(self, task: str, step: Step, results: list[str]) -> str:
         self.executed.append(step)
         return f"done: {step.description}"
 
-    def verify(self, task: str, results: list[str]) -> bool:
+    def answer(self, task: str, results: list[str]) -> str:
+        return ""  # nothing to say: the task result stays the report line
+
+    def verify(self, task: str, answer: str) -> bool:
         return self.passes
 
 
@@ -57,6 +85,10 @@ class State(TypedDict):
     # Steps are stored as plain dicts so any checkpointer can serialize them.
     steps: NotRequired[list[dict[str, Any]]]
     results: NotRequired[list[str]]
+    answer: NotRequired[str]
+    tokens: NotRequired[int]
+    # The model calls of the node that just ran, for the worker to record.
+    calls: NotRequired[list[dict[str, Any]]]
     approval: NotRequired[dict[str, Any] | None]
     approved: NotRequired[bool]
     decided_by: NotRequired[str]
@@ -82,6 +114,7 @@ def build_graph(
     checkpointer: BaseCheckpointSaver,
     *,
     max_steps: int = 10,
+    max_tokens: int = 40_000,
 ):
     def planner(state: State) -> dict[str, Any]:
         steps = model.plan(state["task"])
@@ -118,10 +151,14 @@ def build_graph(
         step = Step(**state.get("steps", [])[len(results)])
         if step.consequential and not state.get("approved"):
             return _failed("policy_denied")
-        return {"results": [*results, model.execute(step)], "approval": None, "approved": False}
+        result = model.execute(state["task"], step, results)
+        return {"results": [*results, result], "approval": None, "approved": False}
+
+    def answer(state: State) -> dict[str, Any]:
+        return {"answer": model.answer(state["task"], state.get("results", []))}
 
     def verify(state: State) -> dict[str, Any]:
-        if not model.verify(state["task"], state.get("results", [])):
+        if not model.verify(state["task"], state.get("answer", "")):
             return _failed("verification_failed")
         return {"status": "completed", "terminal_reason": "completed_verified"}
 
@@ -131,11 +168,19 @@ def build_graph(
 
     def guarded(node: Callable[[State], dict[str, Any]]):
         def run(state: State) -> dict[str, Any]:
+            spent, before = state.get("tokens", 0), len(model.calls)
+            if spent >= max_tokens:
+                return _failed("budget_exhausted")
             try:
-                return node(state)
+                update = node(state)
+            except ModelError as error:
+                update = _failed(error.reason)
             except Exception as error:  # noqa: BLE001 - detail may contain secrets: log the type only.
                 LOGGER.warning("%s failed (%s)", node.__name__, type(error).__name__)
-                return _failed("internal_error")
+                update = _failed("internal_error")
+            calls = model.calls[before:]
+            spent += sum(c.input_tokens + c.output_tokens for c in calls)
+            return {**update, "tokens": spent, "calls": [asdict(c) for c in calls]}
 
         return run
 
@@ -151,13 +196,14 @@ def build_graph(
         if state.get("status") == "failed":
             return "report"
         done = len(state.get("results", []))
-        return "gate" if done < len(state.get("steps", [])) else "verify"
+        return "gate" if done < len(state.get("steps", [])) else "answer"
 
     builder = StateGraph(State)
     builder.add_node("planner", guarded(planner))
     builder.add_node("gate", gate)
     builder.add_node("approval", approval)  # not guarded: interrupt() raises to pause
     builder.add_node("execute", guarded(execute))
+    builder.add_node("answer", guarded(answer))
     builder.add_node("verify", guarded(verify))
     builder.add_node("report", report)
     builder.add_edge(START, "planner")
@@ -166,7 +212,8 @@ def build_graph(
         "gate", lambda s: "approval" if s.get("approval") else "execute", ["approval", "execute"]
     )
     builder.add_conditional_edges("approval", after_approval, ["approval", "execute", "report"])
-    builder.add_conditional_edges("execute", after_execute, ["gate", "verify", "report"])
+    builder.add_conditional_edges("execute", after_execute, ["gate", "answer", "report"])
+    builder.add_conditional_edges("answer", unless_failed("verify"), ["verify", "report"])
     builder.add_edge("verify", "report")
     builder.add_edge("report", END)
     return builder.compile(checkpointer=checkpointer)

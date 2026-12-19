@@ -5,7 +5,7 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
-from devflow_agent.graph import MockModel, Step, build_graph, resume
+from devflow_agent.graph import Call, MockModel, ModelError, Step, build_graph, resume
 
 SAFE = Step("read the repository")
 RISKY = Step("write to the repository", consequential=True)
@@ -105,7 +105,7 @@ def test_failed_verification_fails() -> None:
 
 def test_model_error_fails_without_leaking_detail() -> None:
     class Broken(MockModel):
-        def execute(self, step: Step) -> str:
+        def execute(self, task: str, step: Step, results: list[str]) -> str:
             raise RuntimeError("secret-detail")
 
     _, _, state = start(Broken([SAFE]))
@@ -161,3 +161,44 @@ def test_resume_refuses_a_thread_that_is_not_waiting() -> None:
     resume(graph, config, answer)
     with pytest.raises(ValueError):
         resume(graph, config, answer)
+
+
+def test_a_model_error_keeps_its_reason() -> None:
+    class Down(MockModel):
+        def plan(self, task: str) -> list[Step]:
+            raise ModelError("retries_exhausted")
+
+    _, _, state = start(Down([SAFE]))
+    assert (state["status"], state["terminal_reason"]) == ("failed", "retries_exhausted")
+
+
+class Metered(MockModel):
+    """Spends 60 tokens on every step."""
+
+    def execute(self, task: str, step: Step, results: list[str]) -> str:
+        self.calls.append(Call("execute", "test", "m", 40, 20, 1, "ok"))
+        return super().execute(task, step, results)
+
+
+def test_the_token_budget_stops_further_model_calls() -> None:
+    model = Metered([SAFE, SAFE, SAFE])
+    _, _, state = start(model, max_tokens=100)
+    assert (state["status"], state["terminal_reason"]) == ("failed", "budget_exhausted")
+    assert len(model.executed) == 2
+    assert state["tokens"] == 120
+
+
+def test_the_answer_is_what_gets_verified() -> None:
+    class Answering(MockModel):
+        verified = ""
+
+        def answer(self, task: str, results: list[str]) -> str:
+            return f"{task}: {len(results)}"
+
+        def verify(self, task: str, answer: str) -> bool:
+            self.verified = answer
+            return True
+
+    model = Answering([SAFE])
+    _, _, state = start(model)
+    assert state["answer"] == model.verified == "demo: 1"

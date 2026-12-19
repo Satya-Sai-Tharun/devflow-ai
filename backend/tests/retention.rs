@@ -368,3 +368,46 @@ async fn pruning_a_retried_task_leaves_its_retry(pool: PgPool) {
         .unwrap();
     assert_eq!(source, None);
 }
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn answers_and_model_calls_age_out(pool: PgPool) {
+    auth::create_user(&pool, "alice", "correct horse battery")
+        .await
+        .unwrap();
+    let old = seed(&pool, "completed", Some("completed_verified"), Some(200)).await;
+    let month = seed(&pool, "completed", Some("completed_verified"), Some(40)).await;
+    let recent = seed(&pool, "completed", Some("completed_verified"), Some(10)).await;
+    for task in [&old, &month, &recent] {
+        for sql in [
+            "UPDATE tasks SET answer = 'a' WHERE id = $1",
+            "INSERT INTO model_calls (task_id, attempt_id, kind, provider, model, input_tokens, \
+             output_tokens, duration_ms, outcome) SELECT id, current_attempt_id, 'plan', \
+             'ollama', 'm', 1, 1, 1, 'ok' FROM tasks WHERE id = $1",
+        ] {
+            sqlx::query(sql).bind(task.id).execute(&pool).await.unwrap();
+        }
+    }
+
+    let done = retention::prune(&pool, &Windows::default(), true, 1)
+        .await
+        .unwrap();
+
+    let left: Vec<(i64, bool, i64)> = sqlx::query_as(
+        "SELECT id, answer IS NOT NULL, \
+         (SELECT count(*) FROM model_calls m WHERE m.task_id = t.id) FROM tasks t ORDER BY id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        left,
+        [
+            (old.id, false, 0),
+            (month.id, false, 1),
+            (recent.id, true, 1)
+        ]
+    );
+    assert_eq!(get(&done, "outputs.tasks"), 2);
+    assert_eq!(get(&done, "steps.model_calls"), 1);
+}
