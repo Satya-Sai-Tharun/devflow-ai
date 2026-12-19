@@ -1,7 +1,7 @@
 # Active Task
 
 **Task ID:** WEB-002
-**Status:** The web screens are on `feature/frontend`, not merged into `dev` and not pushed (owner instruction, 2026-12-19: check and test the whole UI first).
+**Status:** Merged into local `dev` at `f525465` (owner instruction, 2026-12-19); not pushed. `feature/frontend` is kept.
 **Plan:** `docs/superpowers/plans/2026-12-19-web-screens.md`.
 
 ## Verification on 2026-12-19 (WEB-002)
@@ -10,6 +10,11 @@
 - An independent review found five defects; they, the minor findings and the items deferred from the foundation review are fixed, with tests except for the dev-server redirect (checked with `curl`), the Docker ignore rule (checked in a build), the dialog backdrop colour and the longer browser-test timeout.
 - Not run: CI on GitHub (the `web` job changed); a screen reader; any browser other than Chromium; a re-run of `security-review` after the hardening.
 - `security-review` of the branch found nothing at its reporting bar. On the owner's instruction its lesser items were treated as vulnerabilities and fixed: cross-origin changes are refused, inline styles are no longer allowed, a `viewer` no longer sees others' prompts. Its CLI item was wrong: `devflow` already refused plain `http` to any non-loopback host.
+
+## Verification on 2026-12-19, on `dev` after the merge
+- `backend/`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test -- --include-ignored` (74 passed). `cli/`: the same three (9 passed). `agent/`: Ruff, Pyright, `pytest` (59 passed, 0 skipped). `frontend/`: `npm ci`, lint, 33 unit tests, build, typecheck, 29 browser tests. Documentation validator.
+- A Compose run of PostgreSQL, API and worker on a throwaway project, removed afterwards: migrate, create-user, then in Chromium sign-in, task to completion, approve, reject, retry, cancel, list, token, sign-out; the `devflow` CLI submitted and watched a task with that token. No page errors; no error lines in the API or worker logs; no token, password or prompt in any log.
+- Not run: CI on GitHub; a screen reader; Firefox or Safari; `security-review` on the hardening commit.
 
 ## Previous task: WEB-001
 Web app foundation, merged into local `dev`; not pushed (`docs/superpowers/plans/2026-12-19-web-foundation.md`).

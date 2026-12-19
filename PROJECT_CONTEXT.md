@@ -385,7 +385,7 @@ Record durable decisions as ADRs in `docs/decisions/NNNN-short-title.md` contain
 ## 12. Current status and next step
 
 - The owner has approved the MVP direction in [§3](#3-owner-approved-mvp-direction), including the 2026-12-18 move to Rust and Tauri.
-- The Rust API foundation and the LangGraph graph (`agent/`) are on `dev`; the worker is on `feature/worker`. Product workflows run only with a mock model; the web app is on `feature/frontend`, and the Tauri apps are not built.
+- The Rust API foundation and the LangGraph graph (`agent/`) are on `dev`; the worker is on `feature/worker`. Product workflows run only with a mock model; the web app is on `dev`, and the Tauri apps are not built.
 - Implementation status, Git state, package managers, dependencies, and measurements must always be verified locally.
 - **No production-readiness, security-audit, or performance claim is implied by this document.**
 
