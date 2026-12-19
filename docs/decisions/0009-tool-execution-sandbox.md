@@ -6,6 +6,14 @@
 - **Related requirements:** PR-010, PR-007, PR-009
 - **Related documents:** `docs/SECURITY.md` § Agent and tool boundaries, `docs/THREAT_MODEL.md`, `docs/AGENT_RUNTIME.md` § Tool invocation, `ARCHITECTURE.md` § Tool gateway and MCP
 
+> **Owner decisions (2026-12-19):**
+> - One container per task: read-only base, one workspace mount, non-root, no host socket, all capabilities dropped.
+> - No sandbox network. The model runs outside the sandbox.
+> - Every file write and every command needs human approval; reads inside the workspace do not.
+> - Untrusted third-party code is out of scope.
+> - Ceilings: 60 s per tool call, 512 MB memory, 64 processes, 64 KiB of captured output.
+> - Still open: how sandboxes are started without giving the worker the host Docker socket.
+
 ## Context
 
 DevFlow AI's purpose requires agents to read repositories, run tests, and modify code. That is precisely the capability that makes the platform dangerous: agent-proposed shell commands may be malformed or adversarially influenced by prompt injection in repository files; tool arguments may be crafted to escape an intended scope; and an agent with network access can exfiltrate proprietary source.

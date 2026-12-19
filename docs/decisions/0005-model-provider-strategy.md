@@ -6,6 +6,11 @@
 - **Related requirements:** PR-005, PR-009, PR-010, PR-013
 - **Related documents:** `PROJECT_CONTEXT.md` §3, `docs/AGENT_RUNTIME.md`, `docs/THREAT_MODEL.md` (denial-of-wallet), `docs/PERFORMANCE.md`
 
+> **Owner decisions (2026-12-19):**
+> - Local models only, through Ollama. Hosted providers stay disabled, so no hosted spend limit is set.
+> - The local model must fit 8 GB of GPU memory and is chosen after measuring candidates.
+> - Still open: the numeric per-task budgets and the model itself.
+
 ## Context
 
 Background agent execution needs a model, but the project must remain testable without inference cost and must not depend on any provider's free tier, limits, or continued availability. `PROJECT_CONTEXT.md` records the owner-approved staged strategy:
