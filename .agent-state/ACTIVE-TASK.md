@@ -1,7 +1,7 @@
 # Active Task
 
 **Task ID:** SSE-003
-**Status:** Committed on `fix/stream-write-deadline` (on top of `docs/post-merge`); not merged, not pushed.
+**Status:** Merged into `dev`, not pushed.
 **Objective:** the write deadline of `docs/API_CONTRACTS.md` § 7.5, left out of SSE-002.
 
 ## Verification on 2026-12-19 (SSE-003)
