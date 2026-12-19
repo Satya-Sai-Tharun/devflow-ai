@@ -1,4 +1,7 @@
-/** The one way the app talks to the API, on its own origin with the session cookie. */
+/** The one way the app talks to the API: on its own origin with the session cookie, or in the
+ *  desktop app through the shell. */
+import { send } from "./transport";
+
 export class ApiFailure extends Error {
   constructor(
     readonly status: number,
@@ -17,7 +20,7 @@ type Options = { method?: string; body?: unknown; headers?: Record<string, strin
 export async function api<T = undefined>(path: string, { method = "GET", body, headers = {}, redirectOn401 = true }: Options = {}): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(path, {
+    response = await send(path, {
       method,
       headers: body === undefined ? headers : { "content-type": "application/json", ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
