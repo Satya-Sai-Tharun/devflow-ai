@@ -42,8 +42,8 @@ The problem it addresses is not simply "how to generate code." Developers using 
 | Fact | Verified value |
 |---|---|
 | Branch | `dev`, after merging sign-in, task submission, cancel and approval |
-| Application source code | Rust service under `backend/src/`; Rust CLI under `cli/src/`; `frontend/` is reserved with a README only; a LangGraph graph and a worker in `agent/` with a mock adapter and PostgreSQL checkpoints; the worker writes PostgreSQL directly; no app |
-| Dependency manifests / lockfiles | `backend/Cargo.toml`, `backend/Cargo.lock`, `agent/pyproject.toml`, `agent/uv.lock`; no frontend package manifest |
+| Application source code | Rust service under `backend/src/`; Rust CLI under `cli/src/`; a Next.js app shell under `frontend/`; a LangGraph graph and a worker in `agent/` with a mock adapter and PostgreSQL checkpoints; the worker writes PostgreSQL directly; no app |
+| Dependency manifests / lockfiles | `backend/Cargo.toml`, `backend/Cargo.lock`, `agent/pyproject.toml`, `agent/uv.lock`; `frontend/package.json`, `frontend/package-lock.json` |
 | Test suites | `backend/tests/api.rs`, `task.rs`, `tasks_api.rs` and `retention.rs` (need PostgreSQL), the ignored `migrations.rs`; `agent/tests/test_graph.py`, `test_postgres.py` and `test_worker.py` |
 | CI/CD workflows | `.github/workflows/ci.yml` passed on GitHub on 2026-12-19 at `510b63e` (all four jobs) |
 | Docker / deployment files | Root `compose.yaml` starts PostgreSQL and backend; migration is explicit. No production deployment is configured |

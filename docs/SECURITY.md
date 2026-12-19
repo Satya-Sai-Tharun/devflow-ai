@@ -40,6 +40,10 @@ This is a design baseline, not a claim that controls are already implemented or 
 - Bound worker concurrency, execution duration, model/tool spend where possible, and result sizes.
 - Protect health and operational endpoints appropriately.
 
+## Web app
+- The API serves the exported files with a content security policy: scripts from the same origin plus the hash of each inline script the build lists, no framing, no plugins (`backend/src/web.rs`, `backend/tests/web.rs`). Styles may be inline.
+- Paths under `/api/` never fall back to a page. HSTS belongs to whatever terminates TLS.
+
 ## Native clients
 - Grant the smallest Tauri capability set; no shell or unrestricted filesystem access from the web view.
 - Set a strict content security policy and load no remote code into the app.
