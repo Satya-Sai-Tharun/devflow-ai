@@ -19,4 +19,5 @@ graphify-out
 .opencode
 docs
 frontend/out
+frontend/src-tauri
 frontend/next-env.d.ts

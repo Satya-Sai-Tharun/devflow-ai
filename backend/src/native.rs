@@ -40,6 +40,8 @@ pub struct Exchange {
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct NativeToken {
+    /// For revoking it at sign-out.
+    token_id: String,
     token: String,
     expires_at: String,
 }
@@ -142,8 +144,8 @@ pub async fn token(
     .bind(TOKEN_DAYS)
     .fetch_one(&mut *tx)
     .await?;
-    let payload =
-        json!({"token_id": public("token_", public_id), "scope": "write", "via": "native"});
+    let token_id = public("token_", public_id);
+    let payload = json!({"token_id": token_id, "scope": "write", "via": "native"});
     sqlx::query(
         "INSERT INTO audit_events (actor_type, actor_id, action, target_type, target_id, outcome, payload) \
          VALUES ('user', $1, 'token.created', 'token', $2, 'success', $3)",
@@ -155,6 +157,7 @@ pub async fn token(
     .await?;
     tx.commit().await?;
     Ok(created(NativeToken {
+        token_id,
         token: secret,
         expires_at,
     }))

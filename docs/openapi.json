@@ -967,6 +967,7 @@
       "NativeToken": {
         "type": "object",
         "required": [
+          "token_id",
           "token",
           "expires_at"
         ],
@@ -976,6 +977,10 @@
           },
           "token": {
             "type": "string"
+          },
+          "token_id": {
+            "type": "string",
+            "description": "For revoking it at sign-out."
           }
         }
       },

@@ -315,6 +315,8 @@ export interface components {
         NativeToken: {
             expires_at: string;
             token: string;
+            /** @description For revoking it at sign-out. */
+            token_id: string;
         };
         NewToken: {
             /** Format: int32 */

@@ -1935,6 +1935,7 @@ async fn a_code_becomes_one_write_token_for_thirty_days(pool: PgPool) {
     assert_eq!(got.status, StatusCode::CREATED, "{}", got.body);
     assert_eq!(got.headers[header::CACHE_CONTROL], "no-store");
     let bearer = format!("Bearer {}", got.body["token"].as_str().unwrap());
+    let own = format!("/api/v1/tokens/{}", got.body["token_id"].as_str().unwrap());
     let task = create(&app, &bearer, "k1", "from the app").await;
     assert_eq!(task.status, StatusCode::ACCEPTED, "{}", task.body);
     assert_eq!(
@@ -1950,6 +1951,9 @@ async fn a_code_becomes_one_write_token_for_thirty_days(pool: PgPool) {
         number(&pool, "SELECT count(*) FROM audit_events WHERE action IN ('native.code_issued', 'token.created')").await,
         2
     );
+    // Sign-out in the app: the token revokes itself.
+    let gone = send(&app, "DELETE", &own, Some(&bearer), None, None).await;
+    assert_eq!(gone.status, StatusCode::NO_CONTENT, "{}", gone.body);
     // Stored as a hash, and gone once used.
     assert_eq!(number(&pool, "SELECT count(*) FROM native_codes").await, 0);
     assert_eq!(
