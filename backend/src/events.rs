@@ -102,7 +102,7 @@ struct Live {
 }
 
 #[utoipa::path(
-    get, path = "/api/v1/tasks/{task_id}/events", summary = "Follow a task (server-sent events)",
+    get, operation_id = "follow_task", path = "/api/v1/tasks/{task_id}/events", summary = "Follow a task (server-sent events)",
     params(("task_id" = String, Path), ("Last-Event-ID" = Option<i64>, Header), ("last_event_id" = Option<i64>, Query)),
     responses((status = 200, content_type = "text/event-stream", body = String, description = "See docs/API_CONTRACTS.md section 7"), (status = "default", description = "Refused", body = ErrorReply))
 )]

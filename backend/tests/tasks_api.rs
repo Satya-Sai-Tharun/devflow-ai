@@ -1819,3 +1819,21 @@ async fn the_request_id_is_stored_with_the_task_and_its_audit_rows(pool: PgPool)
     assert_eq!(ids.first(), Some(&"trace-submit"));
     assert_eq!(ids.last(), Some(&"trace-cancel"));
 }
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn an_idle_stream_sends_a_heartbeat(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "alice").await;
+    let task = submit(&app, &cookie, "k1").await;
+    let (_, mut events) = stream(&app, &cookie, &task, None).await.ok().unwrap();
+    assert_eq!(events.next().await.unwrap().0, Some(1));
+
+    // Nothing happens to a queued task, so the next bytes are the heartbeat, due after 15 s.
+    let frame = tokio::time::timeout(std::time::Duration::from_secs(20), events.body.frame())
+        .await
+        .expect("no heartbeat within 20 s")
+        .unwrap()
+        .unwrap();
+    assert_eq!(frame.into_data().unwrap(), ": keepalive\n\n");
+}

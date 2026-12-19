@@ -62,7 +62,7 @@
     "/api/v1/tasks": {
       "get": {
         "summary": "List tasks, newest first",
-        "operationId": "list",
+        "operationId": "list_tasks",
         "parameters": [
           {
             "name": "cursor",
@@ -108,7 +108,7 @@
       },
       "post": {
         "summary": "Submit a task",
-        "operationId": "create",
+        "operationId": "create_task",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -157,7 +157,7 @@
     "/api/v1/tasks/{task_id}": {
       "get": {
         "summary": "Read a task",
-        "operationId": "get",
+        "operationId": "get_task",
         "parameters": [
           {
             "name": "task_id",
@@ -195,7 +195,7 @@
     "/api/v1/tasks/{task_id}/approval": {
       "post": {
         "summary": "Approve or reject a pending step",
-        "operationId": "approve",
+        "operationId": "decide_approval",
         "parameters": [
           {
             "name": "task_id",
@@ -243,7 +243,7 @@
     "/api/v1/tasks/{task_id}/cancel": {
       "post": {
         "summary": "Request cancellation",
-        "operationId": "cancel",
+        "operationId": "cancel_task",
         "parameters": [
           {
             "name": "task_id",
@@ -292,7 +292,7 @@
     "/api/v1/tasks/{task_id}/events": {
       "get": {
         "summary": "Follow a task (server-sent events)",
-        "operationId": "stream",
+        "operationId": "follow_task",
         "parameters": [
           {
             "name": "task_id",
@@ -351,7 +351,7 @@
     "/api/v1/tasks/{task_id}/retry": {
       "post": {
         "summary": "Run a failed task again, as a new task",
-        "operationId": "retry",
+        "operationId": "retry_task",
         "parameters": [
           {
             "name": "task_id",
@@ -408,7 +408,7 @@
     "/api/v1/tokens": {
       "get": {
         "summary": "List tokens, newest 100 (session only)",
-        "operationId": "list",
+        "operationId": "list_tokens",
         "responses": {
           "200": {
             "description": "Without the secrets",
@@ -434,7 +434,7 @@
       },
       "post": {
         "summary": "Create a personal access token (session only)",
-        "operationId": "create",
+        "operationId": "create_token",
         "requestBody": {
           "content": {
             "application/json": {
@@ -472,7 +472,7 @@
     "/api/v1/tokens/{token_id}": {
       "delete": {
         "summary": "Revoke a token",
-        "operationId": "revoke",
+        "operationId": "revoke_token",
         "parameters": [
           {
             "name": "token_id",

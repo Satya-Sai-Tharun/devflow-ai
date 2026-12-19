@@ -3,18 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { button, card, CopyButton, Dialog, ErrorNote, field, Skeleton, Spinner } from "../../components/ui";
 import { api, ApiFailure, asFailure } from "../../lib/api";
+import type { components } from "../../lib/api-types";
 import { clean } from "../../lib/text";
 import { fullTime } from "../../lib/time";
 
-type Token = {
-  token_id: string;
-  name: string;
-  scope: "read" | "write";
-  created_at: string;
-  expires_at: string;
-  last_used_at: string | null;
-  revoked_at: string | null;
-};
+type Token = components["schemas"]["Token"];
 
 const URL = "/api/v1/tokens";
 

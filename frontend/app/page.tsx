@@ -5,11 +5,10 @@ import { useCallback, useEffect, useState } from "react";
 import { StatusBadge } from "../components/status-badge";
 import { button, ErrorNote, Skeleton } from "../components/ui";
 import { api, ApiFailure, asFailure } from "../lib/api";
-import { isTerminal, appendPage, mergeFirstPage, statusOf, type TaskItem } from "../lib/tasks";
+import { isTerminal, appendPage, mergeFirstPage, statusOf, type TaskItem, type TaskPage } from "../lib/tasks";
 import { clean } from "../lib/text";
 import { shortTime } from "../lib/time";
 
-type Page = { items: TaskItem[]; page: { next_cursor: string | null; has_more: boolean } };
 const PAGE = "/api/v1/tasks?page_size=25";
 const REFRESH_MS = 30_000;
 
@@ -22,7 +21,7 @@ export default function Tasks() {
 
   const load = useCallback(
     (after?: string) =>
-      api<Page>(after ? `${PAGE}&cursor=${encodeURIComponent(after)}` : PAGE).then(
+      api<TaskPage>(after ? `${PAGE}&cursor=${encodeURIComponent(after)}` : PAGE).then(
         ({ items: fresh, page }) => {
           setItems((loaded) => (after ? appendPage(loaded ?? [], fresh) : mergeFirstPage(fresh, loaded ?? [])));
           // A first-page refresh must not rewind a cursor that "Load more" moved on.

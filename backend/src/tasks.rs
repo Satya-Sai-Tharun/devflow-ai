@@ -109,7 +109,7 @@ pub struct Submission {
 }
 
 #[utoipa::path(
-    post, path = "/api/v1/tasks", summary = "Submit a task",
+    post, operation_id = "create_task", path = "/api/v1/tasks", summary = "Submit a task",
     request_body = Submission,
     params(("Idempotency-Key" = String, Header, description = "1 to 128 characters")),
     responses((status = 202, body = TaskAccepted, description = "Recorded; also the answer to a repeated key"), (status = "default", description = "Refused", body = ErrorReply))
@@ -162,7 +162,7 @@ pub struct Empty {}
 /// A failed task stays failed; running it again is a new task that points back at it.
 /// The JSON body is required so a cross-origin form cannot send this.
 #[utoipa::path(
-    post, path = "/api/v1/tasks/{task_id}/retry", summary = "Run a failed task again, as a new task",
+    post, operation_id = "retry_task", path = "/api/v1/tasks/{task_id}/retry", summary = "Run a failed task again, as a new task",
     request_body = Empty,
     params(("task_id" = String, Path), ("Idempotency-Key" = String, Header, description = "1 to 128 characters")),
     responses((status = 202, body = TaskAccepted, description = "Recorded"), (status = "default", description = "Refused", body = ErrorReply))
@@ -365,7 +365,7 @@ async fn submit(
 }
 
 #[utoipa::path(
-    get, path = "/api/v1/tasks/{task_id}", summary = "Read a task",
+    get, operation_id = "get_task", path = "/api/v1/tasks/{task_id}", summary = "Read a task",
     params(("task_id" = String, Path)),
     responses((status = 200, body = Task, description = "The task"), (status = "default", description = "Refused", body = ErrorReply))
 )]
@@ -470,7 +470,7 @@ pub struct Page {
 
 /// Newest first; the cursor is the last task of the previous page.
 #[utoipa::path(
-    get, path = "/api/v1/tasks", summary = "List tasks, newest first",
+    get, operation_id = "list_tasks", path = "/api/v1/tasks", summary = "List tasks, newest first",
     params(("cursor" = Option<String>, Query), ("page_size" = Option<i64>, Query, description = "1 to 100, default 20")),
     responses((status = 200, body = TaskList, description = "One page"), (status = "default", description = "Refused", body = ErrorReply))
 )]

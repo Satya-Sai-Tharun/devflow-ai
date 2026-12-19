@@ -12,4 +12,5 @@ Controls are native elements (`dialog`, `input`, `button`) styled with Tailwind 
 | `npm run dev` | Development server; forwards `/api/` to `127.0.0.1:8000` |
 | `npm run build` | Export to `out/`, flatten Next's segment files, write each page's inline-script hashes and a gzip copy of each text file |
 | `npm run lint`, `npm run typecheck`, `npm test` | Checks; type check after a build |
+| `npm run types` | Regenerates `lib/api-types.ts` from `docs/openapi.json` |
 | `npm run e2e -- --trace off` | Browser tests against `out/` served by the API, with the real worker. Needs a build, `cargo`, `uv`, `npx playwright install chromium` and a PostgreSQL database they may write to: `DEVFLOW_E2E_DATABASE_URL` (default `postgres://devflow:ci_only@127.0.0.1:5432/devflow_test`) |
