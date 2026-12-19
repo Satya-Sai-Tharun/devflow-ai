@@ -18,12 +18,23 @@ function load({ stored = null, systemDark = false, broken = false } = {}) {
       documentElement: { classList: { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) } },
     },
   };
+  const events = {};
+  window.addEventListener = (name, fn) => (events[name] = fn);
+  let reloads = 0;
+  window.location = { reload: () => reloads++ };
+  window.dispatchEvent = () => (announced++, true);
+  window.Event = class {};
+  let announced = 0;
   window.window = window;
   runInNewContext(source, window);
   return {
     dark: () => classes.has("dark"),
     theme: window.devflowTheme,
     stored: () => stored,
+    reloads: () => reloads,
+    announced: () => announced,
+    elsewhere: (key, newValue) => events.storage?.({ key, newValue }),
+    show: (persisted) => events.pageshow?.({ persisted }),
     system(value) {
       media.matches = value;
       listeners.forEach((fn) => fn());
@@ -59,4 +70,20 @@ test("a system change applies only under system", () => {
   const pinned = load({ stored: "light" });
   pinned.system(true);
   expect(pinned.dark()).toBe(false);
+});
+
+test("a page restored from the back/forward cache reloads, so signed-out data is not shown again", () => {
+  const page = load();
+  page.show(false);
+  expect(page.reloads()).toBe(0);
+  page.show(true);
+  expect(page.reloads()).toBe(1);
+});
+
+test("a choice made in another tab applies here", () => {
+  const page = load();
+  page.elsewhere("other", "dark");
+  expect(page.dark()).toBe(false);
+  page.elsewhere("devflow-theme", "dark");
+  expect([page.dark(), page.theme.get(), page.announced()]).toEqual([true, "dark", 1]);
 });

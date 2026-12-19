@@ -1,8 +1,18 @@
 # Active Task
 
-**Task ID:** WEB-001
-**Status:** Web app foundation, merged into local `dev` task by task (owner instruction, 2026-12-19); not pushed.
-**Plan:** `docs/superpowers/plans/2026-12-19-web-foundation.md`. Next screen: sign-in.
+**Task ID:** WEB-002
+**Status:** The web screens are on `feature/frontend`, not merged into `dev` and not pushed (owner instruction, 2026-12-19: check and test the whole UI first).
+**Plan:** `docs/superpowers/plans/2026-12-19-web-screens.md`.
+
+## Verification on 2026-12-19 (WEB-002)
+- In `frontend/` on Windows 11: `npm test` 33 passed; `npm run lint`, `npm run build` and `npm run typecheck` clean; `npm run e2e -- --trace off` against a throwaway PostgreSQL 17 container 29 passed.
+- `cargo test -- --include-ignored` in `backend/` and `cli/`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` in `backend/`: passed. The backend image builds, and its web stage holds no `.env` file.
+- An independent review found five defects; they, the minor findings and the items deferred from the foundation review are fixed, with tests except for the dev-server redirect (checked with `curl`), the Docker ignore rule (checked in a build), the dialog backdrop colour and the longer browser-test timeout.
+- Not run: CI on GitHub (the `web` job changed); a screen reader; any browser other than Chromium; a re-run of `security-review` after the hardening.
+- `security-review` of the branch found nothing at its reporting bar. On the owner's instruction its lesser items were treated as vulnerabilities and fixed: cross-origin changes are refused, inline styles are no longer allowed, a `viewer` no longer sees others' prompts. Its CLI item was wrong: `devflow` already refused plain `http` to any non-loopback host.
+
+## Previous task: WEB-001
+Web app foundation, merged into local `dev`; not pushed (`docs/superpowers/plans/2026-12-19-web-foundation.md`).
 
 **Task ID:** LIMITS-001
 **Status:** On `feature/worker-wakeup` with WAKE-001 and EVIDENCE-004, committed.

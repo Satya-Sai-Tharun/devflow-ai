@@ -1,3 +1,50 @@
+"use client";
+
+import { useState } from "react";
+import { button, ErrorNote, field, Spinner } from "../../components/ui";
+import { api, ApiFailure, asFailure } from "../../lib/api";
+import { safeNext } from "../../lib/next-path";
+
 export default function SignIn() {
-  return <h1 className="text-2xl font-semibold">Sign in</h1>;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiFailure>();
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setError(undefined);
+    try {
+      await api("/api/v1/session", { method: "POST", body: { username: form.get("username"), password: form.get("password") } });
+      // A full load on purpose: nothing held in memory survives a change of session.
+      window.location.assign(safeNext(new URLSearchParams(window.location.search).get("next")));
+    } catch (caught) {
+      const failure = asFailure(caught);
+      // One message for every 401: it never says which half was wrong.
+      const say = (message: string) => new ApiFailure(failure.status, failure.code, message);
+      if (failure.status === 401) setError(say("Username or password is wrong."));
+      else setError(failure.code === "network" && !navigator.onLine ? say("You're offline.") : failure);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form method="post" onSubmit={submit} className="mx-auto mt-16 w-full max-w-sm space-y-4">
+      <p className="font-semibold">DevFlow AI</p>
+      <h1 className="text-2xl font-semibold">Sign in to your workspace</h1>
+      {error ? <ErrorNote error={error} /> : null}
+      <label className="block text-sm font-medium">
+        Username
+        <input name="username" autoComplete="username" autoCapitalize="none" required disabled={busy} className={`${field} mt-1 h-11`} />
+      </label>
+      <label className="block text-sm font-medium">
+        Password
+        <input name="password" type="password" autoComplete="current-password" required disabled={busy} className={`${field} mt-1 h-11`} />
+      </label>
+      <button type="submit" disabled={busy} className={`${button.primary} w-full`}>
+        {busy ? <Spinner /> : null}
+        Sign in
+      </button>
+    </form>
+  );
 }

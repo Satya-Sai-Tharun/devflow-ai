@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "postbuild": "node scripts/csp-hashes.mjs out",
+    "postbuild": "node scripts/flatten-segments.mjs out && node scripts/csp-hashes.mjs out && node scripts/compress.mjs out",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

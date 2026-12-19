@@ -1,6 +1,6 @@
 # DevFlow AI Design System
 
-**Status: Proposed (2026-12-19).** The UX, token values, theme switching and component rules below are a design proposal awaiting owner review. None of it is approved, and no design asset, token file, theme or frontend code exists in this repository yet ([`frontend/README.md`](frontend/README.md)). This document is the only source. Use shadcn/ui as the component foundation; do not introduce a second component system without a clear reason. The brand values in § 4.1 predate this proposal and stay unchanged in light mode.
+**Status: Proposed (2026-12-19).** The UX, token values, theme switching and component rules below are a design proposal awaiting owner review. None of it is approved, but the web app in `frontend/` follows it, with native elements where it names shadcn/ui ([`frontend/README.md`](frontend/README.md)). This document is the only source. Use shadcn/ui as the component foundation; do not introduce a second component system without a clear reason. The brand values in § 4.1 predate this proposal and stay unchanged in light mode.
 
 Contents: [1 Direction](#1-direction) · [2 UX](#2-ux) · [3 Status language](#3-status-language) · [4 Tokens](#4-tokens) · [5 Contrast](#5-contrast) · [6 Theme switching](#6-theme-switching) · [7 Type, space, shape, motion](#7-type-space-shape-motion) · [8 Components](#8-components) · [9 Layout and platforms](#9-layout-and-platforms) · [10 Accessibility](#10-accessibility) · [11 Performance and implementation](#11-performance-and-implementation) · [12 API changes this design needs](#12-api-changes-this-design-needs) · [13 Later](#13-later) · [14 Owner decisions](#14-owner-decisions)
 
@@ -46,7 +46,7 @@ Contents: [1 Direction](#1-direction) · [2 UX](#2-ux) · [3 Status language](#3
 | Cancel | Cancel task, then a confirmation: "Cancel this task? The agent stops at its next checkpoint. A cancelled task can't be resumed." The buttons are Keep running and Cancel task. | `202` on a `running` task shows "Cancelling" until the snapshot says `cancelled`. On other states the `202` is already confirmed. `409 conflict_task_terminal`: refetch and show the real state. |
 | Retry | On a `failed` task: Retry as new task. Success goes to the new task, which shows "Retry of task_…" linking back. | Retry makes a new task; the failed one never reopens. The source task cannot link forward to its retry: the API has no such field. Use one `Idempotency-Key` per source task per press, so a double tap makes one task. |
 | Manage tokens | Settings → Access tokens: a list, then Create token (name 1 to 100, scope Read or Write, expiry 1 to 90 days, default 30). | The secret is shown once in a dialog with Copy and the warning "Copy it now. You won't see it again." Closing the dialog asks for confirmation if Copy was not pressed. Revoke asks for confirmation and names the token. Token routes need a cookie session; a bearer-token client gets `403`: "Manage tokens from the web app." |
-| Sign out | Settings, or the bottom of the sidebar. | Clear in-memory state. A failed `DELETE` still returns the user to `/sign-in`. |
+| Sign out | Settings, or the bottom of the sidebar. | Clear in-memory state. If the `DELETE` fails, stay on the page and say the user is still signed in; a `401` counts as signed out. |
 
 Every error shows the envelope's `message` as plain text, plus the `request_id` with a Copy button, so the user can report it.
 
@@ -277,7 +277,7 @@ An unknown `status` string renders as a neutral badge with the raw value as text
 |---|---|---|---|
 | Live | Stream open | `Radio` icon and "Live" | `success` |
 | Reconnecting | Stream dropped, `stream_expired`, or a retryable `task.stream_error`. Retries with exponential backoff and jitter, from 1 s up to 30 s. | `RefreshCw` icon and "Reconnecting…" | `warning` |
-| Offline | `navigator.onLine` is false, or five attempts in a row failed | `WifiOff` icon and "Offline. Showing the state from 14:07." [Reconnect] | `neutral` |
+| Offline | `navigator.onLine` is false, or five attempts in a row failed. The page keeps trying every 30 s, quietly. | `WifiOff` icon and "Offline. Showing the state from 14:07." [Reconnect] | `neutral` |
 | Ended | The stream closed after a terminal event | No indicator. "Final" in the Details section. | none |
 
 Only Offline is announced to screen readers; Reconnecting is too noisy to announce. A non-retryable `task.stream_error` (for example `unauthenticated`) follows the normal `401` handling.
@@ -341,6 +341,7 @@ Paste this into `app/globals.css` below the imports that `shadcn init` writes. C
   --accent-foreground: #1A1A1A;
   --destructive: #B91C1C;
   --destructive-foreground: #FFFFFF;
+  --overlay: rgb(0 0 0 / 0.4); /* dialog backdrop */
   --border: #E5E7EB;
   --input: #8B9099;
   --ring: #C2410C;
@@ -391,6 +392,7 @@ Paste this into `app/globals.css` below the imports that `shadcn init` writes. C
   --accent-foreground: #EDEDED;
   --destructive: #F87171;
   --destructive-foreground: #1A1A1A;
+  --overlay: rgb(0 0 0 / 0.6);
   --border: #2E2E2E;
   --input: #6E6E6E;
   --ring: #FF7A59;
@@ -439,6 +441,7 @@ Paste this into `app/globals.css` below the imports that `shadcn init` writes. C
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-overlay: var(--overlay);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -610,7 +613,7 @@ Ratios are computed, not measured on screens. Check them again in each platform'
 
 ## 8. Components
 
-Use shadcn/ui primitives where they apply: Button, Input, Textarea, Label, Radio Group, Dropdown Menu, Dialog, Alert Dialog, Sheet, Tooltip, Badge, Card, Table, Skeleton, Sonner (toasts), Separator, Collapsible, and Sidebar.
+Primitives are native elements styled with the tokens (`frontend/components/`), including `<dialog>` for confirmations; shadcn/ui can replace one where it falls short (**Proposed**, 2026-12-19).
 
 **Proposed rules:**
 
@@ -668,12 +671,10 @@ One UI ships to the web and, through Tauri 2, to Windows 11, macOS, Android, and
 
 ## 12. API changes this design needs
 
-**Proposed.** These are not in the API today. Contracts belong in [`docs/API_CONTRACTS.md`](docs/API_CONTRACTS.md); the owner decides.
+**Proposed.** The prompt, its list preview and the terminal reason were added on 2026-12-19 (API § 4); this one is not in the API. Contracts belong in [`docs/API_CONTRACTS.md`](docs/API_CONTRACTS.md); the owner decides.
 
 | Change | Why | Until it exists |
 |---|---|---|
-| Return `prompt` from `GET /api/v1/tasks/{task_id}`, and a bounded `prompt_preview` from `GET /api/v1/tasks` | The list and the task page need to say what the task is | The list shows task IDs, and the task page has no Prompt section |
-| Return the terminal reason in the snapshot | It is lost once events are pruned, and a reconnect may not replay it | Read it from replayed `task.status_changed` events; otherwise show "Reason unavailable" |
 | Return the caller's role or allowed actions (`allowed_transitions`, § 4.2 of the contracts) | Hide actions the caller can't take, instead of failing with `403` | Show the actions and handle `403` inline |
 
 ## 13. Later

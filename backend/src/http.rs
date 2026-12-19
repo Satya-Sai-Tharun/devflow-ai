@@ -2,13 +2,16 @@
 use std::time::Duration;
 
 use axum::extract::DefaultBodyLimit;
-use axum::extract::State;
-use axum::http::StatusCode;
+use axum::extract::{Request, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Extension, Json, Router, middleware};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
+use crate::error::ApiError;
 use crate::{auth, decisions, error, events, tasks, tokens};
 
 /// Proposed values, approved by the owner on 2026-12-19; `Settings` can override them.
@@ -47,8 +50,34 @@ pub fn router_with(pool: PgPool, limits: Limits) -> Router {
         .layer(Extension(events::slots()))
         .layer(Extension(limits))
         .layer(DefaultBodyLimit::max(64 * 1024))
+        .layer(middleware::from_fn(same_origin))
         .layer(middleware::from_fn(error::request_id))
         .with_state(pool)
+}
+
+/// `SameSite=Strict` still lets a sibling subdomain send the cookie; this does not.
+fn from_here(headers: &HeaderMap) -> bool {
+    let header = |name| headers.get(name).map(HeaderValue::as_bytes);
+    match (header("sec-fetch-site"), header("origin")) {
+        // The browser's own verdict, which no proxy in front can change.
+        (Some(site), _) => matches!(site, b"same-origin" | b"none"),
+        // An older browser: the origin's authority must be the one addressed.
+        (None, Some(origin)) => origin
+            .windows(3)
+            .position(|window| window == b"://")
+            .is_some_and(|at| header("host") == Some(&origin[at + 3..])),
+        // No browser, so no cookie to borrow.
+        (None, None) => true,
+    }
+}
+
+/// A change asked for by a page from somewhere else is refused, whatever credential it carries.
+async fn same_origin(request: Request, next: Next) -> Response {
+    if request.method().is_safe() || from_here(request.headers()) {
+        next.run(request).await
+    } else {
+        ApiError::CROSS_ORIGIN.into_response()
+    }
 }
 
 async fn healthz() -> Json<Value> {

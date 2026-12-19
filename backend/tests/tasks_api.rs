@@ -1423,7 +1423,11 @@ async fn a_completed_task_returns_only_its_summary_and_verification(pool: PgPool
     // `stream` asserts that the `task.snapshot` it opens with matches `GET`, `result` included.
     assert!(stream(&app, &alice, &task, None).await.is_ok());
     let list = send(&app, "GET", "/api/v1/tasks", Some(&alice), None, None).await;
-    assert!(list.body["items"][0].get("result").is_none());
+    // The list carries the verdict only, never the summary.
+    assert_eq!(
+        list.body["items"][0]["result"],
+        json!({"verification": {"status": "passed"}})
+    );
 
     exec(&pool, "UPDATE workspace_members SET role = 'viewer'").await;
     assert_eq!(read(&app, &alice, &task).await["result"], expected);
@@ -1587,4 +1591,155 @@ async fn a_task_keeps_at_most_1000_events_but_can_still_finish(pool: PgPool) {
     assert!(insert(1000, "approval.requested").await.is_ok());
     assert!(insert(1001, "approval.requested").await.is_err());
     assert!(insert(1002, "task.failed").await.is_ok());
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn reads_say_what_the_task_is_and_why_it_ended(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "ada").await;
+    let long = "é".repeat(300);
+    let id = create(&app, &cookie, "k", &long).await.body["task_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let url = format!("/api/v1/tasks/{id}");
+
+    let list = send(&app, "GET", "/api/v1/tasks", Some(&cookie), None, None).await;
+    assert_eq!(list.headers[header::CACHE_CONTROL], "no-store");
+    // Cut by characters, never in the middle of one.
+    assert_eq!(list.body["items"][0]["prompt_preview"], "é".repeat(200));
+    assert!(list.body["items"][0].get("prompt").is_none());
+
+    let task = send(&app, "GET", &url, Some(&cookie), None, None)
+        .await
+        .body;
+    assert_eq!(task["prompt"], long);
+    assert_eq!(task["terminal_reason"], json!(null));
+
+    let cancel = send(
+        &app,
+        "POST",
+        &format!("{url}/cancel"),
+        Some(&cookie),
+        None,
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(cancel.status, StatusCode::ACCEPTED);
+    let task = send(&app, "GET", &url, Some(&cookie), None, None)
+        .await
+        .body;
+    assert_eq!(task["terminal_reason"], "cancelled_by_request");
+}
+
+#[sqlx::test(migrator = "devflow_api::db::MIGRATOR")]
+#[ignore = "requires PostgreSQL"]
+async fn the_list_says_whether_a_completed_task_passed_its_checks(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "ada").await;
+    let failed = submit(&app, &cookie, "k1").await;
+    submit(&app, &cookie, "k2").await;
+    completed(
+        &pool,
+        &failed,
+        json!({"result_summary": "s", "verification_status": "failed"}),
+    )
+    .await;
+    let list = send(&app, "GET", "/api/v1/tasks", Some(&cookie), None, None)
+        .await
+        .body;
+    assert_eq!(list["items"][0]["result"], Value::Null);
+    assert_eq!(
+        list["items"][1]["result"],
+        json!({"verification": {"status": "failed"}})
+    );
+}
+
+#[sqlx::test(migrator = "devflow_api::db::MIGRATOR")]
+#[ignore = "requires PostgreSQL"]
+async fn a_viewer_cannot_read_what_others_asked_for(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let ada = signed_in(&pool, &app, "ada").await;
+    let bob = signed_in(&pool, &app, "bob").await;
+    let task = submit(&app, &ada, "k1").await;
+    exec(
+        &pool,
+        "INSERT INTO workspace_members (workspace_id, user_id, role) \
+         SELECT t.workspace_id, u.id, 'member' FROM tasks t, users u WHERE u.username = 'bob'",
+    )
+    .await;
+    let prompt = read(&app, &ada, &task).await["prompt"].clone();
+    assert!(prompt.is_string());
+    // A member works on the workspace's tasks, so sees them.
+    assert_eq!(read(&app, &bob, &task).await["prompt"], prompt);
+
+    let viewer = "UPDATE workspace_members SET role = 'viewer' \
+                  WHERE user_id = (SELECT id FROM users WHERE username = 'bob') \
+                  AND role = 'member'";
+    exec(&pool, viewer).await;
+    assert_eq!(read(&app, &bob, &task).await["prompt"], Value::Null);
+    let list = send(&app, "GET", "/api/v1/tasks", Some(&bob), None, None).await;
+    let shared = list.body["items"].as_array().unwrap();
+    assert!(shared.iter().all(|item| item["prompt_preview"].is_null()));
+    // The stream opens with the same body as `GET`.
+    assert!(stream(&app, &bob, &task, None).await.is_ok());
+
+    // What someone submitted themselves stays theirs to read.
+    exec(&pool, "UPDATE workspace_members SET role = 'viewer'").await;
+    assert_eq!(read(&app, &ada, &task).await["prompt"], prompt);
+}
+
+/// A browser says where a request comes from; a page elsewhere must not act with our cookie.
+#[sqlx::test(migrator = "devflow_api::db::MIGRATOR")]
+#[ignore = "requires PostgreSQL"]
+async fn a_request_from_another_origin_changes_nothing(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let cookie = signed_in(&pool, &app, "ada").await;
+    let post = |path: &str, headers: &[(&str, &str)]| {
+        let mut request = Request::builder()
+            .method("POST")
+            .uri(path)
+            .header(header::HOST, "app.example")
+            .header(header::COOKIE, &cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("idempotency-key", uuid::Uuid::new_v4().to_string());
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let body = Body::from(json!({"prompt": "x"}).to_string());
+        app.clone().oneshot(request.body(body).unwrap())
+    };
+
+    for headers in [
+        &[("sec-fetch-site", "cross-site")][..],
+        &[("sec-fetch-site", "same-site")],
+        &[("origin", "https://evil.example")],
+        &[("origin", "null")],
+    ] {
+        let reply = post("/api/v1/tasks", headers).await.unwrap();
+        assert_eq!(reply.status(), StatusCode::FORBIDDEN, "{headers:?}");
+    }
+    assert_eq!(count(&pool, "tasks").await, 0);
+    let login = post("/api/v1/session", &[("sec-fetch-site", "cross-site")]).await;
+    assert_eq!(login.unwrap().status(), StatusCode::FORBIDDEN);
+
+    for headers in [
+        &[("sec-fetch-site", "same-origin")][..],
+        &[("origin", "https://app.example")],
+        // The dev server forwards a different Host; the browser's own verdict wins.
+        &[
+            ("sec-fetch-site", "same-origin"),
+            ("origin", "http://localhost:3000"),
+        ],
+        // Not a browser: there is no cookie to borrow.
+        &[],
+    ] {
+        let reply = post("/api/v1/tasks", headers).await.unwrap();
+        assert!(
+            reply.status().is_success(),
+            "{headers:?}: {}",
+            reply.status()
+        );
+    }
 }

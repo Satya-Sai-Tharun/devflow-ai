@@ -43,6 +43,11 @@ impl ApiError {
         "forbidden",
         "Your role does not allow this.",
     );
+    pub const CROSS_ORIGIN: Self = error(
+        StatusCode::FORBIDDEN,
+        "forbidden",
+        "Requests from another origin are not accepted.",
+    );
     pub const NOT_FOUND: Self = error(StatusCode::NOT_FOUND, "not_found", "Not found.");
     pub const KEY_REUSED: Self = error(
         StatusCode::CONFLICT,

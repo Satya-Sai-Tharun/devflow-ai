@@ -31,7 +31,12 @@ pub(crate) struct Row {
     finished_at: Option<String>,
     cancel_requested_at: Option<String>,
     retry_of: Option<Uuid>,
+    prompt: Option<String>,
+    terminal_reason: Option<String>,
 }
+
+/// Enough to tell tasks apart in a list.
+const PREVIEW: usize = 200;
 
 /// Every read joins membership, so another workspace's task does not exist.
 const SELECT: &str = "SELECT t.public_id, t.state, t.attempt_count, \
@@ -40,7 +45,9 @@ const SELECT: &str = "SELECT t.public_id, t.state, t.attempt_count, \
     to_char(t.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS started_at, \
     to_char(t.finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS finished_at, \
     to_char(t.cancel_requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS cancel_requested_at, \
-    (SELECT s.public_id FROM tasks s WHERE s.id = t.retry_of) AS retry_of \
+    (SELECT s.public_id FROM tasks s WHERE s.id = t.retry_of) AS retry_of, \
+    CASE WHEN m.role <> 'viewer' OR t.owner_id = $1 THEN t.description END AS prompt, \
+    t.terminal_reason \
     FROM tasks t JOIN workspace_members m ON m.workspace_id = t.workspace_id AND m.user_id = $1";
 
 pub(crate) fn public(prefix: &str, id: Uuid) -> String {
@@ -383,6 +390,8 @@ pub(crate) async fn snapshot(pool: &PgPool, row: &Row) -> Result<Value, ApiError
     body["pending_approval"] = pending_approval(pool, row.public_id).await?;
     body["result"] = result(pool, row).await?;
     body["retry_of"] = json!(row.retry_of.map(|id| public("task_", id)));
+    body["prompt"] = json!(row.prompt);
+    body["terminal_reason"] = json!(row.terminal_reason);
     Ok(body)
 }
 
@@ -425,7 +434,7 @@ pub async fn list(
     principal: Principal,
     State(pool): State<PgPool>,
     Query(page): Query<Page>,
-) -> Result<Json<Value>, ApiError> {
+) -> Result<([(HeaderName, &'static str); 1], Json<Value>), ApiError> {
     let size = page.page_size.unwrap_or(20).clamp(1, 100);
     let after = match page.cursor.as_deref() {
         None => None,
@@ -449,8 +458,41 @@ pub async fn list(
         .last()
         .filter(|_| has_more)
         .map(|row| public("task_", row.public_id));
-    Ok(Json(json!({
-        "items": rows.iter().map(summary).collect::<Vec<_>>(),
-        "page": {"next_cursor": next, "has_more": has_more},
-    })))
+    // A finished list row must not look passed when its checks failed.
+    let done: Vec<Uuid> = rows
+        .iter()
+        .filter(|row| row.state == "completed")
+        .map(|row| row.public_id)
+        .collect();
+    let verdicts: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT DISTINCT ON (t.public_id) t.public_id, e.payload->>'verification_status' \
+         FROM task_events e JOIN tasks t ON t.id = e.task_id \
+         WHERE t.public_id = ANY($1) AND e.event_type = 'task.completed' \
+             AND e.payload->>'verification_status' IN ('passed', 'failed') \
+         ORDER BY t.public_id, e.seq DESC",
+    )
+    .bind(&done)
+    .fetch_all(&pool)
+    .await?;
+    let items: Vec<Value> = rows
+        .iter()
+        .map(|row| {
+            let mut item = summary(row);
+            let verdict = verdicts.iter().find(|(id, _)| *id == row.public_id);
+            item["result"] =
+                json!(verdict.map(|(_, status)| json!({"verification": {"status": status}})));
+            let preview: Option<String> = row
+                .prompt
+                .as_ref()
+                .map(|prompt| prompt.chars().take(PREVIEW).collect());
+            item["prompt_preview"] = json!(preview);
+            item
+        })
+        .collect();
+    // Prompts are the user's own text: no cache may keep them.
+    let headers = [(header::CACHE_CONTROL, "no-store")];
+    Ok((
+        headers,
+        Json(json!({"items": items, "page": {"next_cursor": next, "has_more": has_more}})),
+    ))
 }

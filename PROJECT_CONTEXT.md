@@ -42,7 +42,7 @@ The problem it addresses is not simply "how to generate code." Developers using 
 | Fact | Verified value |
 |---|---|
 | Branch | `dev`, after merging sign-in, task submission, cancel and approval |
-| Application source code | Rust service under `backend/src/`; Rust CLI under `cli/src/`; a Next.js app shell under `frontend/`; a LangGraph graph and a worker in `agent/` with a mock adapter and PostgreSQL checkpoints; the worker writes PostgreSQL directly; no app |
+| Application source code | Rust service under `backend/src/`; Rust CLI under `cli/src/`; a Next.js web app under `frontend/` (sign-in, tasks, approval, access tokens); a LangGraph graph and a worker in `agent/` with a mock adapter and PostgreSQL checkpoints; the worker writes PostgreSQL directly; no app |
 | Dependency manifests / lockfiles | `backend/Cargo.toml`, `backend/Cargo.lock`, `agent/pyproject.toml`, `agent/uv.lock`; `frontend/package.json`, `frontend/package-lock.json` |
 | Test suites | `backend/tests/api.rs`, `task.rs`, `tasks_api.rs` and `retention.rs` (need PostgreSQL), the ignored `migrations.rs`; `agent/tests/test_graph.py`, `test_postgres.py` and `test_worker.py` |
 | CI/CD workflows | `.github/workflows/ci.yml` passed on GitHub on 2026-12-19 at `510b63e` (all four jobs) |
@@ -385,7 +385,7 @@ Record durable decisions as ADRs in `docs/decisions/NNNN-short-title.md` contain
 ## 12. Current status and next step
 
 - The owner has approved the MVP direction in [§3](#3-owner-approved-mvp-direction), including the 2026-12-18 move to Rust and Tauri.
-- The Rust API foundation and the LangGraph graph (`agent/`) are on `dev`; the worker is on `feature/worker`. Product workflows and the app remain unimplemented.
+- The Rust API foundation and the LangGraph graph (`agent/`) are on `dev`; the worker is on `feature/worker`. Product workflows run only with a mock model; the web app is on `feature/frontend`, and the Tauri apps are not built.
 - Implementation status, Git state, package managers, dependencies, and measurements must always be verified locally.
 - **No production-readiness, security-audit, or performance claim is implied by this document.**
 

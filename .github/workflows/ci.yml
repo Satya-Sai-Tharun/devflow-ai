@@ -96,6 +96,17 @@ jobs:
 
   web:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: devflow
+          POSTGRES_PASSWORD: ci_only
+          POSTGRES_DB: devflow_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U devflow" --health-interval 5s
+          --health-timeout 3s --health-retries 10
     defaults:
       run:
         working-directory: frontend
@@ -113,7 +124,12 @@ jobs:
       - run: npm run build
       - run: npm run typecheck
       - run: npx playwright install --with-deps chromium
-      # Starts the API with `cargo run`, so no database is needed.
+      # The browser tests run the real API and Python worker against the service above.
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.30"
+      - run: uv sync --locked
+        working-directory: agent
       - run: npm run e2e -- --trace off
 
   docs:

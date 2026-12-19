@@ -5,6 +5,7 @@
 
 :root {
   color-scheme: light;
+  --overlay: rgb(0 0 0 / 0.4);
   --radius: 0.5rem;
 
   --background: #FAFAFA;
@@ -56,6 +57,7 @@
 
 .dark {
   color-scheme: dark;
+  --overlay: rgb(0 0 0 / 0.6);
 
   --background: #141414;
   --foreground: #EDEDED;
@@ -105,6 +107,7 @@
 }
 
 @theme inline {
+  --color-overlay: var(--overlay);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);

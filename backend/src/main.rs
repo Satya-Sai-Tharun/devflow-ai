@@ -72,6 +72,11 @@ async fn prune(settings: Settings) -> Result<(), Box<dyn Error>> {
 
 async fn serve(settings: Settings) -> Result<(), Box<dyn Error>> {
     let pool = db::pool(&settings.database_url)?;
+    let mut app = http::router_with(pool.clone(), settings.limits);
+    // Before listening: a bad directory must not look like a started server.
+    if let Some(dir) = &settings.web_dir {
+        app = web::attach(app, dir)?;
+    }
     let address = (settings.api_host.as_str(), settings.api_port);
     let listener = tokio::net::TcpListener::bind(address).await?;
     tracing::info!(address = %listener.local_addr()?, "listening");
@@ -79,10 +84,6 @@ async fn serve(settings: Settings) -> Result<(), Box<dyn Error>> {
         listener,
         limit: WRITE_DEADLINE,
     };
-    let mut app = http::router_with(pool.clone(), settings.limits);
-    if let Some(dir) = &settings.web_dir {
-        app = web::attach(app, dir)?;
-    }
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown())
         .await?;
