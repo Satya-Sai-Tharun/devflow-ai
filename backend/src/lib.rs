@@ -7,6 +7,7 @@ pub mod events;
 pub mod extract;
 pub mod http;
 pub mod listener;
+pub mod metrics;
 pub mod retention;
 pub mod schema;
 pub mod task;

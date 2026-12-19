@@ -15,7 +15,7 @@ use utoipa_axum::routes;
 
 use crate::error::ApiError;
 use crate::schema::{ErrorReply, Health};
-use crate::{auth, decisions, error, events, tasks, tokens};
+use crate::{auth, decisions, error, events, metrics, tasks, tokens};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -87,6 +87,7 @@ pub fn router_with(pool: PgPool, limits: Limits) -> Router {
         .layer(Extension(limits))
         .layer(DefaultBodyLimit::max(64 * 1024))
         .layer(middleware::from_fn(same_origin))
+        .layer(middleware::from_fn(metrics::count))
         .layer(middleware::from_fn(error::request_id))
         .with_state(pool)
 }

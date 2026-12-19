@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use devflow_api::config::Settings;
 use devflow_api::listener::{DeadlineListener, WRITE_DEADLINE};
-use devflow_api::{auth, db, http, retention, web};
+use devflow_api::{auth, db, http, metrics, retention, web};
 
 #[tokio::main]
 async fn main() -> Result<(), String> {
@@ -73,6 +73,9 @@ async fn prune(settings: Settings) -> Result<(), Box<dyn Error>> {
 async fn serve(settings: Settings) -> Result<(), Box<dyn Error>> {
     let pool = db::pool(&settings.database_url)?;
     let mut app = http::router_with(pool.clone(), settings.limits);
+    if let Some(token) = &settings.metrics_token {
+        app = app.merge(metrics::router(pool.clone(), token));
+    }
     // Before listening: a bad directory must not look like a started server.
     if let Some(dir) = &settings.web_dir {
         app = web::attach(app, dir)?;
