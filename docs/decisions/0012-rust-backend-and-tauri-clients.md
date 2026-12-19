@@ -43,7 +43,7 @@ The server does not run on phones or in the desktop app. Every client talks to t
 ## Amendments to earlier records
 
 - **0001:** language and framework choices are replaced by the table above. Interface boundaries (shared API, no business logic in clients, asynchronous submission) still apply.
-- **0007:** `cargo` replaces `uv`. Node 22 LTS and `pnpm` still apply to the UI.
+- **0007:** `cargo` replaces `uv`. Node 22 LTS still applies to the UI; its package manager became `npm` on 2026-12-19.
 - **0008 and 0011:** identity rules (`bigint` plus public UUIDv7), one transaction per unit of work, explicit loading and bounded pools still apply. The Alembic and SQLAlchemy mechanics do not.
 - **0003:** unchanged for the web. **Proposed, not yet approved:** native and CLI clients use scoped, revocable bearer tokens kept in the operating system keychain or keystore, issued by a sign-in that ends in a short-lived one-time code. Native clients send requests from the Rust side, so the API needs no cross-origin cookie support.
 

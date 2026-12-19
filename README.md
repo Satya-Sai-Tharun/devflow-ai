@@ -121,7 +121,7 @@ Its tests need a migrated local database whose name ends in `_test` (`uv run pyt
 
 - `backend/` — Cargo package and lockfile, tests, SQL migrations, and backend image.
 - `cli/` — Cargo package for the `devflow` command line client.
-- `frontend/` — reserved for the future Next.js (pnpm) and Tauri application; it is not scaffolded.
+- `frontend/` — reserved for the future Next.js (npm) and Tauri application; it is not scaffolded.
 - `docs/` — shared specifications, decisions, testing, security, and deployment guidance.
 - `compose.yaml` — root local development services; `.env.example` — root development placeholders.
 
