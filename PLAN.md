@@ -100,7 +100,7 @@ Partly started: session sign-in, personal access tokens, task submit, read, list
 **Exit:** Core flows work against the shared API contract on web and on each of the four platforms.
 
 ## Milestone 5 — Durable background execution and orchestration
-Partly started: `agent/` has the staged graph with PostgreSQL checkpoints and a mock adapter, and a worker (2026-12-19) that claims outbox rows, runs the graph, pauses at approval gates, expires overdue ones, and honours cancellation. Compose starts the worker. It runs a fixed, **Proposed** number of job threads (4) with a bounded shutdown (`feature/worker-concurrency`, not committed). Not built: retries as new attempts, real models. No item below is complete.
+Partly started: `agent/` has the staged graph with PostgreSQL checkpoints and a mock adapter, and a worker (2026-12-19) that claims outbox rows, runs the graph, pauses at approval gates, expires overdue ones, and honours cancellation. Compose starts the worker. It runs a fixed, **Proposed** number of job threads (4) with a bounded shutdown. Not built: retries as new attempts, real models. No item below is complete.
 
 - Choose and document queue, transactional dispatch/outbox, retry, and recovery design.
 - Add worker lifecycle and bounded concurrency.

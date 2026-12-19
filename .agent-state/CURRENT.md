@@ -1,6 +1,6 @@
 # Current Project State
 
-**Last verified base:** 2026-12-19, `dev` at commit `33a75a5` or later (ahead of `origin/dev`, not pushed). The token, CLI, event stream and worker branches are merged into `dev`.
+**Last verified base:** 2026-12-19, `dev` at commit `b2d30fb` or later (ahead of `origin/dev`, not pushed). The token, CLI, event stream, worker, retention and worker concurrency work is merged into `dev`.
 **Product direction:** Owner-approved, including the 2026-12-18 move to Rust and Tauri (ADR 0012) and Python LangGraph orchestration (ADR 0013).
 **Active milestone:** Milestone 1. CI has been added and has not yet run on GitHub.
 **Implementation status:** Rust API with health, session sign-in, personal access tokens, task submit, read, list, cancel and approval, and a task event stream; core tables; lifecycle function. A `devflow` CLI in `cli/`, with `watch`. No app. `agent/` holds a LangGraph graph with a mock adapter, and a worker that runs accepted tasks through it.
@@ -18,11 +18,11 @@ When more than one commit has landed since the recorded commit, re-run `git rev-
 | Fact | Verified value |
 |---|---|
 | Branch | `dev` |
-| Verification commit | `33a75a5` (ancestor of current HEAD; checked by the documentation validator) |
+| Verification commit | `b2d30fb` (ancestor of current HEAD; checked by the documentation validator) |
 | Application source | `backend/src/`, `agent/devflow_agent/` |
-| Migrations | `backend/migrations/0001` to `0005` on `dev`; `0006_access_tokens.sql` on `feature/access-tokens` |
+| Migrations | `backend/migrations/0001` to `0006` |
 | Dependency manifests | `backend/Cargo.toml`, `backend/Cargo.lock`, `cli/Cargo.toml`, `cli/Cargo.lock`, `agent/uv.lock` |
-| Tests | 8 tests in `backend/tests/api.rs`; 2 lifecycle tests in `backend/tests/task.rs`; 29 database API tests in `backend/tests/tasks_api.rs` and 3 retention tests in `backend/tests/retention.rs` on `feature/retention`; 1 unit test in `backend/src/events.rs`; 1 PostgreSQL migration test, ignored by default; 2 unit tests in `cli/src/main.rs` and 5 in `cli/tests/cli.rs`, 1 of them needing PostgreSQL; 53 tests in `agent/tests/` on `feature/worker-concurrency`, 29 of them needing PostgreSQL |
+| Tests | 8 tests in `backend/tests/api.rs`; 2 lifecycle tests in `backend/tests/task.rs`; 29 database API tests in `backend/tests/tasks_api.rs` and 3 retention tests in `backend/tests/retention.rs`; 1 unit test in `backend/src/events.rs`; 1 PostgreSQL migration test, ignored by default; 2 unit tests in `cli/src/main.rs` and 5 in `cli/tests/cli.rs`, 1 of them needing PostgreSQL; 53 tests in `agent/tests/`, 29 of them needing PostgreSQL |
 | Local checks, 2026-12-18 | Run locally on the branch before commit with `cargo test`, `cargo clippy`, the migration test on PostgreSQL 17, and a Compose smoke test; agent: `uv run pytest`, Ruff and Pyright; see `ACTIVE-TASK.md` for results |
 | CI/CD workflows | `.github/workflows/ci.yml`, not yet run |
 | Deployment | Planning guidance only; no production target |
@@ -30,11 +30,11 @@ When more than one commit has landed since the recorded commit, re-run `git rev-
 | CLI checks, 2026-12-19 | On `feature/cli`: in `cli/`, `cargo test --locked -- --include-ignored` (2 unit, 4 binary tests, 1 of them on PostgreSQL 17), `cargo fmt --check`, `cargo clippy`; a smoke run of the real binaries; documentation validator; see `ACTIVE-TASK.md` |
 | Event stream checks, 2026-12-19 | On `feature/task-events`: in `backend/` and `cli/`, `cargo test -- --include-ignored` on PostgreSQL 17, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`; documentation validator; see `ACTIVE-TASK.md` |
 | Worker checks, 2026-12-19 | On `feature/worker`: in `agent/`, `uv run pytest -rs` on PostgreSQL 17 with every migration applied (45 passed, 0 skipped), Ruff, Pyright; an end-to-end run of the API, worker and CLI; documentation validator; see `ACTIVE-TASK.md` |
-| Worker follow-up checks, 2026-12-19 | On `feature/worker`, uncommitted: `backend/` and `cli/` `cargo test -- --include-ignored` on PostgreSQL 17, `cargo fmt --check`, `cargo clippy`; `agent/` `uv run pytest -rs` (49 passed), Ruff, Pyright; a Compose run of PostgreSQL, backend and worker; documentation validator; see `ACTIVE-TASK.md` |
-| Retention checks, 2026-12-19 | On `feature/retention`, uncommitted: in `backend/` and `cli/`, `cargo test -- --include-ignored` on PostgreSQL 17, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`; a dry and an applied `devflow-api prune` on a scratch database; documentation validator; see `ACTIVE-TASK.md` |
-| Worker concurrency checks, 2026-12-19 | On `feature/worker-concurrency`, uncommitted: in `agent/`, `uv run pytest -q` on PostgreSQL 17 with every migration applied (53 passed), Ruff, Pyright; documentation validator; see `ACTIVE-TASK.md` |
-| Stream completion checks, 2026-12-19 | On `feature/stream-completion`, uncommitted: in `backend/` and `cli/`, `cargo test -- --include-ignored` on PostgreSQL 17, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`; documentation validator; see `ACTIVE-TASK.md` |
-| Pending-work batch, 2026-12-19 | Stacked branches ending at `feature/worker-concurrency`, not merged into `dev` and not pushed; local load test in `docs/PERFORMANCE.md`; Compose run of the threaded worker; see `ACTIVE-TASK.md` |
+| Worker follow-up checks, 2026-12-19 | On `feature/worker`, before commit: `backend/` and `cli/` `cargo test -- --include-ignored` on PostgreSQL 17, `cargo fmt --check`, `cargo clippy`; `agent/` `uv run pytest -rs` (49 passed), Ruff, Pyright; a Compose run of PostgreSQL, backend and worker; documentation validator; see `ACTIVE-TASK.md` |
+| Retention checks, 2026-12-19 | On `feature/retention`, before commit: in `backend/` and `cli/`, `cargo test -- --include-ignored` on PostgreSQL 17, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`; a dry and an applied `devflow-api prune` on a scratch database; documentation validator; see `ACTIVE-TASK.md` |
+| Worker concurrency checks, 2026-12-19 | On `feature/worker-concurrency`, before commit: in `agent/`, `uv run pytest -q` on PostgreSQL 17 with every migration applied (53 passed), Ruff, Pyright; documentation validator; see `ACTIVE-TASK.md` |
+| Stream completion checks, 2026-12-19 | On `feature/stream-completion`, before commit: in `backend/` and `cli/`, `cargo test -- --include-ignored` on PostgreSQL 17, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`; documentation validator; see `ACTIVE-TASK.md` |
+| Pending-work batch, 2026-12-19 | Merged into `dev` at `b2d30fb`, not pushed; local load test in `docs/PERFORMANCE.md`; Compose run of the threaded worker; see `ACTIVE-TASK.md` |
 | Local checks, 2026-12-19 | On `feature/access-tokens`: `cargo test -- --include-ignored`, `cargo fmt --check`, `cargo clippy`, documentation validator; see `ACTIVE-TASK.md` |
 
 ### ADR approval status at this commit

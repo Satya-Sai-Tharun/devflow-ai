@@ -1,7 +1,7 @@
 # Active Task
 
 **Task ID:** REVIEW-LOAD-001
-**Status:** Committed on `feature/worker-concurrency`; not merged, not pushed.
+**Status:** Merged into `dev` at `b2d30fb`, not pushed.
 **Objective:** Task 4 of `docs/superpowers/plans/2026-12-19-pending-work.md`: a review of the batch and a local load test.
 
 The pending-work batch is six commits on stacked branches above `dev`: milestone status, stream completion, retention, worker concurrency, two Compose fixes, load test. This record is committed on top.
@@ -64,7 +64,7 @@ Merged into `dev` at the owner's request, not pushed. Branch/base: `feature/work
 - End to end on a scratch database: `devflow-api migrate`, `create-user`, `serve` on port 58100, the worker, `devflow login`, `submit` and `watch` (exit 0, task completed); then an `[approval]` task reached `needs_approval`, `devflow approve` and `watch` exited 0, task completed. The worker log held no prompt text. All started processes were stopped and the scratch database dropped.
 - Not run: CI on GitHub; the Rust tests (no Rust file changed on this branch since Task 1); a worker step longer than the lease.
 
-## Follow-ups on 2026-12-19 (plan `docs/superpowers/plans/2026-12-19-worker-followups.md`), not committed
+## Follow-ups on 2026-12-19 (plan `docs/superpowers/plans/2026-12-19-worker-followups.md`), since merged
 - `queued → failed` with `retries_exhausted` (owner-approved; ADR 0010 amendment): `backend/src/task.rs`, `edges.json`, `give_up` in `worker.py`. A lease heartbeat thread with its own connection. A `worker` service in `compose.yaml` from `agent/Dockerfile`; the worker waits, instead of exiting, while tables are missing.
 - Red first: `cargo test --test task` failed 2 tests with the new edge in the tests and `edges.json`; the queued dead-letter test, the long-step lease test (a second worker claimed the row) and the missing-migration loop test (`UndefinedTable`) each failed before their fix.
 - After: on a throwaway PostgreSQL 17 container, `cargo test -- --include-ignored` in `backend/` (1 + 8 + 1 + 3 + 27 passed) and `cli/` (2 + 5 passed); `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` in both; in `agent/`, `uv run pytest -rs` 49 passed, Ruff and Pyright clean; documentation validator `RESULT: PASS`.

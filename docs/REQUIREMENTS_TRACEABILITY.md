@@ -280,14 +280,14 @@ Local evidence, 2026-12-18: the HTTP API serves sign-in, personal access tokens 
 
 `docs/THREAT_MODEL.md` § 7 defines 25 testable security requirements, each derived from one or more of the 46 identified threats. They are reproduced here **only as an index** so that a reviewer can see coverage at a glance; `docs/THREAT_MODEL.md` is authoritative for their text, derivation, and test plan.
 
-Statuses below reflect the full security requirements, not just the foundation slice. SR-15 and SR-21 are **Partial** based on limited local evidence; other security requirements remain **Not started**.
+Statuses below reflect the full security requirements, not just the foundation slice. **Partial** rows cite the local evidence behind them and what is missing; **Not started** rows have not been assessed as built.
 
 | SR | Summary | Primary threat(s) | Milestone | Status |
 |---|---|---|---|---|
-| SR-01 | Every non-public endpoint authenticates in one shared dependency; a route without it fails closed | TM-S-01 | 3 | Not started |
-| SR-02 | Per-task authorization on every read/stream/cancel/approve/result; `task_id` never confers authorization | TM-S-02, TM-I-01 | 3 | Not started |
-| SR-03 | Cross-tenant isolation enforced at query time, never as a post-retrieval filter | TM-I-01, TM-AI-12 | 3 | Not started |
-| SR-04 | Transitions validated centrally; only the domain function writes task state | TM-T-01 | 2 | Not started |
+| SR-01 | Every non-public endpoint authenticates in one shared dependency; a route without it fails closed | TM-S-01 | 3 | Partial: one extractor for sessions and tokens; `every_task_route_requires_a_session` and `a_bad_bearer_is_refused_everywhere_even_beside_a_session` in `backend/tests/tasks_api.rs` |
+| SR-02 | Per-task authorization on every read/stream/cancel/approve/result; `task_id` never confers authorization | TM-S-02, TM-I-01 | 3 | Partial: `another_workspace_looks_like_no_task_at_all`, `only_a_member_may_stream_and_a_read_token_may` and `cancel_and_approval_respect_workspace_and_role` in `backend/tests/tasks_api.rs`; no result endpoint yet |
+| SR-03 | Cross-tenant isolation enforced at query time, never as a post-retrieval filter | TM-I-01, TM-AI-12 | 3 | Partial: queries are scoped by workspace membership; the tests listed for SR-02 |
+| SR-04 | Transitions validated centrally; only the domain function writes task state | TM-T-01 | 2 | Partial: `backend/tests/task.rs` checks the transition table and the worker's edges against it; the worker writes state itself |
 | SR-05 | Tool/MCP execution deny-by-default and allowlisted per task and stage | TM-E-02 | 7 | Not started |
 | SR-06 | **Authorization derives solely from server-side policy; never from model, tool, MCP, retrieved, or repository content** | TM-E-01, TM-AI-06 | 3, 7 | Not started |
 | SR-07 | Tool arguments schema-validated, with path scope enforced after normalization | TM-E-05 | 7 | Not started |
@@ -299,9 +299,9 @@ Statuses below reflect the full security requirements, not just the foundation s
 | SR-13 | Per-task and per-tenant token/cost ceilings enforced before provider and tool calls | TM-AI-10 | 5 | Not started |
 | SR-14 | Model/tool/MCP/retrieved/repository content treated as untrusted data, never in the instruction position | TM-AI-02, TM-AI-03, TM-AI-04 | 5, 7 | Not started |
 | SR-15 | Secrets absent from tracked files, logs, and error envelopes; redacted at the logging boundary | TM-I-02 | 1 | Partial — configuration tests verify malformed/missing settings do not expose supplied credentials; broader tracked-file, logging, and redaction coverage remains unverified |
-| SR-16 | Idempotent job handling; duplicate delivery yields exactly one recorded effect | TM-T-03 | 5 | Not started |
-| SR-17 | Cancellation acceptance represented distinctly from worker-acknowledged `cancelled` | TM-R-02 | 6 | Not started |
-| SR-18 | Request size/content-type/shape validated; submission, cancel, approve rate-limited | TM-D-01 | 3 | Not started |
+| SR-16 | Idempotent job handling; duplicate delivery yields exactly one recorded effect | TM-T-03 | 5 | Partial: claim, lease and replay tests in `agent/tests/test_worker.py`; no tool has a side effect yet |
+| SR-17 | Cancellation acceptance represented distinctly from worker-acknowledged `cancelled` | TM-R-02 | 6 | Partial: `cancelling_a_running_task_only_records_the_request` in `backend/tests/tasks_api.rs` |
+| SR-18 | Request size/content-type/shape validated; submission, cancel, approve rate-limited | TM-D-01 | 3 | Partial: 64 KiB body limit and unknown fields refused (`bad_submissions_are_rejected_and_store_nothing`); no rate limit |
 | SR-19 | Checkpoints integrity-protected, deserialized via safe typed schemas, policy re-validated on resume | TM-T-02, TM-AI-11 | 5 | Not started |
 | SR-20 | Verification derived only from executed checks; "not run" distinguished from "passed"; runs in sandbox | TM-T-05, TM-AI-07 | 5, 7 | Not started |
 | SR-21 | Health/readiness endpoints leak no version, host, connection, or configuration detail | TM-I-06 | 3, 4 | Partial - generic `/healthz` and `/readyz` responses have unit and live outage evidence; full security requirement remains open |
