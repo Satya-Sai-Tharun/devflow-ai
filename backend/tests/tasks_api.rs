@@ -125,6 +125,12 @@ async fn every_task_route_requires_a_session(pool: PgPool) {
                 "/api/v1/tasks/task_00000000000000000000000000000000/retry",
             ),
             ("DELETE", "/api/v1/session"),
+            ("GET", "/api/v1/tokens"),
+            ("POST", "/api/v1/tokens"),
+            (
+                "DELETE",
+                "/api/v1/tokens/token_00000000000000000000000000000000",
+            ),
             (
                 "GET",
                 "/api/v1/tasks/task_00000000000000000000000000000000/events",

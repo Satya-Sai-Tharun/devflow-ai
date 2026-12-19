@@ -1,5 +1,25 @@
 # Active Task
 
+**Task ID:** EVIDENCE-003
+**Status:** On `test/restart-and-redaction`, not committed.
+**Objective:** map the threat-model tests to the tests that exist (NFR-05).
+
+## Verification on 2026-12-19 (EVIDENCE-003)
+- `docs/THREAT_MODEL.md` § 8.1 added; it replaces the statement that no security test exists.
+- `every_task_route_requires_a_session` now covers the three token routes. On a throwaway PostgreSQL 17 container, `cargo test -- --include-ignored` in `backend/` passed.
+- Not run: CI on GitHub.
+
+**Task ID:** EVIDENCE-002
+**Status:** On `test/restart-and-redaction` (above `test/evidence-gaps`), not merged, not pushed.
+**Objective:** evidence for PR-005 (API restart mid-task) and PR-012 (no secrets in logs).
+
+## Verification on 2026-12-19 (EVIDENCE-002)
+- New `backend/tests/logging.rs` and new log assertions in `test_a_model_that_raises_ends_failed`. Each failed when a leak was added to the code on purpose, and passed with the code restored.
+- `cargo test --test logging` in `backend/` (1 passed), `cargo clippy --all-targets -- -D warnings`; in `agent/`, `uv run pytest -q` gave 55 passed, Ruff and Pyright clean.
+- API restart, by hand on a throwaway PostgreSQL 17 container: a task was submitted, `devflow-api serve` was stopped while the worker was inside a step (8 s), the worker finished alone, and a new `serve` reported the task `completed`.
+- Retry code (`POST .../retry`) read for access control and SQL injection: nothing found. This was not the `security-review` skill.
+- Not run: CI on GitHub; the full backend and CLI suites (no production code changed).
+
 **Task ID:** EVIDENCE-001
 **Status:** On `test/evidence-gaps`, not merged, not pushed.
 **Objective:** close two evidence gaps: a worker-kill test (PR-011) and `devflow approve` in the CLI test (PR-014).

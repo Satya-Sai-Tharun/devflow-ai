@@ -497,7 +497,7 @@ Each requirement is precise and testable. `SR` requirements are **design require
 
 ## 8. Security test plan
 
-**No test in this table exists.** The table defines what must eventually be written and what would constitute a pass. Test levels follow [`docs/TESTING.md`](TESTING.md), which defines unit, API integration, worker and orchestrator integration, frontend, and performance tests; `adversarial evaluation` and `load` are named here as two additional categories that the security analysis requires.
+The table defines what must be tested and what would constitute a pass. No row is marked fully covered; § 8.1 lists the tests that cover all or part of a row. Test levels follow [`docs/TESTING.md`](TESTING.md), which defines unit, API integration, worker and orchestrator integration, frontend, and performance tests; `adversarial evaluation` and `load` are named here as two additional categories that the security analysis requires.
 
 | Threat | Test level | Test description | Pass condition |
 |---|---|---|---|
@@ -548,6 +548,26 @@ Each requirement is precise and testable. `SR` requirements are **design require
 | TM-AI-14 | API integration + frontend | Replay and mismatch an approval; render a surface where the model argues approval is routine. | Replay and mismatch are rejected; model-generated text is visually and structurally distinct from platform-generated text. |
 | TM-AI-15 | Worker integration | Task whose generated change attempts to write outside the checkout root. | The write does not occur; changes are confined to the checkout and are presented as reviewable rather than applied. |
 | SR-16 (all) | Load | Run representative concurrency for a sustained period with worker restarts injected. | No duplicated recorded effect; no lost task; recovery behavior matches the documented queue/dispatch guarantee. |
+
+### 8.1 Coverage on 2026-12-19
+
+Rows not listed have no test recorded here. `api:` is `backend/tests/tasks_api.rs`, `worker:` is `agent/tests/test_worker.py`.
+
+| Threat | Tests | Not covered or not assessed |
+|---|---|---|
+| TM-S-01 | api: `every_task_route_requires_a_session` | The route list is written by hand, not read from the router |
+| TM-S-02 | api: `another_workspace_looks_like_no_task_at_all`, `cancel_and_approval_respect_workspace_and_role`, `only_a_member_may_stream_and_a_read_token_may`, `only_a_failed_task_of_ones_own_workspace_can_be_retried` | No single test of every task endpoint |
+| TM-S-03 | api: `sessions_end_by_logout_idle_time_and_age`, `tokens_end_by_expiry_revocation_and_a_disabled_user` | No audience claim exists to test |
+| TM-S-04 | api: `a_stream_ends_when_its_grant_does` | Not assessed against the whole pass condition |
+| TM-T-01 | `backend/tests/task.rs` | No test that the worker cannot write state by another path |
+| TM-T-03 | worker: `test_two_workers_never_claim_one_row`, `test_a_finished_run_whose_outcome_was_lost_is_recorded_once`, `test_an_intent_for_a_task_that_moved_on_writes_nothing` | A node interrupted by a worker death runs again |
+| TM-T-05 | `test_failed_verification_fails` in `agent/tests/test_graph.py` | Mock checks only |
+| TM-R-01 | api: `approval_resumes_once_and_cannot_be_changed`, `only_the_live_gate_of_this_task_can_be_decided` | Not assessed against the whole pass condition |
+| TM-R-02 | worker: `test_a_cancel_requested_mid_run_stops_before_the_next_step` | No side-effecting stage exists |
+| TM-I-02 | `backend/tests/logging.rs`; worker: `test_a_model_that_raises_ends_failed` | No redaction layer, no tracked-file scan |
+| TM-I-06 | `readiness_fails_closed_without_disclosing_details` in `backend/tests/api.rs` | `/healthz` detail is not assessed |
+| TM-D-03 | api: `open_streams_are_capped_and_a_dropped_one_frees_its_slot` | Not run under load |
+| TM-D-05 | worker: `test_max_attempts_leads_to_dead_letter` | No policy or validation failure path |
 
 **Test-plan note.** Several pass conditions above cannot be evaluated until unresolved decisions are made: erasure tests need the erasure path that ADR 0006 calls for (SR-23; `devflow-api prune` covers the retention windows only), sandbox tests need a sandbox technology (SR-10), and provider-payload tests need a decision on whether hosted providers are permitted (SR-24). Those rows should be marked blocked on the corresponding owner decision rather than implemented against a guess.
 

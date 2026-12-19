@@ -161,7 +161,9 @@ def test_a_queued_task_runs_to_completed(url: str, conn: psycopg.Connection) -> 
     assert not work(url, conn)
 
 
-def test_a_model_that_raises_ends_failed(url: str, conn: psycopg.Connection) -> None:
+def test_a_model_that_raises_ends_failed(
+    url: str, conn: psycopg.Connection, caplog: pytest.LogCaptureFixture
+) -> None:
     task = seed(conn)
     assert work(url, conn, Raising([Step("plan the change")]))
 
@@ -175,6 +177,9 @@ def test_a_model_that_raises_ends_failed(url: str, conn: psycopg.Connection) -> 
     assert last[:2] == ("task.failed", "internal_error")
     assert PROMPT not in last[2]
     assert one(conn, "SELECT status FROM outbox") == "delivered"
+    # The model's error text is the prompt: only its type may reach the log.
+    assert "execute failed (RuntimeError)" in caplog.text
+    assert PROMPT not in caplog.text
 
 
 def test_two_workers_never_claim_one_row(url: str, conn: psycopg.Connection) -> None:
