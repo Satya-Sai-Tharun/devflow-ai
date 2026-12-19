@@ -33,13 +33,19 @@ export function Skeleton({ rows }: { rows: number }) {
   );
 }
 
-function CopyButton({ value, label = "Copy" }: { value: string; label?: string }) {
+function CopyButton({ value, label = "Copy", onCopied }: { value: string; label?: string; onCopied?: () => void }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
       type="button"
       className={button.ghost}
-      onClick={() => navigator.clipboard.writeText(value).then(() => setCopied(true), () => setCopied(false))}
+      onClick={() => navigator.clipboard.writeText(value).then(
+          () => {
+            setCopied(true);
+            onCopied?.();
+          },
+          () => setCopied(false),
+        )}
     >
       {copied ? "Copied" : label}
     </button>
@@ -74,7 +80,9 @@ export function ErrorNote({ error, title, onRetry }: { error: ApiFailure; title?
 export function Dialog({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
+  const wanted = useRef(open);
   useEffect(() => {
+    wanted.current = open;
     if (open && !dialog.current?.open) dialog.current?.showModal();
     if (!open && dialog.current?.open) dialog.current.close();
   }, [open]);
@@ -82,7 +90,12 @@ export function Dialog({ open, onClose, title, children }: { open: boolean; onCl
     <dialog
       ref={dialog}
       aria-labelledby={heading}
-      onClose={onClose}
+      onClose={(event) => {
+        // A browser may close on a repeated Esc despite onCancel; stay open while the owner says so.
+        const element = event.currentTarget;
+        onClose();
+        setTimeout(() => wanted.current && !element.open && element.isConnected && element.showModal());
+      }}
       onCancel={(event) => {
         event.preventDefault();
         onClose();
