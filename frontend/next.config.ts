@@ -11,6 +11,9 @@ const nextConfig: NextConfig = {
       }
     : { output: "export" }),
   trailingSlash: true,
+  // Next would otherwise write its own AGENTS.md here; the repository has one already.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   turbopack: {
     rules: { "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" } },
   },
