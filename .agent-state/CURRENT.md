@@ -3,7 +3,7 @@
 **Last verified base:** 2026-12-19, `dev` at `d8e9d13` (equal to `origin/dev`; CI passed there, run 50448050030). Task retry, the worker recovery fix, security evidence and the task result are merged into local `dev`, not pushed.
 **Product direction:** Owner-approved, including the 2026-12-18 move to Rust and Tauri (ADR 0012) and Python LangGraph orchestration (ADR 0013).
 **Active milestone:** Milestone 1. CI passed on GitHub on 2026-12-19 at `510b63e` (all four jobs).
-**Implementation status:** Rust API with health, session sign-in, personal access tokens, task submit, read, list, cancel and approval, and a task event stream; core tables; lifecycle function. A `devflow` CLI in `cli/`, with `watch`. No app. `agent/` holds a LangGraph graph with a mock adapter, and a worker that runs accepted tasks through it.
+**Implementation status:** Rust API with health, session sign-in, personal access tokens, task submit, read, list, cancel and approval, and a task event stream; core tables; lifecycle function. A `devflow` CLI in `cli/`, with `watch`. No app. `agent/` holds a LangGraph graph with a mock adapter, and a worker that runs accepted tasks through it. Since 2026-12-19 an Ollama adapter can replace the mock (ADR 0005), and a completed task then keeps a final answer.
 
 ### How the verification commit is checked
 
@@ -20,7 +20,7 @@ When more than one commit has landed since the recorded commit, re-run `git rev-
 | Branch | `dev` |
 | Verification commit | `b2d30fb` (ancestor of current HEAD; checked by the documentation validator) |
 | Application source | `backend/src/`, `agent/devflow_agent/` |
-| Migrations | `backend/migrations/0001` to `0010` |
+| Migrations | `backend/migrations/0001` to `0011` |
 | Dependency manifests | `backend/Cargo.toml`, `backend/Cargo.lock`, `cli/Cargo.toml`, `cli/Cargo.lock`, `agent/uv.lock`, `frontend/package-lock.json` |
 | Tests | 8 tests in `backend/tests/api.rs`; 2 lifecycle tests in `backend/tests/task.rs`; 38 database API tests in `backend/tests/tasks_api.rs` and 4 retention tests in `backend/tests/retention.rs`; 1 unit test in `backend/src/events.rs`; 2 write-deadline tests in `backend/tests/listener.rs`; 1 log test in `backend/tests/logging.rs`; 1 PostgreSQL migration test, ignored by default; 3 unit tests in `cli/src/main.rs` and 6 in `cli/tests/cli.rs`, 1 of them needing PostgreSQL; 59 tests in `agent/tests/`, 35 of them needing PostgreSQL |
 | Local checks, 2026-12-18 | Run locally on the branch before commit with `cargo test`, `cargo clippy`, the migration test on PostgreSQL 17, and a Compose smoke test; agent: `uv run pytest`, Ruff and Pyright; see `ACTIVE-TASK.md` for results |

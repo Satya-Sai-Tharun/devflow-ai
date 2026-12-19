@@ -108,3 +108,19 @@ Commands, against a throwaway database with one user: `python tools/measure_work
 ### Web app size (2026-12-19)
 
 `npm run build` in `frontend/` (Windows 11, Node 24, Next 16.5.3): the JavaScript and CSS that a page refers to, including the `nomodule` polyfill, fonts excluded, total 618 kB (192 kB gzipped) for `out/index.html` and 629 kB (196 kB gzipped) for `out/task/index.html`. The empty shell measured 597 kB (186 kB gzipped) by the same rule. The build writes a gzip copy of each text file and the API serves it to clients that accept gzip, so a browser receives the smaller figure; API responses are not compressed. LCP and INP are not measured.
+
+### Local models through the workflow, 2026-12-19
+
+One run of five short text tasks per model through the real workflow graph and the Ollama adapter, one call at a time, no database. **Completed** means the model's own verifier passed it: answer quality was not judged.
+
+| Model | Completed | Calls accepted | Median task | Slowest task | Output tokens/s | Memory on GPU |
+|---|---:|---:|---:|---:|---:|---:|
+| `qwen3:8b` | 5 of 5 | 58 of 58 | 12.8 s | 128.1 s | 15.8 | 6.2 GB |
+| `qwen2.5-coder:7b` | 5 of 5 | 53 of 53 | 8.8 s | 31.7 s | 33.8 | 5.0 GB |
+| `qwen3:4b` | 2 of 5 | 28 of 31 | 41.9 s | 110.7 s | 68.6 | 3.8 GB |
+
+- Environment: Windows 11 Home, AMD Ryzen 7 260, NVIDIA RTX 5050 Laptop GPU (8 GB), Ollama 0.40.24, context 8192, output cap 2048; every model ran fully on the GPU.
+- The slowest task of the first two models was their first, so it includes loading the model. No warm-up was excluded.
+- `qwen3:4b` failed three tasks on the token or output caps.
+- The first two often planned the maximum of 10 steps for a small task, which is most of their time.
+- Command: a temporary script calling `build_graph(OllamaModel(url, name), InMemorySaver())` once per task; it is not in the repository. Five tasks are too few for percentiles.

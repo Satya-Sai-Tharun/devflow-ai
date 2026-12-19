@@ -1,5 +1,16 @@
 # Active Task
 
+**Task ID:** MODEL-001
+**Status:** Merged into local `dev` on 2026-12-19 (work order); not pushed.
+**Plan:** `docs/superpowers/plans/2026-12-19-ollama-adapter.md`.
+
+## Verification on 2026-12-19 (MODEL-001)
+- `backend/` `cargo test -- --include-ignored` on an empty PostgreSQL 17 database (84 passed), fmt, clippy; `cli/` the same three (9 passed); `agent/` Ruff, Pyright, `pytest` (111 passed); `frontend/` `npm ci`, lint, 34 unit tests, build, typecheck, 29 browser tests; documentation validator.
+- API, worker and `devflow` on a throwaway database with `qwen2.5-coder:7b`: a task completed with a 279-character answer in 6 s; a missing model failed `retries_exhausted` after one call; no prompt or answer in the worker log; no checkpoint left. A prompt over the context window was refused (`budget_exhausted`).
+- Not run: CI on GitHub; a full Compose run with Ollama (only that a container reaches `host.docker.internal:11434`); a separate reviewer (the diff was reviewed by its author only).
+
+## Previous task: WEB-002
+
 **Task ID:** WEB-002
 **Status:** Merged into local `dev` at `f525465` (owner instruction, 2026-12-19); not pushed. `feature/frontend` is kept.
 **Plan:** `docs/superpowers/plans/2026-12-19-web-screens.md`.
