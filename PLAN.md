@@ -33,7 +33,7 @@
 
 | Decision | ADR | Status | Must be resolved before | Why this early |
 |---|---|---|---|---|
-| Runtime versions and package managers | [0007](docs/decisions/0007-runtime-and-package-managers.md) | **Accepted** | Any scaffolding, lockfile, or CI | Rust with `cargo` (amended by 0012); Python 3.12 with `uv` for `agent/` (0013); Node 22 LTS + `pnpm` for the UI; single monorepo |
+| Runtime versions and package managers | [0007](docs/decisions/0007-runtime-and-package-managers.md) | **Accepted** | Any scaffolding, lockfile, or CI | Rust with `cargo` (amended by 0012); Python 3.12 with `uv` for `agent/` (0013); Node 22 LTS + `npm` for the UI; single monorepo |
 | Authentication and tenancy | [0003](docs/decisions/0003-auth-and-tenancy.md) | **Accepted** | **Milestone 2 schema**, not only Milestone 3 | Argon2id + revocable opaque sessions; scoped PATs for the CLI; **workspace** is the isolation boundary with an owning user. Determines the workspace/owner columns and every scope predicate. Membership roles are set by ADRs 0015 and 0016 |
 | Database identity, migrations, and data access | [0008](docs/decisions/0008-database-identity-and-migrations.md), [0011](docs/decisions/0011-data-access-layer.md) | **Accepted** | Milestone 2 schema | Internal `bigint` PK + public UUIDv7 `public_id`; SQLx and SQLx migrations (amended by 0012). The ORM choice now has an owning ADR (0011), which previously it did not |
 | Durable job dispatch and recovery | [0002](docs/decisions/0002-durable-job-dispatch.md) | **Accepted** | **Milestone 2 schema** (outbox), enforced in Milestone 5 | PostgreSQL transactional outbox; at-least-once; idempotent; bounded retries; audited dead-letter re-drive. **Redis deferred and never required for correctness.** Freezes the outbox status vocabulary (`pending`, `claimed`, `delivered`, `dead_letter`) |
@@ -54,7 +54,7 @@
 - [x] Confirm the API package location from `ARCHITECTURE.md`; the initial API was first created under the historical `services/api/` path and is now in `backend/`.
 - [x] Port the API foundation to Rust (ADR 0012, 2026-12-18).
 - [x] See the CI workflow pass on GitHub (2026-12-19, `dev` at `510b63e`).
-- [x] (Superseded by the port) Select Python 3.12 and `uv` for the API; Node 22 LTS and `pnpm` remain the documented web choices.
+- [x] (Superseded by the port) Select Python 3.12 and `uv` for the API; Node 22 LTS and `npm` are the documented web choices.
 - [x] (Superseded by the port) Establish pytest, Ruff, Pyright, Alembic, and API startup commands.
 - [x] Add `.env.example` with placeholders only.
 - [x] Relocate the backend Python project and provide root Docker Compose startup with explicit migrations (verified on this feature branch).
