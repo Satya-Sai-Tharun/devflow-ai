@@ -1,7 +1,7 @@
 # Active Task
 
 **Task ID:** RETRY-001
-**Status:** Committed on `feature/task-retry`, not merged, not pushed.
+**Status:** Merged into `dev`, not pushed.
 **Objective:** `POST /api/v1/tasks/{task_id}/retry` and `devflow retry`: a failed task runs again as a new linked task (owner decision, 2026-12-19).
 
 ## Verification on 2026-12-19 (RETRY-001)
