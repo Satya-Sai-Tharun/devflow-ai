@@ -5,7 +5,7 @@ use axum::extract::Extension;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderName, StatusCode, header};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
@@ -14,6 +14,10 @@ use crate::auth::Principal;
 use crate::error::{ApiError, current_request_id};
 use crate::extract::JsonBody;
 use crate::http::Limits;
+use crate::schema::{
+    Cancellation, ErrorReply, ListedResult, PageInfo, PendingApproval, Progress, Task,
+    TaskAccepted, TaskList, TaskListItem, TaskResult, Verification,
+};
 use crate::task;
 
 const PROMPT_LIMIT: usize = 10_000;
@@ -61,26 +65,21 @@ pub(crate) fn parse(id: &str, prefix: &str) -> Option<Uuid> {
 }
 
 /// Confirmed only once the task is actually `cancelled`.
-pub(crate) fn cancellation(row: &Row) -> Value {
+pub(crate) fn cancellation(row: &Row) -> Cancellation {
     let confirmed = row.state == "cancelled";
-    json!({
-        "requested": row.cancel_requested_at.is_some(),
-        "requested_at": row.cancel_requested_at,
-        "confirmed": confirmed,
-        "confirmed_at": row.finished_at.as_ref().filter(|_| confirmed),
-    })
+    Cancellation {
+        requested: row.cancel_requested_at.is_some(),
+        requested_at: row.cancel_requested_at.clone(),
+        confirmed,
+        confirmed_at: row.finished_at.clone().filter(|_| confirmed),
+    }
 }
 
-fn summary(row: &Row) -> Value {
-    let id = public("task_", row.public_id);
-    json!({
-        "task_id": id,
-        "status": row.state,
-        "created_at": row.created_at,
-        "updated_at": row.updated_at,
-        "status_url": format!("/api/v1/tasks/{id}"),
-        "events_url": format!("/api/v1/tasks/{id}/events"),
-    })
+/// The task's URL and its event stream's.
+fn urls(id: &str) -> (String, String) {
+    let status = format!("/api/v1/tasks/{id}");
+    let events = format!("{status}/events");
+    (status, events)
 }
 
 pub(crate) async fn find(pool: &PgPool, user: i64, id: Uuid) -> Result<Row, ApiError> {
@@ -103,19 +102,25 @@ pub(crate) async fn readable(
     find(pool, principal.user_id, id).await
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Submission {
     prompt: String,
 }
 
+#[utoipa::path(
+    post, path = "/api/v1/tasks", summary = "Submit a task",
+    request_body = Submission,
+    params(("Idempotency-Key" = String, Header, description = "1 to 128 characters")),
+    responses((status = 202, body = TaskAccepted, description = "Recorded; also the answer to a repeated key"), (status = "default", description = "Refused", body = ErrorReply))
+)]
 pub async fn create(
     principal: Principal,
     State(pool): State<PgPool>,
     Extension(limits): Extension<Limits>,
     headers: HeaderMap,
     JsonBody(submission): JsonBody<Submission>,
-) -> Result<(StatusCode, HeaderMap, Json<Value>), ApiError> {
+) -> Result<(StatusCode, HeaderMap, Json<TaskAccepted>), ApiError> {
     let key = idempotency_key(&headers)?;
     let prompt = submission.prompt;
     if prompt.trim().is_empty() || prompt.chars().count() > PROMPT_LIMIT {
@@ -150,12 +155,18 @@ pub async fn create(
     Ok((StatusCode::ACCEPTED, replay, Json(accepted(&row))))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Empty {}
 
 /// A failed task stays failed; running it again is a new task that points back at it.
 /// The JSON body is required so a cross-origin form cannot send this.
+#[utoipa::path(
+    post, path = "/api/v1/tasks/{task_id}/retry", summary = "Run a failed task again, as a new task",
+    request_body = Empty,
+    params(("task_id" = String, Path), ("Idempotency-Key" = String, Header, description = "1 to 128 characters")),
+    responses((status = 202, body = TaskAccepted, description = "Recorded"), (status = "default", description = "Refused", body = ErrorReply))
+)]
 pub async fn retry(
     principal: Principal,
     State(pool): State<PgPool>,
@@ -163,7 +174,7 @@ pub async fn retry(
     Path(source): Path<String>,
     headers: HeaderMap,
     JsonBody(Empty {}): JsonBody<Empty>,
-) -> Result<(StatusCode, HeaderMap, Json<Value>), ApiError> {
+) -> Result<(StatusCode, HeaderMap, Json<TaskAccepted>), ApiError> {
     let key = idempotency_key(&headers)?;
     let source = parse(&source, "task_").ok_or(ApiError::NOT_FOUND)?;
     let mut tx = lock_user(&pool, principal.user_id).await?;
@@ -200,7 +211,7 @@ pub async fn retry(
 
     let row = find(&pool, principal.user_id, id).await?;
     let mut body = accepted(&row);
-    body["retry_of"] = json!(row.retry_of.map(|id| public("task_", id)));
+    body.retry_of = row.retry_of.map(|id| public("task_", id));
     Ok((StatusCode::ACCEPTED, replay, Json(body)))
 }
 
@@ -224,11 +235,17 @@ async fn lock_user(pool: &PgPool, user: i64) -> Result<Transaction<'static, Post
     Ok(tx)
 }
 
-fn accepted(row: &Row) -> Value {
-    let mut body = summary(row);
-    body.as_object_mut()
-        .map(|fields| fields.remove("updated_at"));
-    body
+fn accepted(row: &Row) -> TaskAccepted {
+    let task_id = public("task_", row.public_id);
+    let (status_url, events_url) = urls(&task_id);
+    TaskAccepted {
+        task_id,
+        status: row.state.clone(),
+        created_at: row.created_at.clone(),
+        status_url,
+        events_url,
+        retry_of: None,
+    }
 }
 
 struct NewTask<'a> {
@@ -347,11 +364,16 @@ async fn submit(
     Ok((id, replay))
 }
 
+#[utoipa::path(
+    get, path = "/api/v1/tasks/{task_id}", summary = "Read a task",
+    params(("task_id" = String, Path)),
+    responses((status = 200, body = Task, description = "The task"), (status = "default", description = "Refused", body = ErrorReply))
+)]
 pub async fn get(
     principal: Principal,
     State(pool): State<PgPool>,
     Path(id): Path<String>,
-) -> Result<([(HeaderName, &'static str); 1], Json<Value>), ApiError> {
+) -> Result<([(HeaderName, &'static str); 1], Json<Task>), ApiError> {
     let row = readable(&pool, &principal, &id).await?;
     // The body holds the task's result: no cache may keep it.
     let headers = [(header::CACHE_CONTROL, "no-store")];
@@ -360,9 +382,9 @@ pub async fn get(
 
 /// What a completed task produced, from its `task.completed` event; `null` once `prune` has deleted
 /// the events. The stored payload is the worker's: only these fields, of these types, leave here.
-async fn result(pool: &PgPool, row: &Row) -> Result<Value, ApiError> {
+async fn result(pool: &PgPool, row: &Row) -> Result<Option<TaskResult>, ApiError> {
     if row.state != "completed" {
-        return Ok(Value::Null);
+        return Ok(None);
     }
     let payload: Option<Value> = sqlx::query_scalar(
         "SELECT e.payload FROM task_events e JOIN tasks t ON t.id = e.task_id \
@@ -378,34 +400,44 @@ async fn result(pool: &PgPool, row: &Row) -> Result<Value, ApiError> {
             payload["result_summary"].as_str(),
             payload["verification_status"].as_str(),
         ) {
-            (Some(summary), Some(status @ ("passed" | "failed"))) => json!({
-                "summary": summary,
-                "truncated": payload["truncated"].as_bool().unwrap_or(false),
-                "verification": {"status": status},
+            (Some(summary), Some(status @ ("passed" | "failed"))) => Some(TaskResult {
+                summary: summary.to_owned(),
+                truncated: payload["truncated"].as_bool().unwrap_or(false),
+                verification: Verification {
+                    status: status.to_owned(),
+                },
             }),
-            _ => Value::Null,
+            _ => None,
         },
     )
 }
 
 /// The task as `GET` returns it; the event stream sends the same body as `task.snapshot`.
-pub(crate) async fn snapshot(pool: &PgPool, row: &Row) -> Result<Value, ApiError> {
-    let mut body = summary(row);
-    body["attempt"] = json!(row.attempt_count);
-    body["started_at"] = json!(row.started_at);
-    body["finished_at"] = json!(row.finished_at);
-    body["cancellation"] = cancellation(row);
-    body["pending_approval"] = pending_approval(pool, row.public_id).await?;
-    body["result"] = result(pool, row).await?;
-    body["retry_of"] = json!(row.retry_of.map(|id| public("task_", id)));
-    body["prompt"] = json!(row.prompt);
-    body["terminal_reason"] = json!(row.terminal_reason);
-    body["progress"] = json!(row.stage.as_ref().map(|stage| json!({"stage": stage})));
-    Ok(body)
+pub(crate) async fn snapshot(pool: &PgPool, row: &Row) -> Result<Task, ApiError> {
+    let task_id = public("task_", row.public_id);
+    let (status_url, events_url) = urls(&task_id);
+    Ok(Task {
+        task_id,
+        status: row.state.clone(),
+        created_at: row.created_at.clone(),
+        updated_at: row.updated_at.clone(),
+        status_url,
+        events_url,
+        attempt: row.attempt_count,
+        started_at: row.started_at.clone(),
+        finished_at: row.finished_at.clone(),
+        cancellation: cancellation(row),
+        pending_approval: pending_approval(pool, row.public_id).await?,
+        result: result(pool, row).await?,
+        retry_of: row.retry_of.map(|id| public("task_", id)),
+        prompt: row.prompt.clone(),
+        terminal_reason: row.terminal_reason.clone(),
+        progress: row.stage.clone().map(|stage| Progress { stage }),
+    })
 }
 
 /// The gate still open for a decision. The caller has already checked task access.
-async fn pending_approval(pool: &PgPool, task: Uuid) -> Result<Value, ApiError> {
+async fn pending_approval(pool: &PgPool, task: Uuid) -> Result<Option<PendingApproval>, ApiError> {
     let gate: Option<(Uuid, String, String, sqlx::types::Json<Value>, String)> = sqlx::query_as(
         "SELECT a.public_id, \
              to_char(a.requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'), \
@@ -419,17 +451,15 @@ async fn pending_approval(pool: &PgPool, task: Uuid) -> Result<Value, ApiError> 
     .bind(task)
     .fetch_optional(pool)
     .await?;
-    Ok(
-        gate.map_or(Value::Null, |(id, requested, expires, scope, summary)| {
-            json!({
-                "approval_id": public("appr_", id),
-                "requested_at": requested,
-                "expires_at": expires,
-                "scope": scope.0,
-                "summary": summary,
-            })
-        }),
-    )
+    Ok(gate.map(
+        |(id, requested_at, expires_at, scope, summary)| PendingApproval {
+            approval_id: public("appr_", id),
+            requested_at,
+            expires_at,
+            scope: scope.0,
+            summary,
+        },
+    ))
 }
 
 #[derive(Deserialize)]
@@ -439,11 +469,16 @@ pub struct Page {
 }
 
 /// Newest first; the cursor is the last task of the previous page.
+#[utoipa::path(
+    get, path = "/api/v1/tasks", summary = "List tasks, newest first",
+    params(("cursor" = Option<String>, Query), ("page_size" = Option<i64>, Query, description = "1 to 100, default 20")),
+    responses((status = 200, body = TaskList, description = "One page"), (status = "default", description = "Refused", body = ErrorReply))
+)]
 pub async fn list(
     principal: Principal,
     State(pool): State<PgPool>,
     Query(page): Query<Page>,
-) -> Result<([(HeaderName, &'static str); 1], Json<Value>), ApiError> {
+) -> Result<([(HeaderName, &'static str); 1], Json<TaskList>), ApiError> {
     let size = page.page_size.unwrap_or(20).clamp(1, 100);
     let after = match page.cursor.as_deref() {
         None => None,
@@ -483,25 +518,41 @@ pub async fn list(
     .bind(&done)
     .fetch_all(&pool)
     .await?;
-    let items: Vec<Value> = rows
+    let items = rows
         .iter()
         .map(|row| {
-            let mut item = summary(row);
+            let task_id = public("task_", row.public_id);
+            let (status_url, events_url) = urls(&task_id);
             let verdict = verdicts.iter().find(|(id, _)| *id == row.public_id);
-            item["result"] =
-                json!(verdict.map(|(_, status)| json!({"verification": {"status": status}})));
-            let preview: Option<String> = row
-                .prompt
-                .as_ref()
-                .map(|prompt| prompt.chars().take(PREVIEW).collect());
-            item["prompt_preview"] = json!(preview);
-            item
+            TaskListItem {
+                task_id,
+                status: row.state.clone(),
+                created_at: row.created_at.clone(),
+                updated_at: row.updated_at.clone(),
+                status_url,
+                events_url,
+                result: verdict.map(|(_, status)| ListedResult {
+                    verification: Verification {
+                        status: status.clone(),
+                    },
+                }),
+                prompt_preview: row
+                    .prompt
+                    .as_ref()
+                    .map(|prompt| prompt.chars().take(PREVIEW).collect()),
+            }
         })
         .collect();
     // Prompts are the user's own text: no cache may keep them.
     let headers = [(header::CACHE_CONTROL, "no-store")];
     Ok((
         headers,
-        Json(json!({"items": items, "page": {"next_cursor": next, "has_more": has_more}})),
+        Json(TaskList {
+            items,
+            page: PageInfo {
+                next_cursor: next,
+                has_more,
+            },
+        }),
     ))
 }

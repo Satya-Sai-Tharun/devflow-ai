@@ -14,8 +14,9 @@ use uuid::Uuid;
 
 use crate::error::ApiError;
 use crate::extract::JsonBody;
+use crate::schema::ErrorReply;
 
-const COOKIE: &str = "session";
+pub(crate) const COOKIE: &str = "session";
 const COOKIE_FLAGS: &str = "Path=/; HttpOnly; Secure; SameSite=Strict";
 const PASSWORD_LENGTH: std::ops::RangeInclusive<usize> = 12..=256;
 
@@ -94,13 +95,19 @@ pub async fn create_user(pool: &PgPool, username: &str, password: &str) -> Resul
     tx.commit().await.map_err(failed)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Credentials {
     username: String,
     password: String,
 }
 
+#[utoipa::path(
+    post, path = "/api/v1/session", summary = "Sign in",
+    request_body = Credentials,
+    security(()),
+    responses((status = 204, description = "The session cookie is set"), (status = "default", description = "Refused", body = ErrorReply))
+)]
 pub async fn login(
     State(pool): State<PgPool>,
     JsonBody(credentials): JsonBody<Credentials>,
@@ -158,6 +165,10 @@ pub async fn login(
     Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response())
 }
 
+#[utoipa::path(
+    delete, path = "/api/v1/session", summary = "Sign out",
+    responses((status = 204, description = "The session is revoked"), (status = "default", description = "Refused", body = ErrorReply))
+)]
 pub async fn logout(
     State(pool): State<PgPool>,
     principal: Principal,

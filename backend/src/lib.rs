@@ -8,6 +8,7 @@ pub mod extract;
 pub mod http;
 pub mod listener;
 pub mod retention;
+pub mod schema;
 pub mod task;
 pub mod tasks;
 pub mod tokens;
