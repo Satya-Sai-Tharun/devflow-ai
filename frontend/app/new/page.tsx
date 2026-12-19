@@ -1,3 +1,134 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { button, Dialog, ErrorNote, field, Spinner } from "../../components/ui";
+import { api, ApiFailure, asFailure } from "../../lib/api";
+import { PROMPT_LIMIT, promptLength } from "../../lib/tasks";
+
 export default function NewTask() {
-  return <h1 className="text-2xl font-semibold">New task</h1>;
+  const router = useRouter();
+  const [prompt, setPrompt] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiFailure>();
+  const [wait, setWait] = useState(0);
+  const [leaving, setLeaving] = useState<string>();
+  // One key per prompt: pressing again after a lost response cannot make a second task.
+  const attempt = useRef<{ key: string; prompt: string }>(undefined);
+  const sending = useRef(false);
+
+  const length = promptLength(prompt);
+  const over = length - PROMPT_LIMIT;
+  const dirty = prompt.trim() !== "";
+
+  // A signed-out visitor is sent to sign in now, not after writing a prompt.
+  useEffect(() => {
+    api("/api/v1/tasks?page_size=1").catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (wait <= 0) return;
+    const timer = setTimeout(() => setWait(wait - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [wait]);
+
+  useEffect(() => {
+    if (!dirty || busy) return;
+    const unload = (event: BeforeUnloadEvent) => event.preventDefault();
+    // In-app links do not unload the page, so they are caught before the router sees them.
+    const click = (event: MouseEvent) => {
+      const link = (event.target as Element).closest("a[href]");
+      if (!link) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setLeaving(link.getAttribute("href")!);
+    };
+    window.addEventListener("beforeunload", unload);
+    document.addEventListener("click", click, true);
+    return () => {
+      window.removeEventListener("beforeunload", unload);
+      document.removeEventListener("click", click, true);
+    };
+  }, [dirty, busy]);
+
+  async function submit() {
+    if (sending.current || !dirty || over > 0 || wait > 0) return;
+    sending.current = true;
+    setBusy(true);
+    setError(undefined);
+    if (attempt.current?.prompt !== prompt) attempt.current = { key: crypto.randomUUID(), prompt };
+    try {
+      const task = await api<{ task_id: string }>("/api/v1/tasks", {
+        method: "POST",
+        body: { prompt },
+        headers: { "idempotency-key": attempt.current.key },
+      });
+      attempt.current = undefined;
+      router.push(`/task/?id=${task.task_id}`);
+    } catch (caught) {
+      const failure = asFailure(caught);
+      setError(failure);
+      if (failure.status === 429) setWait(failure.retryAfter ?? 60);
+      setBusy(false);
+      sending.current = false;
+    }
+  }
+
+  return (
+    <form
+      method="post"
+      className="mx-auto max-w-3xl space-y-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      <h1 className="text-2xl font-semibold">New task</h1>
+      <label htmlFor="prompt" className="block text-sm font-medium">
+        Describe the work
+      </label>
+      <textarea
+        id="prompt"
+        value={prompt}
+        onChange={(event) => setPrompt(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) void submit();
+        }}
+        aria-describedby="prompt-count"
+        aria-invalid={over > 0}
+        rows={8}
+        className={`${field} field-sizing-content max-h-[60vh] min-h-48 py-2`}
+      />
+      <p id="prompt-count" className={`text-xs tabular-nums ${over > 0 ? "text-danger" : "text-muted-foreground"}`}>
+        {length.toLocaleString()} / {PROMPT_LIMIT.toLocaleString()}
+        {over > 0 ? ` · Shorten the prompt by ${over} ${over === 1 ? "character" : "characters"}` : ""}
+      </p>
+      {wait > 0 ? (
+        <p role="status" className="rounded-md bg-warning-soft p-3 text-sm text-warning">
+          You’ve reached the limit of new tasks per minute. Try again in {wait} s.
+        </p>
+      ) : null}
+      {error && error.status !== 429 ? <ErrorNote error={error} title="The task wasn't created." /> : null}
+      <div className="flex justify-end gap-2">
+        <button type="button" className={button.secondary} onClick={() => (dirty ? setLeaving("/") : router.push("/"))}>
+          Cancel
+        </button>
+        <button type="submit" className={button.primary} disabled={busy || !dirty || over > 0 || wait > 0}>
+          {busy ? <Spinner /> : null}
+          Start task
+        </button>
+      </div>
+      <Dialog open={leaving !== undefined} onClose={() => setLeaving(undefined)} title="Discard this prompt?">
+        <p className="mt-2 text-sm">What you wrote is not saved anywhere and will be lost.</p>
+        <div className="mt-6 flex justify-end gap-2">
+          <button type="button" className={button.secondary} onClick={() => setLeaving(undefined)}>
+            Keep writing
+          </button>
+          <button type="button" className={button.danger} onClick={() => router.push(leaving!)}>
+            Discard
+          </button>
+        </div>
+      </Dialog>
+    </form>
+  );
 }
