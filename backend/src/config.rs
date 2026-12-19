@@ -1,4 +1,5 @@
 //! Process configuration. Error messages name variables and never include values.
+use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::http::Limits;
@@ -14,6 +15,8 @@ pub enum Environment {
 // No `Debug`: `database_url` carries a password.
 pub struct Settings {
     pub limits: Limits,
+    /// The exported web app to serve; unset means the API only.
+    pub web_dir: Option<PathBuf>,
     pub environment: Environment,
     pub log_level: tracing::Level,
     pub json_logs: bool,
@@ -111,6 +114,9 @@ impl Settings {
             api_port,
             database_url,
             limits,
+            web_dir: lookup("DEVFLOW_WEB_DIR")
+                .filter(|dir| !dir.is_empty())
+                .map(PathBuf::from),
         })
     }
 }
