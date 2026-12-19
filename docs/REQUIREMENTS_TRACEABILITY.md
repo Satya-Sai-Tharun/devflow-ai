@@ -4,7 +4,7 @@
 
 **Status of this document:** Product requirements remain forward-looking. Milestone 1 adds partial foundation evidence for secret-safe configuration, health/readiness, and reproducible local setup; this does not satisfy broader product requirements.
 
-The repository layout and local Compose workflow are developer infrastructure. They do not mark any product requirement below as met; frontend behavior remains unimplemented.
+The repository layout and local Compose workflow are developer infrastructure. They do not mark any product requirement below as met.
 
 **Authoritative sources:** `PRD.md` (requirement text), `SPEC.md` (lifecycle and contract semantics), `ARCHITECTURE.md` (components). This document adds only the mapping and evidence expectations; where it appears to conflict with a source document, the source document wins.
 
@@ -206,7 +206,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | Frontend: each state renders; keyboard navigation and focus; accessible names; reduced-motion respected; responsive layouts; SSE reconnect reconciliation. Automated accessibility checks. |
 | **Evidence required** | Component/E2E test output; accessibility check results |
 | **Milestone** | 4, extended in 6 |
-| **Evidence status** | Not started |
+| **Evidence status** | Partial: Vitest tests in `frontend/lib/` and `frontend/components/` (state labels, stream reconnect, expiry) and browser tests in `frontend/e2e/` (empty, completed, approval, rejected, cancelled, sign-in errors, keyboard shortcuts, focus, 320 px width, phone decision bar). Loading and offline states have no browser test; reduced motion is not tested; no automated accessibility checker ran |
 
 ---
 
