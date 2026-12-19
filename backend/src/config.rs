@@ -23,6 +23,8 @@ pub struct Settings {
     pub api_host: String,
     pub api_port: u16,
     pub database_url: String,
+    /// Unset means there is no `/metrics`.
+    pub metrics_token: Option<String>,
 }
 
 #[derive(Debug)]
@@ -106,7 +108,16 @@ impl Settings {
             return Err(fail("DEVFLOW_DATABASE_URL", "must be a postgres:// URL"));
         }
 
+        let metrics_token = lookup("DEVFLOW_METRICS_TOKEN").filter(|token| !token.is_empty());
+        if metrics_token.as_ref().is_some_and(|token| token.len() < 32) {
+            return Err(fail(
+                "DEVFLOW_METRICS_TOKEN",
+                "must be at least 32 characters",
+            ));
+        }
+
         Ok(Self {
+            metrics_token,
             environment,
             log_level,
             json_logs,
