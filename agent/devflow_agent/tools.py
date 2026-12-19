@@ -7,6 +7,8 @@ tool's output can change what is allowed. The worker never touches Docker: the r
 import hashlib
 import http.client
 import json
+import re
+import unicodedata
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -26,6 +28,15 @@ MAX_PATH_CHARS = 200
 MAX_OUTPUT_CHARS = 65_536
 MIN_TOKEN_CHARS = 32
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1", "host.docker.internal")
+
+
+# Python's own pattern for a coding line (PEP 263), which it looks for in the first two lines.
+_CODING = re.compile(r"^[ \t\f]*#.*?coding[:=][ \t]*([-_.a-zA-Z0-9]+)")
+
+
+def shows_as_is(text: str) -> bool:
+    """No character an approval screen drops or reorders."""
+    return all(c.isprintable() or c in "\n\t" or unicodedata.category(c) == "Zs" for c in text)
 
 
 class Denied(Exception):
@@ -67,6 +78,12 @@ def check(tool: object, args: object) -> ToolCall:
     content = args.get("content", "")
     if len(content.encode("utf-8", "replace")) > MAX_CONTENT_BYTES:
         raise Denied("content is over 64 KiB")
+    if not shows_as_is(content):
+        raise Denied("content holds hidden characters")
+    for line in content.split("\n")[:2]:
+        coding = _CODING.match(line)
+        if coding and coding[1].lower() not in ("utf-8", "utf8"):
+            raise Denied("only UTF-8 source is allowed")
     return ToolCall(tool, {name: args[name] for name in names})
 
 

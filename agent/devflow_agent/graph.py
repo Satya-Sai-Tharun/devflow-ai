@@ -227,8 +227,10 @@ def build_graph(
                     }
                 ],
             }
-            if ok and "\x00" in source:
-                ok, source = False, "the script holds a NUL character"
+            source = source.replace("\r\n", "\n")
+            # What an approval screen drops or reorders must not be able to run.
+            if ok and not gateway.shows_as_is(source):
+                ok, source = False, "the script holds hidden characters"
             if not ok or len(source.encode()) >= gateway.MAX_CONTENT_BYTES:
                 seen = gateway.wrap(name, source if not ok else "the script is over 64 KiB")
                 return {**counted, **extra, "observations": [*observations, seen]}

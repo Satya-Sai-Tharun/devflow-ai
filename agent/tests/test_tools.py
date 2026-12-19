@@ -138,3 +138,23 @@ def test_an_unreachable_runner_is_down() -> None:
 def test_only_a_local_runner_with_a_long_token(url: str, token: str) -> None:
     with pytest.raises(ValueError):
         RunnerClient(url, token)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "# coding: utf-7\nx = 1",
+        "#!/usr/bin/env python\n# -*- coding: rot13 -*-\n",
+        "a = 1\rb = 2",
+        "# harmless\u202eprint(1)",
+    ],
+)
+def test_a_file_that_would_not_read_as_shown_is_denied(content: str) -> None:
+    """A later `import` of the file honours its coding line, whatever the screen showed."""
+    with pytest.raises(Denied):
+        check("write_file", {"path": "helper.py", "content": content})
+
+
+@pytest.mark.parametrize("content", ["# coding: utf-8\nx = 1", "tabs\tand ünïcode\u00a0\n"])
+def test_ordinary_text_is_accepted(content: str) -> None:
+    check("write_file", {"path": "a.py", "content": content})

@@ -53,6 +53,15 @@ except OSError as error:
 """
 
 
+# Compiles the approved text itself: fed to `python -`, a coding line in the source would decode
+# the same bytes into other code.
+RUN = """
+import sys
+source = sys.stdin.buffer.read().decode("utf-8")
+exec(compile(source, "script", "exec"), {"__name__": "__main__"})
+"""
+
+
 class Gone(Exception):
     pass
 
@@ -121,7 +130,7 @@ class Sandboxes:
         elif call.tool == "write_file":
             inside += ["-I", "-c", FILES, "write", path]
         else:
-            inside += ["-"]  # the approved source on stdin, not whatever the file holds now
+            inside += ["-c", RUN]  # the approved source, not whatever the file holds now
         command = [self.docker, "exec", "--interactive", PREFIX + task, *inside]
         with tempfile.TemporaryFile() as given:
             given.write(call.args.get("content", "").encode("utf-8", "replace"))

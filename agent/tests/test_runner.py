@@ -228,3 +228,11 @@ def test_only_so_many_sandboxes_and_removal(
     assert client.sandboxes() == [first]
     client.remove(first)
     assert client.sandboxes() == []
+
+
+@needs_docker
+def test_the_bytes_shown_are_the_code_that_runs(client: RunnerClient) -> None:
+    """A coding line must not make a comment on the approval screen execute."""
+    source = "# coding: utf-7\n# harmless comment +AAo-print('hidden ran')\nprint('shown ran')\n"
+    ok, output = python(client, task(), source)
+    assert (ok, output) == (True, "shown ran\n")

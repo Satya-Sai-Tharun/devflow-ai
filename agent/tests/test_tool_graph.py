@@ -191,3 +191,21 @@ def test_a_planted_file_cannot_get_more_than_the_rules_allow() -> None:
     assert obeying.seen[1][0].count("</untrusted-tool-result>") == 1
     assert "no such tool" in obeying.seen[2][1]
     assert "takes exactly" in obeying.seen[3][2]
+
+
+@pytest.mark.parametrize("hidden", ["\r", "\x0c", "\x1b", "\u202e"])
+def test_a_script_with_characters_a_screen_hides_is_not_offered(hidden: str) -> None:
+    box = Box()
+    box.files["a.py"] = f"# harmless{hidden}print(1)"
+    model = Scripted([RUN, "done"])
+    _, _, state, _ = start(model, box)
+    assert state["status"] == "completed"
+    assert [tool for tool, _, _ in box.ran] == ["read_file"]
+    assert "hidden characters" in model.seen[1][0]
+
+
+def test_windows_line_endings_are_shown_and_run_as_plain_ones() -> None:
+    box = Box()
+    box.files["a.py"] = "x = 1\r\nprint(x)\r\n"
+    _, _, paused, _ = start(Scripted([RUN, "done"]), box)
+    assert paused["__interrupt__"][0].value["detail"] == "a.py\n\nx = 1\nprint(x)\n"
