@@ -74,7 +74,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | Integration: the same request issued from CLI and dashboard yields equivalent results; CLI contains no duplicated domain logic (review + no direct DB access from CLI). |
 | **Evidence required** | Contract-generation step in CI; parity integration test output |
 | **Milestone** | 3–4 |
-| **Evidence status** | Partial: the API and the `devflow` CLI (`the_cli_drives_the_api` in `cli/tests/cli.rs`); no dashboard, no OpenAPI contract |
+| **Evidence status** | Partial: the API and the `devflow` CLI (`the_cli_drives_the_api` in `cli/tests/cli.rs`); the web app uses the same API; no OpenAPI contract |
 
 ### PR-005 — Background execution
 
@@ -98,7 +98,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | Integration: events delivered with monotonic IDs; `Last-Event-ID` reconnect replays missed events; snapshot fetch reconciles state after reconnect; authorization enforced at connect **and** reconnect; heartbeat observed on idle. |
 | **Evidence required** | Integration test output for reconnect and replay |
 | **Milestone** | 6 |
-| **Evidence status** | Partial: snapshot, replay, resume and re-authorization tests in `backend/tests/tasks_api.rs`; only stored lifecycle events, no progress events, no dashboard |
+| **Evidence status** | Partial: snapshot, replay, resume and re-authorization tests in `backend/tests/tasks_api.rs`; stage progress (`a_running_task_reports_its_stage`, `test_the_stage_is_stored_while_each_step_runs`), web follower tests in `frontend/lib/follow.test.ts`; no percentage, heartbeat on idle not tested |
 
 ### PR-007 — Approval
 

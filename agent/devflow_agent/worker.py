@@ -41,6 +41,7 @@ TASK_DEADLINE_SECONDS = 30 * 60.0
 JOB_THREADS = 4
 JOIN_SECONDS = 30.0  # how long shutdown waits for running jobs
 DEMO_SCOPE = "demo:no_side_effect"  # the mock model's gated step changes nothing
+STAGES = {"planner": "planning", "execute": "executing", "verify": "verifying"}
 
 EDGES = {
     (edge["from"], edge["to"], reason)
@@ -193,7 +194,7 @@ def start(conn: psycopg.Connection, task: Task, worker: str) -> None:
     assert row is not None
     conn.execute(
         "UPDATE tasks SET attempt_count = attempt_count + 1, current_attempt_id = %s, "
-        "started_at = coalesce(started_at, now()) WHERE id = %s",
+        "started_at = coalesce(started_at, now()), stage = NULL WHERE id = %s",
         (row[0], task.id),
     )
     task.attempt, task.attempt_id = task.attempt + 1, row[0]
@@ -377,6 +378,13 @@ def approved(conn: psycopg.Connection, task: Task, gate: dict[str, Any]) -> Comm
     return Command(resume=answer)
 
 
+def show_stage(conn: psycopg.Connection, task: Task, stage: str) -> None:
+    """Stores the stage for progress display: no event, no version change."""
+    conn.execute(
+        "UPDATE tasks SET stage = %s WHERE id = %s AND state = 'running'", (stage, task.id)
+    )
+
+
 def run_graph(
     conn: psycopg.Connection, graph: Any, task: Task, live: Any, config: dict[str, Any]
 ) -> None:
@@ -399,9 +407,13 @@ def run_graph(
         start = {"task": task.description}
     if not live():
         return
-    for _ in graph.stream(start, config, stream_mode="updates"):
-        if not live():
-            return
+    # A "tasks" item with `input` is a node about to run; "updates" is one that has finished.
+    for mode, chunk in graph.stream(start, config, stream_mode=["updates", "tasks"]):
+        if mode == "updates":
+            if not live():
+                return
+        elif "input" in chunk and chunk["name"] in STAGES:
+            show_stage(conn, task, STAGES[chunk["name"]])
 
 
 def dispatch(

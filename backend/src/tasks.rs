@@ -33,6 +33,7 @@ pub(crate) struct Row {
     retry_of: Option<Uuid>,
     prompt: Option<String>,
     terminal_reason: Option<String>,
+    pub(crate) stage: Option<String>,
 }
 
 /// Enough to tell tasks apart in a list.
@@ -47,7 +48,7 @@ const SELECT: &str = "SELECT t.public_id, t.state, t.attempt_count, \
     to_char(t.cancel_requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS cancel_requested_at, \
     (SELECT s.public_id FROM tasks s WHERE s.id = t.retry_of) AS retry_of, \
     CASE WHEN m.role <> 'viewer' OR t.owner_id = $1 THEN t.description END AS prompt, \
-    t.terminal_reason \
+    t.terminal_reason, CASE WHEN t.state = 'running' THEN t.stage END AS stage \
     FROM tasks t JOIN workspace_members m ON m.workspace_id = t.workspace_id AND m.user_id = $1";
 
 pub(crate) fn public(prefix: &str, id: Uuid) -> String {
@@ -392,6 +393,7 @@ pub(crate) async fn snapshot(pool: &PgPool, row: &Row) -> Result<Value, ApiError
     body["retry_of"] = json!(row.retry_of.map(|id| public("task_", id)));
     body["prompt"] = json!(row.prompt);
     body["terminal_reason"] = json!(row.terminal_reason);
+    body["progress"] = json!(row.stage.as_ref().map(|stage| json!({"stage": stage})));
     Ok(body)
 }
 

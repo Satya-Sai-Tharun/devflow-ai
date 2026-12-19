@@ -184,7 +184,7 @@ The panel and actions follow the snapshot:
 | Loading | Skeleton header and panel; no status guess | none |
 | `404` | "Task not found. It doesn't exist, or you don't have access." [Back to tasks]. One message for both cases (API § 4.6). | none |
 | `queued` | "Waiting for a worker." | Cancel task |
-| `running` | "The agent is working." No progress bar: the API sends no progress (§ 13). | Cancel task |
+| `running` | "The agent is working.", or the current stage: "The agent is planning.", "…carrying out the plan.", "…checking the result." No progress bar: the API sends no percentage (§ 13). | Cancel task |
 | `running` with cancellation requested and not confirmed | Badge "Cancelling". "Stopping at the next checkpoint." | none |
 | `needs_approval` | Approval panel (§ 2.3.5) | Approve, Reject, Cancel task |
 | `blocked` | "Blocked. It can return to Queued." The API records no block reason (§ 13). | Cancel task |
@@ -679,7 +679,7 @@ One UI ships to the web and, through Tauri 2, to Windows 11, macOS, Android, and
 
 ## 13. Later
 
-These need data the API does not provide, so they are not designed yet: progress bars and stages (`task.progress`), token and cost usage, model and tool names, logs (`task.log`), artifacts and diffs, a block reason (`task.blocked` `reason` and `requires`), a status filter, search, an approvals inbox, a forward link from a failed task to its retry, notifications, and sign-in for the native apps (the native sign-in flow in ADR 0012 is still **Proposed**).
+These need data the API does not provide, so they are not designed yet: progress bars and percentages, token and cost usage, model and tool names, logs (`task.log`), artifacts and diffs, a block reason (`task.blocked` `reason` and `requires`), a status filter, search, an approvals inbox, a forward link from a failed task to its retry, notifications, and sign-in for the native apps (the native sign-in flow in ADR 0012 is still **Proposed**).
 
 ## 14. Owner decisions
 

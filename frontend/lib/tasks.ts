@@ -14,6 +14,8 @@ export type Task = {
   prompt: string | null;
   terminal_reason: string | null;
   retry_of: string | null;
+  /** Advisory; only while running. */
+  progress?: { stage: string } | null;
   cancellation: { requested: boolean; confirmed: boolean; confirmed_at: string | null };
   pending_approval: Approval | null;
   result: { summary: string; truncated: boolean; verification: { status: string } } | null;

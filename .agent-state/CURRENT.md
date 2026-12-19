@@ -20,7 +20,7 @@ When more than one commit has landed since the recorded commit, re-run `git rev-
 | Branch | `dev` |
 | Verification commit | `b2d30fb` (ancestor of current HEAD; checked by the documentation validator) |
 | Application source | `backend/src/`, `agent/devflow_agent/` |
-| Migrations | `backend/migrations/0001` to `0009` |
+| Migrations | `backend/migrations/0001` to `0010` |
 | Dependency manifests | `backend/Cargo.toml`, `backend/Cargo.lock`, `cli/Cargo.toml`, `cli/Cargo.lock`, `agent/uv.lock`, `frontend/package-lock.json` |
 | Tests | 8 tests in `backend/tests/api.rs`; 2 lifecycle tests in `backend/tests/task.rs`; 38 database API tests in `backend/tests/tasks_api.rs` and 4 retention tests in `backend/tests/retention.rs`; 1 unit test in `backend/src/events.rs`; 2 write-deadline tests in `backend/tests/listener.rs`; 1 log test in `backend/tests/logging.rs`; 1 PostgreSQL migration test, ignored by default; 3 unit tests in `cli/src/main.rs` and 6 in `cli/tests/cli.rs`, 1 of them needing PostgreSQL; 59 tests in `agent/tests/`, 35 of them needing PostgreSQL |
 | Local checks, 2026-12-18 | Run locally on the branch before commit with `cargo test`, `cargo clippy`, the migration test on PostgreSQL 17, and a Compose smoke test; agent: `uv run pytest`, Ruff and Pyright; see `ACTIVE-TASK.md` for results |

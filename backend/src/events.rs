@@ -91,6 +91,8 @@ struct Live {
     task: Uuid,
     cursor: i64,
     queue: VecDeque<Event>,
+    /// The last stage this stream told its client.
+    stage: Option<String>,
     hurry: bool,
     done: bool,
     /// The stream ends here; the client reconnects, and is authorized again.
@@ -148,6 +150,7 @@ pub async fn stream(
         task: row.public_id,
         cursor,
         queue,
+        stage: row.stage.clone(),
         hurry: true,
         done: false,
         until: Instant::now() + limits.stream_lifetime,
@@ -223,6 +226,15 @@ impl Live {
         .bind(BATCH as i64)
         .fetch_all(&self.pool)
         .await?;
+        // Before the stored events, so a stream never ends on progress.
+        if row.stage != self.stage {
+            self.stage = row.stage.clone();
+            if let Some(stage) = row.stage {
+                let payload = json!({"stage": stage});
+                self.queue
+                    .push_back(notice(self.task, "task.progress", payload));
+            }
+        }
         self.hurry = rows.len() == BATCH;
         self.done = terminal && !self.hurry;
         for (seq, kind, data) in rows {

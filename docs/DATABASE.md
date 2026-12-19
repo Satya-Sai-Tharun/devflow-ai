@@ -72,6 +72,7 @@ The designs below are **Proposed** except where migration 0003 implements them (
 | `cancel_requested_at` | `timestamptz` | yes | Cancellation **requested**, not confirmed |
 | `cancel_requested_by` | `bigint` | yes | FK → `users.id` |
 | `retry_of` | `bigint` | yes | FK → `tasks.id`, `ON DELETE SET NULL`; the failed task this one retries |
+| `stage` | `text` | yes | `planning`, `executing` or `verifying`; advisory, written by the worker while `running`, shown only then (migration `0010`) |
 | `is_terminal` | `boolean` | no | Default `false`; denormalized for fast non-terminal filtering |
 | `correlation_id` | `text` | yes | Request/trace correlation from the API layer |
 | `last_error_code` | `text` | yes | Stable machine-readable code; no stack traces or secrets |

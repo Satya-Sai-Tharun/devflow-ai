@@ -77,7 +77,7 @@ Partly started: the lifecycle transition function (`backend/src/task.rs`) and th
 **Exit:** Domain rules are test-covered and independent of web/CLI presentation.
 
 ## Milestone 3 — API contract and Rust CLI
-Partly started: session sign-in, personal access tokens, task submit, read, list, cancel and approval, and the Rust CLI in `cli/`, including `devflow watch`, exist. The exit criterion is met for the CLI; no dashboard exists.
+Partly started: session sign-in, personal access tokens, task submit, read, list, cancel and approval, and the Rust CLI in `cli/`, including `devflow watch`, exist. The web app in `frontend/` uses the same contract, so the exit criterion is met.
 
 - Implement task submission, read, cancellation, and approval API contracts as appropriate.
 - Submission persists task and dispatch intent, then returns `202 Accepted`.
@@ -89,6 +89,8 @@ Partly started: session sign-in, personal access tokens, task submit, read, list
 **Exit:** CLI can create/read a task using the same contract as the dashboard.
 
 ## Milestone 4 — Web and native app foundation
+Partly started: the web app in `frontend/` (static export, served by the API) has sign-in, task list, new task, live task, approval, cancel, retry and access-token screens. It uses native elements, not shadcn/ui. No Tauri shell, native sign-in or signing yet.
+
 - Build the Next.js static-export app and configure shadcn/ui using `Design-system.md`.
 - Add the Tauri 2 shell; build and smoke test on Windows 11 and macOS first, then Android and iOS.
 - Add native sign-in and secure token storage (after the ADR 0012 proposal is approved).
@@ -110,7 +112,7 @@ Partly started: `agent/` has the staged graph with PostgreSQL checkpoints and a 
 **Exit:** API submission is decoupled from graph execution and worker recovery behavior is tested.
 
 ## Milestone 6 — SSE and human approval
-Partly started: `GET /api/v1/tasks/{task_id}/events` sends a `task.snapshot` on connect, replays and polls stored events with re-authorization, resumes from the `Last-Event-ID` header or a `last_event_id` query parameter, and caps open streams per process and per user; `devflow watch` follows it; cancel and approval endpoints exist. A connection whose client stops reading is closed after 30 s of a blocked write. No progress events or dashboard yet (`docs/API_CONTRACTS.md` § 4.3).
+Partly started: `GET /api/v1/tasks/{task_id}/events` sends a `task.snapshot` on connect, replays and polls stored events with re-authorization, resumes from the `Last-Event-ID` header or a `last_event_id` query parameter, and caps open streams per process and per user; `devflow watch` follows it; cancel and approval endpoints exist. A connection whose client stops reading is closed after 30 s of a blocked write. The worker records the current stage, sent as `task.progress`; the web app and CLI show it (`docs/API_CONTRACTS.md` § 4.3). No percentage.
 
 - Publish task progress and lifecycle events.
 - Add event IDs, reconnect behavior, snapshot reconciliation, and authorization.
