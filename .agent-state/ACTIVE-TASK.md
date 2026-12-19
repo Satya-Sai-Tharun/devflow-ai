@@ -1,6 +1,15 @@
 # Active Task
 
-**Task ID:** REVIEW-LOAD-001
+**Task ID:** SSE-003
+**Status:** Committed on `fix/stream-write-deadline` (on top of `docs/post-merge`); not merged, not pushed.
+**Objective:** the write deadline of `docs/API_CONTRACTS.md` § 7.5, left out of SSE-002.
+
+## Verification on 2026-12-19 (SSE-003)
+- `backend/tests/listener.rs`: with the deadline disabled, `a_client_that_stops_reading_is_dropped` failed; with it, `cargo test --test listener` gave 2 passed, 0 failed.
+- On a throwaway PostgreSQL 17 container: `cargo test -- --include-ignored` in `backend/` and `cli/` (exit without a failed test), `cargo clippy --all-targets -- -D warnings` in both; `cargo fmt --check` after formatting the new test; `serve` started and answered `/healthz`.
+- Not run: CI on GitHub; a stalled event stream against a running server; the load test again with the new socket wrapper.
+
+## Previous task: REVIEW-LOAD-001
 **Status:** Merged into `dev` at `b2d30fb`, not pushed.
 **Objective:** Task 4 of `docs/superpowers/plans/2026-12-19-pending-work.md`: a review of the batch and a local load test.
 
