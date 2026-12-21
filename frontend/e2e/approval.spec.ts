@@ -35,8 +35,18 @@ test("rejecting fails the task, and retrying makes a new linked one", async ({ p
 test("a gate decided elsewhere is not decided twice", async ({ page, context }) => {
   const other = await context.newPage();
   await other.goto(page.url());
-  // Hold back this tab's stream so it still shows the gate after the other tab decides.
+  // Keep this tab stale until it sends its own decision: hold back the stream, and answer its
+  // refetches (a dropped stream reads the task again) with the task as it is now.
+  const task = `/api/v1/tasks/${new URL(page.url()).searchParams.get("id")}`;
+  const before = await (await page.request.get(task)).text();
+  let stale = true;
+  page.on("request", (request) => {
+    if (request.method() === "POST") stale = false;
+  });
   await page.route("**/events*", (route) => route.abort());
+  await page.route(`**${task}`, (route) =>
+    stale ? route.fulfill({ contentType: "application/json", body: before }) : route.continue(),
+  );
   await page.reload();
   await expect(page.getByRole("button", { name: "Approve" })).toBeVisible();
   await other.getByRole("button", { name: "Reject" }).click();
