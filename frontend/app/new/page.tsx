@@ -2,10 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { button, Dialog, ErrorNote, field, Spinner } from "../../components/ui";
+import { Dialog, ErrorNote, Spinner } from "../../components/shared";
 import { AppSignIn, useInApp } from "../../components/app-sign-in";
 import { api, ApiFailure, asFailure } from "../../lib/api";
 import { PROMPT_LIMIT, promptLength } from "../../lib/tasks";
+import { Button } from "../../components/ui/button";
+import { Textarea } from "../../components/ui/textarea";
+import { Label } from "../../components/ui/label";
 
 // In memory only, so Back or a shortcut loses nothing; a full page load drops it.
 const draft = { prompt: "" };
@@ -97,10 +100,10 @@ export default function NewTask() {
       }}
     >
       <h1 className="text-2xl font-semibold">New task</h1>
-      <label htmlFor="prompt" className="block text-sm font-medium">
+      <Label htmlFor="prompt">
         Describe the work
-      </label>
-      <textarea
+      </Label>
+      <Textarea
         id="prompt"
         value={prompt}
         onChange={(event) => setPrompt(event.target.value)}
@@ -110,7 +113,7 @@ export default function NewTask() {
         aria-describedby="prompt-count"
         aria-invalid={over > 0}
         rows={8}
-        className={`${field} field-sizing-content max-h-[60vh] min-h-48 py-2`}
+        className="field-sizing-content max-h-[60vh] min-h-48"
       />
       <p id="prompt-count" className={`text-xs tabular-nums ${over > 0 ? "text-danger" : "text-muted-foreground"}`}>
         {length.toLocaleString()} / {PROMPT_LIMIT.toLocaleString()}
@@ -137,23 +140,23 @@ export default function NewTask() {
         </p>
       ) : null}
       <div className="flex justify-end gap-2">
-        <button type="button" className={button.secondary} onClick={() => (dirty ? setLeaving("/") : router.push("/"))}>
+        <Button type="button" variant="outline" onClick={() => (dirty ? setLeaving("/") : router.push("/"))}>
           Cancel
-        </button>
-        <button type="submit" className={button.primary} disabled={busy || !dirty || over > 0 || wait > 0}>
+        </Button>
+        <Button type="submit" disabled={busy || !dirty || over > 0 || wait > 0}>
           {busy ? <Spinner /> : null}
           Start task
-        </button>
+        </Button>
       </div>
       <Dialog open={leaving !== undefined} onClose={() => setLeaving(undefined)} title="Discard this prompt?">
         <p className="mt-2 text-sm">What you wrote is not saved anywhere and will be lost.</p>
         <div className="mt-6 flex justify-end gap-2">
-          <button type="button" className={button.secondary} onClick={() => setLeaving(undefined)}>
+          <Button type="button" variant="outline" onClick={() => setLeaving(undefined)}>
             Keep writing
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className={button.danger}
+            variant="destructive"
             onClick={() => {
               setPrompt("");
               setLeaving(undefined);
@@ -161,7 +164,7 @@ export default function NewTask() {
             }}
           >
             Discard
-          </button>
+          </Button>
         </div>
       </Dialog>
     </form>

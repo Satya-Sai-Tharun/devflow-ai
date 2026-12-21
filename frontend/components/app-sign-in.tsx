@@ -2,7 +2,10 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { command, inApp } from "../lib/transport";
-import { button, field, Spinner } from "./ui";
+import { Spinner } from "./shared";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Label } from "./ui/label";
 
 /** False while the page is being exported, so the app's screens appear after loading. */
 export const useInApp = () => useSyncExternalStore(() => () => {}, inApp, () => false);
@@ -38,9 +41,9 @@ export function AppSignIn({ onDone }: { onDone: () => void }) {
           {error}
         </p>
       ) : null}
-      <label className="block text-sm font-medium">
+      <Label>
         Server address
-        <input
+        <Input
           value={server}
           onChange={(event) => setServer(event.target.value)}
           onKeyDown={(event) => {
@@ -48,12 +51,12 @@ export function AppSignIn({ onDone }: { onDone: () => void }) {
             event.preventDefault();
             void signIn();
           }}
-          disabled={busy} autoCapitalize="none" className={`${field} mt-1 h-11`} />
-      </label>
-      <button type="button" onClick={signIn} disabled={busy || !server} className={`${button.primary} w-full`}>
+          disabled={busy} autoCapitalize="none" className="mt-1" />
+      </Label>
+      <Button type="button" onClick={signIn} disabled={busy || !server} className="w-full">
         {busy ? <Spinner /> : null}
         {busy ? "Waiting for your browser" : "Sign in with your browser"}
-      </button>
+      </Button>
     </div>
   );
 }

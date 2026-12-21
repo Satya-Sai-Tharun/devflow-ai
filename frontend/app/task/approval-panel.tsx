@@ -3,11 +3,15 @@
 import { useEffect, useState } from "react";
 import { AgentText } from "../../components/agent-text";
 import { StatusBadge } from "../../components/status-badge";
-import { actionBar, button, card, field } from "../../components/ui";
+import { actionBar } from "../../components/shared";
 import { expiry } from "../../lib/expiry";
 import { statusOf, type Approval } from "../../lib/tasks";
 import { clean } from "../../lib/text";
 import { fullTime } from "../../lib/time";
+import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
+import { Label } from "../../components/ui/label";
+import { Card } from "../../components/ui/card";
 
 const REASON_LIMIT = 500;
 
@@ -34,7 +38,8 @@ export function ApprovalPanel({ gate, busy, onDecide, onExpired }: Props) {
   const decide = (decision: "approve" | "reject") => onDecide(decision, reason.trim());
 
   return (
-    <section aria-labelledby="decision" className={`${card} space-y-3 border-attention`}>
+    <Card asChild className="space-y-3 border-attention">
+    <section aria-labelledby="decision">
       <div className="flex flex-wrap items-center gap-3">
         <StatusBadge {...statusOf({ status: "needs_approval" })} />
         <h2 id="decision" className="text-lg font-semibold">
@@ -60,21 +65,22 @@ export function ApprovalPanel({ gate, busy, onDecide, onExpired }: Props) {
       ) : null}
       <AgentText>{gate.summary}</AgentText>
       {gate.detail ? <AgentText>{gate.detail}</AgentText> : null}
-      <label className="block text-sm font-medium">
+      <Label>
         Reason (optional)
-        <input value={reason} maxLength={REASON_LIMIT} onChange={(event) => setReason(event.target.value)} className={`${field} mt-1 h-11`} />
-      </label>
+        <Input value={reason} maxLength={REASON_LIMIT} onChange={(event) => setReason(event.target.value)} className="mt-1" />
+      </Label>
       <div data-action-bar className={`${actionBar} flex flex-wrap items-center justify-end gap-2`}>
         <p data-testid="decision-scope" className="mr-auto max-h-16 min-w-0 overflow-auto font-mono text-[13px] break-all md:hidden">
           {scope}
         </p>
-        <button type="button" className={button.dangerOutline} disabled={busy || left.over} onClick={() => decide("reject")}>
+        <Button type="button" variant="destructive-outline" disabled={busy || left.over} onClick={() => decide("reject")}>
           Reject
-        </button>
-        <button type="button" className={button.primary} disabled={busy || left.over} onClick={() => decide("approve")}>
+        </Button>
+        <Button type="button" disabled={busy || left.over} onClick={() => decide("approve")}>
           Approve
-        </button>
+        </Button>
       </div>
     </section>
+    </Card>
   );
 }

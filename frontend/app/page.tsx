@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { StatusBadge } from "../components/status-badge";
-import { button, ErrorNote, Skeleton } from "../components/ui";
+import { ErrorNote, SkeletonRows } from "../components/shared";
 import { api, ApiFailure, asFailure } from "../lib/api";
 import { isTerminal, appendPage, mergeFirstPage, statusOf, type TaskItem, type TaskPage } from "../lib/tasks";
 import { clean } from "../lib/text";
 import { shortTime } from "../lib/time";
+import { Button } from "../components/ui/button";
 
 const PAGE = "/api/v1/tasks?page_size=25";
 const REFRESH_MS = 30_000;
@@ -58,12 +59,12 @@ export default function Tasks() {
     <div className="mx-auto max-w-5xl space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-2xl font-semibold">Tasks</h1>
-        <button type="button" className={button.secondary} onClick={() => void load()}>
+        <Button type="button" variant="outline" onClick={() => void load()}>
           Refresh
-        </button>
-        <Link href="/new/" className={button.primary}>
-          New task
-        </Link>
+        </Button>
+        <Button asChild>
+          <Link href="/new/">New task</Link>
+        </Button>
       </div>
 
       {error && items ? (
@@ -78,7 +79,7 @@ export default function Tasks() {
         </p>
       ) : null}
 
-      {!items && !error ? <Skeleton rows={6} /> : null}
+      {!items && !error ? <SkeletonRows rows={6} /> : null}
       {items?.length === 0 ? <p className="text-muted-foreground">No tasks yet. Describe the work you want done.</p> : null}
       {items?.length ? (
         <ul className="divide-y rounded-lg border bg-card">
@@ -104,9 +105,9 @@ export default function Tasks() {
         </ul>
       ) : null}
       {cursor ? (
-        <button
+        <Button
           type="button"
-          className={button.secondary}
+          variant="outline"
           disabled={busy}
           onClick={async () => {
             setBusy(true);
@@ -115,7 +116,7 @@ export default function Tasks() {
           }}
         >
           Load more
-        </button>
+        </Button>
       ) : null}
     </div>
   );

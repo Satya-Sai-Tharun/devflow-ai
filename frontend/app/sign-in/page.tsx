@@ -2,9 +2,12 @@
 
 import { useState } from "react";
 import { AppSignIn, useInApp } from "../../components/app-sign-in";
-import { button, ErrorNote, field, Spinner } from "../../components/ui";
+import { ErrorNote, Spinner } from "../../components/shared";
 import { api, ApiFailure, asFailure } from "../../lib/api";
 import { safeNext } from "../../lib/next-path";
+import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
+import { Label } from "../../components/ui/label";
 
 const next = () => window.location.assign(safeNext(new URLSearchParams(window.location.search).get("next")));
 
@@ -47,18 +50,18 @@ export default function SignIn() {
       <p className="font-semibold">DevFlow AI</p>
       <h1 className="text-2xl font-semibold">Sign in to your workspace</h1>
       {error ? <ErrorNote error={error} /> : null}
-      <label className="block text-sm font-medium">
+      <Label>
         Username
-        <input name="username" autoComplete="username" autoCapitalize="none" required disabled={busy} className={`${field} mt-1 h-11`} />
-      </label>
-      <label className="block text-sm font-medium">
+        <Input name="username" autoComplete="username" autoCapitalize="none" required disabled={busy} className="mt-1" />
+      </Label>
+      <Label>
         Password
-        <input name="password" type="password" autoComplete="current-password" required disabled={busy} className={`${field} mt-1 h-11`} />
-      </label>
-      <button type="submit" disabled={busy} className={`${button.primary} w-full`}>
+        <Input name="password" type="password" autoComplete="current-password" required disabled={busy} className="mt-1" />
+      </Label>
+      <Button type="submit" disabled={busy} className="w-full">
         {busy ? <Spinner /> : null}
         Sign in
-      </button>
+      </Button>
     </form>
   );
 }

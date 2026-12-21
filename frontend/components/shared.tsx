@@ -1,23 +1,14 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiFailure } from "../lib/api";
 import { clean } from "../lib/text";
+import { Alert } from "./ui/alert";
+import { Button } from "./ui/button";
+import { Dialog as DialogRoot, DialogContent, DialogTitle } from "./ui/dialog";
+import { Skeleton as Bar } from "./ui/skeleton";
 
-const base =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60";
-
-export const button = {
-  primary: `${base} bg-primary text-primary-foreground`,
-  secondary: `${base} border border-input bg-card hover:bg-accent`,
-  ghost: `${base} hover:bg-accent`,
-  danger: `${base} bg-destructive text-destructive-foreground`,
-  dangerOutline: `${base} border border-destructive text-destructive hover:bg-danger-soft`,
-};
-
-export const field = "w-full rounded-sm border border-input bg-card px-3 text-base";
-export const card = "rounded-lg border bg-card p-4";
 /** On phones the main action is fixed above the bottom navigation (Design-system.md § 2.3). */
 export const actionBar =
   "max-md:fixed max-md:inset-x-0 max-md:m-0 max-md:bottom-[calc(3.8125rem+env(safe-area-inset-bottom))] max-md:z-10 max-md:border-t max-md:bg-card max-md:p-3";
@@ -26,11 +17,11 @@ export function Spinner() {
   return <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />;
 }
 
-export function Skeleton({ rows }: { rows: number }) {
+export function SkeletonRows({ rows }: { rows: number }) {
   return (
     <div role="status" aria-label="Loading" className="space-y-2">
       {Array.from({ length: rows }, (_, row) => (
-        <div key={row} className="h-11 rounded-md bg-muted motion-safe:animate-pulse" />
+        <Bar key={row} />
       ))}
     </div>
   );
@@ -53,9 +44,8 @@ async function copyText(value: string, beside: HTMLElement) {
 function CopyButton({ value, label = "Copy", onCopied }: { value: string; label?: string; onCopied?: () => void }) {
   const [copied, setCopied] = useState<boolean>();
   return (
-    <button
-      type="button"
-      className={button.ghost}
+    <Button
+      variant="ghost"
       onClick={(event) =>
         copyText(value, event.currentTarget).then(
           () => {
@@ -67,7 +57,7 @@ function CopyButton({ value, label = "Copy", onCopied }: { value: string; label?
       }
     >
       {copied === undefined ? label : copied ? "Copied" : "Copy failed: select the text"}
-    </button>
+    </Button>
   );
 }
 export { CopyButton };
@@ -77,7 +67,7 @@ export function ErrorNote({ error, title, onRetry }: { error: ApiFailure; title?
   const note = useRef<HTMLDivElement>(null);
   useEffect(() => note.current?.focus(), [error]);
   return (
-    <div ref={note} role="alert" tabIndex={-1} className="rounded-md border border-destructive bg-danger-soft p-3 text-sm">
+    <Alert ref={note} tabIndex={-1}>
       {title ? <p className="font-semibold">{title}</p> : null}
       <p className="break-words">{clean(error.message)}</p>
       {error.requestId ? (
@@ -87,48 +77,23 @@ export function ErrorNote({ error, title, onRetry }: { error: ApiFailure; title?
         </p>
       ) : null}
       {onRetry ? (
-        <button type="button" className={`${button.secondary} mt-2`} onClick={onRetry}>
+        <Button variant="outline" className="mt-2" onClick={onRetry}>
           Try again
-        </button>
+        </Button>
       ) : null}
-    </div>
+    </Alert>
   );
 }
 
-/** A native modal dialog: it traps focus, closes on Esc and returns focus by itself. */
+/** A modal dialog: it traps focus, returns it on close, and Esc asks the owner to close. */
 export function Dialog({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const heading = useId();
-  const wanted = useRef(open);
-  useEffect(() => {
-    wanted.current = open;
-    if (open && !dialog.current?.open) dialog.current?.showModal();
-    if (!open && dialog.current?.open) dialog.current.close();
-  }, [open]);
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby={heading}
-      onClose={(event) => {
-        // A browser may close on a repeated Esc despite onCancel; stay open while the owner says so.
-        const element = event.currentTarget;
-        onClose();
-        setTimeout(() => wanted.current && !element.open && element.isConnected && element.showModal());
-      }}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      className="m-auto w-[min(32rem,calc(100%-2rem))] rounded-xl border bg-popover p-6 text-popover-foreground shadow-lg backdrop:bg-overlay"
-    >
-      {open ? (
-        <>
-          <h2 id={heading} className="text-lg font-semibold">
-            {title}
-          </h2>
-          {children}
-        </>
-      ) : null}
-    </dialog>
+    <DialogRoot open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
+      {/* A click beside the dialog must not throw away what is in it. */}
+      <DialogContent aria-describedby={undefined} onInteractOutside={(event) => event.preventDefault()}>
+        <DialogTitle className="text-lg font-semibold">{title}</DialogTitle>
+        {children}
+      </DialogContent>
+    </DialogRoot>
   );
 }

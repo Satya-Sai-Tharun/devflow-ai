@@ -4,9 +4,10 @@ import { LogOut } from "lucide-react";
 import { useState } from "react";
 import { api, ApiFailure, asFailure } from "../lib/api";
 import { command, inApp } from "../lib/transport";
-import { button, ErrorNote } from "./ui";
+import { ErrorNote } from "./shared";
+import { Button } from "./ui/button";
 
-export function SignOut({ className = button.secondary }: { className?: string }) {
+export function SignOut({ variant = "outline", className }: { variant?: "outline" | "ghost"; className?: string }) {
   const [error, setError] = useState<ApiFailure>();
 
   async function signOut() {
@@ -27,10 +28,10 @@ export function SignOut({ className = button.secondary }: { className?: string }
   return (
     <>
       {error ? <ErrorNote error={error} title="Sign-out failed. You are still signed in." /> : null}
-      <button type="button" className={className} onClick={signOut}>
+      <Button variant={variant} className={className} onClick={signOut}>
         <LogOut aria-hidden="true" className="size-4" />
         Sign out
-      </button>
+      </Button>
     </>
   );
 }

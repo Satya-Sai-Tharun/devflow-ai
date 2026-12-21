@@ -59,7 +59,7 @@ test("on a phone the decision stays on screen, above the navigation, with its sc
   const button = (await approve.boundingBox())!;
   expect(button.y + button.height).toBeLessThanOrEqual(nav.y);
   // The bar hides nothing: the last section can still be scrolled clear of it.
-  await page.locator("summary", { hasText: "Details" }).click();
+  await page.getByRole("button", { name: "Details" }).click();
   await expect(page.getByText("Attempt")).toBeInViewport();
 });
 

@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { button, card, ErrorNote, Spinner } from "../../components/ui";
+import { ErrorNote, Spinner } from "../../components/shared";
 import { api, ApiFailure, asFailure } from "../../lib/api";
 import { callbackUrl, readRequest, type Request } from "../../lib/connect";
+import { Button } from "../../components/ui/button";
+import { Card } from "../../components/ui/card";
 
 /** The desktop app opens this page. Nothing is issued until the person presses Allow. */
 export default function Connect() {
@@ -44,19 +46,19 @@ export default function Connect() {
       ) : state === "cancelled" ? (
         <p role="status">Nothing was shared. You can close this tab.</p>
       ) : (
-        <div className={`${card} space-y-3`}>
+        <Card className="space-y-3">
           <p>The DevFlow app on this computer asks to act as you for 30 days: read your tasks, start them and decide approvals.</p>
           <p className="text-sm text-muted-foreground">Allow only if you just started sign-in in the app.</p>
           <div className="flex gap-2">
-            <button type="button" className={button.primary} disabled={state === "busy"} onClick={() => allow(request)}>
+            <Button type="button" disabled={state === "busy"} onClick={() => allow(request)}>
               {state === "busy" ? <Spinner /> : null}
               Allow
-            </button>
-            <button type="button" className={button.secondary} disabled={state === "busy"} onClick={() => setState("cancelled")}>
+            </Button>
+            <Button type="button" variant="outline" disabled={state === "busy"} onClick={() => setState("cancelled")}>
               Cancel
-            </button>
+            </Button>
           </div>
-        </div>
+        </Card>
       )}
     </div>
   );

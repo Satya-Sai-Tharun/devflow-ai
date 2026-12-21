@@ -232,3 +232,6 @@ SSE-001 is merged into `dev`.
 
 ## Handoff
 `agent/devflow_agent/worker.py` holds the worker. Lease, poll interval and backoff are **Proposed** values. The approval scope of the mock model's gated step is `demo:no_side_effect`.
+
+## SHADCN-001 (2026-12-21)
+The web app moved to shadcn/ui parts (`docs/superpowers/specs/2026-12-21-shadcn-design.md`). Local run: lint and typecheck clean, 48 unit and 32 browser tests green.

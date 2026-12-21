@@ -4,7 +4,7 @@ Next.js static export with React, TypeScript and Tailwind CSS, managed with npm.
 
 **Built so far:** sign-in and sign-out, the task list, new task, the live task page with result, history, cancel, retry and approval, and access tokens in Settings, in light and dark themes. It runs against the mock model only. Tauri and native sign-in are not built.
 
-Controls are native elements (`dialog`, `input`, `button`) styled with Tailwind in `components/`; shadcn/ui is not installed.
+Controls are shadcn/ui components in `components/ui/`, styled with Tailwind. The Content Security Policy allows no inline style: see the [design](../docs/superpowers/specs/2026-12-21-shadcn-design.md) before adding a Radix part.
 
 | Command | What it does |
 |---|---|

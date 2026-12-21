@@ -1,6 +1,8 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { Label } from "../../components/ui/label";
+import { RadioGroup, RadioGroupItem } from "../../components/ui/radio-group";
 
 type Choice = "system" | "light" | "dark";
 declare global {
@@ -22,24 +24,32 @@ export function Appearance() {
     () => "system" as Choice,
   );
 
+  // Radix writes style attributes into server-rendered markup, which the Content Security Policy
+  // blocks. Rendered in the browser only, the same styles go through the CSSOM, which it allows.
+  const mounted = useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
+
   return (
     <fieldset className="mt-6">
       <legend className="text-lg font-semibold">Appearance</legend>
-      {(["system", "light", "dark"] as const).map((value) => (
-        <label key={value} className="flex min-h-11 items-center gap-2 text-sm capitalize">
-          <input
-            type="radio"
-            name="theme"
-            className="size-4 accent-primary"
-            checked={choice === value}
-            onChange={() => {
-              window.devflowTheme?.set(value);
-              window.dispatchEvent(new Event(CHANGED));
-            }}
-          />
-          {value}
-        </label>
-      ))}
+      {mounted ? <RadioGroup
+        aria-label="Appearance"
+        value={choice}
+        onValueChange={(value) => {
+          window.devflowTheme?.set(value as Choice);
+          window.dispatchEvent(new Event(CHANGED));
+        }}
+      >
+        {(["system", "light", "dark"] as const).map((value) => (
+          <Label key={value} className="flex min-h-11 items-center gap-2 font-normal capitalize">
+            <RadioGroupItem value={value} />
+            {value}
+          </Label>
+        ))}
+      </RadioGroup> : <div className="min-h-33" />}
     </fieldset>
   );
 }

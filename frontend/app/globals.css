@@ -165,3 +165,6 @@
   body { @apply bg-background text-foreground font-sans antialiased; }
   :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 }
+
+/* A modal dialog holds the page still (components/ui/dialog.tsx). */
+html:has([data-slot="dialog-content"]) { overflow: hidden; }

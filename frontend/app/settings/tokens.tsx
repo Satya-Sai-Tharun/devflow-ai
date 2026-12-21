@@ -1,11 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { button, card, CopyButton, Dialog, ErrorNote, field, Skeleton, Spinner } from "../../components/ui";
+import { CopyButton, Dialog, ErrorNote, SkeletonRows, Spinner } from "../../components/shared";
 import { api, ApiFailure, asFailure } from "../../lib/api";
 import type { components } from "../../lib/api-types";
 import { clean } from "../../lib/text";
 import { fullTime } from "../../lib/time";
+import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
+import { Label } from "../../components/ui/label";
+import { Card } from "../../components/ui/card";
+import { RadioGroup, RadioGroupItem } from "../../components/ui/radio-group";
 
 type Token = components["schemas"]["Token"];
 
@@ -99,16 +104,16 @@ export function Tokens() {
         <h2 id="tokens" ref={heading} tabIndex={-1} className="text-lg font-semibold">
           Access tokens
         </h2>
-        <button type="button" className={button.secondary} onClick={() => setCreating(true)}>
+        <Button type="button" variant="outline" onClick={() => setCreating(true)}>
           Create token
-        </button>
+        </Button>
       </div>
 
       {loadError ? (
         <ErrorNote error={loadError} title="Could not load tokens" onRetry={() => void load()} />
       ) : !tokens ? (
         <div className="mt-3">
-          <Skeleton rows={3} />
+          <SkeletonRows rows={3} />
         </div>
       ) : tokens.length === 0 ? (
         <p className="mt-3 text-sm text-muted-foreground">No tokens. Create one to use the CLI.</p>
@@ -117,7 +122,8 @@ export function Tokens() {
           {tokens.map((token) => {
             const ended = token.revoked_at ? "Revoked" : Date.parse(token.expires_at) <= now ? "Expired" : undefined;
             return (
-              <li key={token.token_id} className={`${card} flex flex-wrap items-center justify-between gap-2 ${ended ? "text-muted-foreground" : ""}`}>
+              <Card asChild key={token.token_id} className={`flex flex-wrap items-center justify-between gap-2 ${ended ? "text-muted-foreground" : ""}`}>
+              <li>
                 <div className="min-w-0">
                   <p className="font-medium break-words">{clean(token.name)}</p>
                   <p className="text-sm text-muted-foreground">
@@ -128,11 +134,12 @@ export function Tokens() {
                 {ended ? (
                   <span className="text-sm font-medium">{ended}</span>
                 ) : (
-                  <button type="button" className={button.dangerOutline} onClick={() => setRevoking(token)}>
+                  <Button type="button" variant="destructive-outline" onClick={() => setRevoking(token)}>
                     Revoke
-                  </button>
+                  </Button>
                 )}
               </li>
+              </Card>
             );
           })}
         </ul>
@@ -148,39 +155,41 @@ export function Tokens() {
             {leaving ? <p role="alert" className="text-sm font-medium text-warning">You have not copied the token.</p> : null}
             <div className="flex flex-wrap justify-end gap-2">
               <CopyButton value={secret} onCopied={() => setCopied(true)} />
-              <button type="button" className={leaving ? button.dangerOutline : button.primary} onClick={leaving ? forget : close}>
+              <Button type="button" variant={leaving ? "destructive-outline" : "default"} onClick={leaving ? forget : close}>
                 {leaving ? "Close without copying" : "Done"}
-              </button>
+              </Button>
             </div>
           </div>
         ) : (
           <form onSubmit={create} className="mt-3 space-y-3">
             {error ? <ErrorNote error={error} /> : null}
-            <label className="block text-sm font-medium">
+            <Label>
               Name
-              <input name="name" required maxLength={100} className={`${field} mt-1 h-11`} />
-            </label>
+              <Input name="name" required maxLength={100} className="mt-1" />
+            </Label>
             <fieldset>
               <legend className="text-sm font-medium">Scope</legend>
-              {(["read", "write"] as const).map((scope) => (
-                <label key={scope} className="mr-4 inline-flex min-h-11 items-center gap-2 text-sm capitalize">
-                  <input type="radio" name="scope" value={scope} defaultChecked={scope === "read"} className="size-4 accent-primary" />
-                  {scope}
-                </label>
-              ))}
+              <RadioGroup name="scope" defaultValue="read" aria-label="Scope" className="flex gap-4">
+                {(["read", "write"] as const).map((scope) => (
+                  <Label key={scope} className="flex min-h-11 items-center gap-2 font-normal capitalize">
+                    <RadioGroupItem value={scope} />
+                    {scope}
+                  </Label>
+                ))}
+              </RadioGroup>
             </fieldset>
-            <label className="block text-sm font-medium">
+            <Label>
               Expires in (days)
-              <input name="days" type="number" required min={1} max={90} defaultValue={30} className={`${field} mt-1 h-11`} />
-            </label>
+              <Input name="days" type="number" required min={1} max={90} defaultValue={30} className="mt-1" />
+            </Label>
             <div className="flex justify-end gap-2">
-              <button type="button" className={button.secondary} onClick={forget}>
+              <Button type="button" variant="outline" onClick={forget}>
                 Cancel
-              </button>
-              <button type="submit" className={button.primary} disabled={busy}>
+              </Button>
+              <Button type="submit" disabled={busy}>
                 {busy ? <Spinner /> : null}
                 Create
-              </button>
+              </Button>
             </div>
           </form>
         )}
@@ -201,12 +210,12 @@ export function Tokens() {
               Anything using “{clean(revoking.name)}” stops working at once.
             </p>
             <div className="flex justify-end gap-2">
-              <button type="button" className={button.secondary} onClick={() => setRevoking(undefined)}>
+              <Button type="button" variant="outline" onClick={() => setRevoking(undefined)}>
                 Keep it
-              </button>
-              <button type="button" className={button.danger} disabled={busy} onClick={() => revoke(revoking)}>
+              </Button>
+              <Button type="button" variant="destructive" disabled={busy} onClick={() => revoke(revoking)}>
                 Revoke token
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}

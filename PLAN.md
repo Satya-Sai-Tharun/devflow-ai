@@ -89,7 +89,7 @@
 **Exit:** CLI can create/read a task using the same contract as the dashboard.
 
 ## Milestone 4 — Web and native app foundation
-Partly started: the web app in `frontend/` (static export, served by the API) has sign-in, task list, new task, live task, approval, cancel, retry and access-token screens. It uses native elements, not shadcn/ui. A Tauri shell with browser sign-in builds an unsigned Windows app (`frontend/src-tauri/`). No macOS, Android or iOS build, and no signing yet.
+Partly started: the web app in `frontend/` (static export, served by the API) has sign-in, task list, new task, live task, approval, cancel, retry and access-token screens. It uses shadcn/ui parts (2026-12-21), with keyboard, focus, reduced-motion and 320 px browser tests. A Tauri shell with browser sign-in builds an unsigned Windows app (`frontend/src-tauri/`). No macOS, Android or iOS build, and no signing yet.
 
 - Build the Next.js static-export app and configure shadcn/ui using `Design-system.md`.
 - Add the Tauri 2 shell; build and smoke test on Windows 11 and macOS first, then Android and iOS.

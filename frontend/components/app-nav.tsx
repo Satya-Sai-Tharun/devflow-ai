@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { SignOut } from "./sign-out";
-import { button } from "./ui";
 
 const ITEMS = [
   { href: "/", label: "Tasks", Icon: ListTodo },
@@ -76,7 +75,7 @@ export function AppNav() {
         })}
       </ul>
       <div className={`mt-auto hidden p-2 ${wide("lg:block")}`}>
-        <SignOut className={`${button.ghost} w-full justify-start`} />
+        <SignOut variant="ghost" className="w-full justify-start" />
       </div>
     </nav>
   );

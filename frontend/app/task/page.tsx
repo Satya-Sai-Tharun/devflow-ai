@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { Skeleton } from "../../components/ui";
+import { SkeletonRows } from "../../components/shared";
 import { TaskView } from "./task-view";
 
 function Selected() {
@@ -28,7 +28,7 @@ function NotFound() {
 
 export default function TaskPage() {
   return (
-    <Suspense fallback={<Skeleton rows={3} />}>
+    <Suspense fallback={<SkeletonRows rows={3} />}>
       <Selected />
     </Suspense>
   );

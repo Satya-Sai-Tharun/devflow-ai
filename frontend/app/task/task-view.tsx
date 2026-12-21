@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentText } from "../../components/agent-text";
 import { StatusBadge } from "../../components/status-badge";
-import { actionBar, button, card, CopyButton, Dialog, ErrorNote, Skeleton, Spinner } from "../../components/ui";
+import { actionBar, CopyButton, Dialog, ErrorNote, SkeletonRows, Spinner } from "../../components/shared";
 import { api, ApiFailure, asFailure } from "../../lib/api";
 import { openStream } from "../../lib/transport";
 import { follow, type Change, type Connection } from "../../lib/follow";
@@ -16,6 +16,10 @@ import { fullTime, shortTime } from "../../lib/time";
 import { ApprovalPanel } from "./approval-panel";
 import { ConnectionNote } from "./connection";
 import { Timeline } from "./timeline";
+import { Button } from "../../components/ui/button";
+import { Card } from "../../components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../../components/ui/collapsible";
+import { ChevronRight } from "lucide-react";
 
 // The title appears only once the task has loaded, after navigation has already moved focus.
 const takeFocus = (title: HTMLHeadingElement | null) => {
@@ -126,7 +130,7 @@ export function TaskView({ id, missing }: { id: string; missing: React.ReactNode
 
   if (loadError?.status === 404) return missing;
   if (!task) {
-    return loadError ? <ErrorNote error={loadError} title="Couldn't load the task." onRetry={() => stream.current?.reconnect()} /> : <Skeleton rows={4} />;
+    return loadError ? <ErrorNote error={loadError} title="Couldn't load the task." onRetry={() => stream.current?.reconnect()} /> : <SkeletonRows rows={4} />;
   }
 
   const view = statusOf(task);
@@ -192,24 +196,22 @@ export function TaskView({ id, missing }: { id: string; missing: React.ReactNode
 
       <div data-action-bar={barred || undefined} className={`flex flex-wrap gap-2 ${barred ? actionBar : ""}`}>
         {task.status === "failed" ? (
-          <button type="button" className={button.primary} disabled={busy} onClick={retry}>
+          <Button type="button" disabled={busy} onClick={retry}>
             {busy ? <Spinner /> : null}
             Retry as new task
-          </button>
+          </Button>
         ) : null}
         {cancellable ? (
-          <button type="button" className={button.dangerOutline} disabled={busy} onClick={() => setConfirming(true)}>
+          <Button type="button" variant="destructive-outline" disabled={busy} onClick={() => setConfirming(true)}>
             Cancel task
-          </button>
+          </Button>
         ) : null}
       </div>
 
-      <details className={card}>
-        <summary className="min-h-11 cursor-pointer text-lg font-semibold">Timeline</summary>
+      <Section title="Timeline">
         <Timeline changes={changes} ended={isTerminal(task.status)} />
-      </details>
-      <details className={card}>
-        <summary className="min-h-11 cursor-pointer text-lg font-semibold">Details</summary>
+      </Section>
+      <Section title="Details">
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
           <dt className="text-muted-foreground">Created</dt>
           <dd>{fullTime(task.created_at)}</dd>
@@ -220,17 +222,17 @@ export function TaskView({ id, missing }: { id: string; missing: React.ReactNode
           <dt className="text-muted-foreground">Attempt</dt>
           <dd className="tabular-nums">{task.attempt}</dd>
         </dl>
-      </details>
+      </Section>
 
       <Dialog open={confirming} onClose={() => setConfirming(false)} title="Cancel this task?">
         <p className="mt-2 text-sm">The agent stops at its next checkpoint. A cancelled task can’t be resumed.</p>
         <div className="mt-6 flex justify-end gap-2">
-          <button type="button" className={button.secondary} onClick={() => setConfirming(false)}>
+          <Button type="button" variant="outline" onClick={() => setConfirming(false)}>
             Keep running
-          </button>
-          <button type="button" className={button.danger} onClick={cancel}>
+          </Button>
+          <Button type="button" variant="destructive" onClick={cancel}>
             Cancel task
-          </button>
+          </Button>
         </div>
       </Dialog>
     </div>
@@ -245,14 +247,14 @@ const STAGES: Record<string, string> = {
 
 function StatePanel({ task, cancelling }: { task: Task; cancelling: boolean }) {
   if (task.status === "completed") {
-    if (!task.result) return <p className={card}>Result no longer available.</p>;
+    if (!task.result) return <Card asChild><p>Result no longer available.</p></Card>;
     return (
-      <section className={`${card} space-y-2`}>
+      <Card asChild className="space-y-2"><section>
         <h2 className="text-lg font-semibold">Result</h2>
         <p className="text-sm font-medium">{task.result.verification.status === "passed" ? "Checks passed" : "Checks failed"}</p>
         {task.result.truncated ? <p className="text-sm text-warning">The result was cut off at the size limit.</p> : null}
         <AgentText>{task.result.summary}</AgentText>
-      </section>
+      </section></Card>
     );
   }
   const messages: Record<string, string> = {
@@ -262,5 +264,20 @@ function StatePanel({ task, cancelling }: { task: Task; cancelling: boolean }) {
     failed: `Failed: ${reasonText(task.terminal_reason)}`,
     cancelled: task.finished_at ? `Cancelled at ${fullTime(task.finished_at)}.` : "Cancelled.",
   };
-  return messages[task.status] ? <p className={card}>{messages[task.status]}</p> : null;
+  return messages[task.status] ? <Card asChild><p>{messages[task.status]}</p></Card> : null;
+}
+
+/** A closed section whose heading opens it. */
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <Card asChild>
+      <Collapsible>
+        <CollapsibleTrigger className="group flex min-h-11 w-full cursor-pointer items-center gap-2 text-left text-lg font-semibold">
+          <ChevronRight aria-hidden="true" className="size-4 group-data-[state=open]:rotate-90" />
+          {title}
+        </CollapsibleTrigger>
+        <CollapsibleContent>{children}</CollapsibleContent>
+      </Collapsible>
+    </Card>
+  );
 }
