@@ -42,7 +42,7 @@
 | MVP API contract | `docs/API_CONTRACTS.md` §4.1 | **Accepted** | Milestone 3 | `project_id` **removed**; no project entity or project-scoped endpoint in the MVP. Workspace tenancy supplies isolation |
 | Health / readiness | `docs/API_CONTRACTS.md` §9.4 | **Accepted** | Milestone 4 | Public `/healthz` and `/readyz` outside `/api/v1`; readiness reports dependency failure honestly; `/metrics` internal or token-gated |
 | Model provider strategy and spend controls | [0005](docs/decisions/0005-model-provider-strategy.md) | **Accepted** | Milestone 5 | Local models through Ollama only; hosted providers stay disabled. **Mock remains the default** |
-| Data retention and privacy | [0006](docs/decisions/0006-data-retention-and-privacy.md) | **Accepted** | Before any content is stored | Windows accepted; no raw prompts or replies; erasure keeps the anonymised decision fact. A manual `devflow-api prune` enforces the windows; `SR-23` is partial (no erasure) |
+| Data retention and privacy | [0006](docs/decisions/0006-data-retention-and-privacy.md) | **Accepted** | Before any content is stored | Windows accepted; no raw prompts or replies; erasure keeps the anonymised decision fact. `devflow-api prune` enforces the windows and `devflow-api erase` removes a user or a task; `SR-23` is partial |
 | Tool execution sandbox | [0009](docs/decisions/0009-tool-execution-sandbox.md) | **Accepted** | Milestone 7 | One container per task, no network, approval for writes and commands. **Tool permissions stay server-enforced and absence of an allow rule stays denial** |
 
 **Standing restrictions (ADRs 0005 and 0009):** mock inference is the default for tests and CI; hosted providers are disabled by default; secrets are never logged; tool permissions are server-enforced and absence of an allow rule means denial; **an expired approval permits no action.**
@@ -144,7 +144,7 @@ Built on 2026-12-21: full-text search over uploaded text files, offered to the a
 **Exit:** Evaluation results are reproducible and documented.
 
 ## Milestone 9 — Performance and hardening
-**Signed off 2026-12-21** by the owner, with no independent review and no backup restore test. A restore drill was run afterwards (`tools/restore-drill.sh`).
+**Signed off 2026-12-21** by the owner, with no independent review and no backup restore test. A restore drill was run afterwards (`tools/restore-drill.sh`), and an agent with no part in the work reviewed security and recovery ([results](docs/superpowers/specs/2026-12-21-independent-review.md)); no person outside the project has.
 
 On 2026-12-21: API, worker, recovery, model timing and web measurements are in `docs/PERFORMANCE.md`. Tool latency and a security and recovery review by the author followed the same day ([review](docs/superpowers/specs/2026-12-21-hardening-review.md)). Not done: an independent review.
 
