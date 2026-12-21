@@ -1,8 +1,8 @@
 //! PostgreSQL pool and readiness.
 use std::time::Duration;
 
-use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
+use sqlx::{ConnectOptions, PgPool};
 
 /// Migrations are embedded in the binary at compile time.
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();
@@ -18,12 +18,18 @@ pub fn pool(url: &str) -> Result<PgPool, sqlx::Error> {
 }
 
 /// Lets the limited roles of migration 0017 sign in with these passwords; `None` leaves a role
-/// as it is. The database does the quoting, and neither statement is logged here.
+/// as it is. The database does the quoting; the connection logs no statement, so the passwords
+/// stay out of this program's logs.
 pub async fn enable_logins(
     pool: &PgPool,
     api: Option<&str>,
     worker: Option<&str>,
 ) -> Result<(), sqlx::Error> {
+    let mut conn = (*pool.connect_options())
+        .clone()
+        .disable_statement_logging()
+        .connect()
+        .await?;
     for (statement, password) in [
         ("ALTER ROLE devflow_api LOGIN PASSWORD %L", api),
         ("ALTER ROLE devflow_worker LOGIN PASSWORD %L", worker),
@@ -32,10 +38,10 @@ pub async fn enable_logins(
         let alter: String = sqlx::query_scalar("SELECT format($1, $2)")
             .bind(statement)
             .bind(password)
-            .fetch_one(pool)
+            .fetch_one(&mut conn)
             .await?;
         sqlx::query(sqlx::AssertSqlSafe(alter))
-            .execute(pool)
+            .execute(&mut conn)
             .await?;
     }
     Ok(())
