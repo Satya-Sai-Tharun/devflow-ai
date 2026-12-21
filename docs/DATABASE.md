@@ -723,7 +723,7 @@ Changed on 2026-12-18 by [`decisions/0012`](decisions/0012-rust-backend-and-taur
 
 ## 9. Retention, deletion and privacy
 
-**The windows below were accepted by the owner on 2026-12-18** ([`decisions/0006`](decisions/0006-data-retention-and-privacy.md)). This is not legal advice. Raw prompts and model replies are not retained, and erasure keeps the anonymised decision fact. `devflow-api prune` (§9.6) enforces the windows when an operator runs it; no erasure job exists. Legal hold, operator access and regulatory obligations remain open.
+**The windows below were accepted by the owner on 2026-12-18** ([`decisions/0006`](decisions/0006-data-retention-and-privacy.md)). This is not legal advice. Raw prompts and model replies are not retained, and erasure keeps the anonymised decision fact. `devflow-api prune` (§9.6) enforces the windows and `devflow-api erase` (§9.3) erases on request, each when an operator runs it. Legal hold, operator access and regulatory obligations remain open.
 
 ### 9.1 Data classification
 
@@ -764,17 +764,16 @@ These windows are enforced by `devflow-api prune` (§9.6), which nothing runs on
 
 Added by migration `0011` (ADR 0005, ADR 0006): `tasks.answer` (the final answer, cleared after the outputs window) and `model_calls` (counts and timing per model call, no text, pruned after the steps window and with its task).
 
-### 9.3 Deletion and erasure procedure (Proposed)
+### 9.3 Deletion and erasure procedure
 
-1. **Identify** the subject and scope (a task, a user, or a tenant).
-2. **Authorize** through an owner-approved, audited operator path — never an ad hoc application endpoint.
-3. **Preserve the minimum** required by audit or legal obligation, as described in §9.4.
-4. **Delete dependents in dependency order** (verify the final FK order before running anything): `artifacts` → `tool_invocations` → `task_steps` → `approvals` → `task_attempts` → `task_transitions` → `outbox` → `audit_events` → `tasks`, with the append-only triggers deliberately lifted for the retention role only.
-5. **Delete external content** referenced by `request_payload_ref`, `outputs_ref`, `content_ref`, and `checkpoint_ref`. A row deletion that leaves the object behind is not an erasure.
-6. **Invalidate derived copies:** Redis caches, read models, materialized views, and SSE buffers keyed by the deleted identifiers — every derived copy in §2.3.
-7. **Record the deletion** as a minimal, content-free audit event (subject reference or pseudonym, timestamp, operator, scope) so the erasure is provable without retaining what was erased.
-8. **Verify** by re-querying for the identifiers and reporting counts; an unverified deletion is untrustworthy.
-9. **Chunk the work** into bounded batches with commits between them — never one unbounded delete transaction.
+`devflow-api erase user NAME` and `devflow-api erase task ID` are the only erasure path; there is no HTTP endpoint. Each is a dry run unless `--apply`, and runs in one transaction. Design and limits: [`superpowers/specs/2026-12-21-erasure-design.md`](superpowers/specs/2026-12-21-erasure-design.md).
+
+- **Task:** its whole retry chain goes: checkpoint rows, then the `tasks` rows and everything that cascades from them.
+- **User:** their tasks (and others' retries of them) go; the reasons they typed on other people's tasks are cleared; sessions, tokens, sign-in codes, idempotency keys and memberships are deleted; a workspace nobody else uses is deleted and a shared one is renamed; the `users` row is overwritten and deactivated.
+- `audit_events` rows stay. One `erasure.applied` row records the scope, public ID and counts.
+- It refuses while a task in scope is `running`.
+- Migration `0014` lets the `task_events` append-only trigger pass while `devflow.erasure` is set.
+- Not covered: database backups and logs already written.
 
 ### 9.4 Audit immutability versus deletion rights
 
@@ -805,7 +804,7 @@ Added by migration `0011` (ADR 0005, ADR 0006): `tasks.answer` (the final answer
 | `audit` | `occurred_at` older than 730 days | `audit_events` rows |
 | `credentials` | Expired or revoked, whichever came first, more than 30 days ago | `sessions` and `personal_access_tokens` rows, one statement per table |
 
-With `--apply`, one `audit_events` row (`retention.pruned`, actor `system`) records the counts and windows and nothing else. A dry run counts each step against the current rows, so its `tasks` counts include rows an earlier step would delete first. Erasure (§9.3) and `tasks.request_payload_ref` content are not done. A run that fails part-way keeps the batches already committed and writes no audit row.
+With `--apply`, one `audit_events` row (`retention.pruned`, actor `system`) records the counts and windows and nothing else. A dry run counts each step against the current rows, so its `tasks` counts include rows an earlier step would delete first. `tasks.request_payload_ref` content is not handled. A run that fails part-way keeps the batches already committed and writes no audit row.
 
 ## 10. Backup, restore and recovery
 

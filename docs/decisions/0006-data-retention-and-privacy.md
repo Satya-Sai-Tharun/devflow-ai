@@ -15,7 +15,7 @@
 >
 > **Amended 2026-12-19 (owner):** the model's final answer is the task's deliverable, not a raw reply: at most 8000 characters are kept in `tasks.answer` for the outputs window (30 days). Prompts and raw replies are still not retained. Step results sit in checkpoints while a task runs or waits for approval; the worker deletes them once it has finished.
 >
-> **Still open:** regulatory or contractual obligations, operator access to task content, legal hold, and any per-task row cap on `task_events`. No retention or erasure job existed when this was decided; `devflow-api prune` enforces the windows since 2026-12-19 (`docs/DATABASE.md` § 9.6). Erasure is still not built.
+> **Still open:** regulatory or contractual obligations, operator access to task content, legal hold, and any per-task row cap on `task_events`. No retention or erasure job existed when this was decided; `devflow-api prune` enforces the windows since 2026-12-19 (`docs/DATABASE.md` § 9.6). Erasure is `devflow-api erase` since 2026-12-21 (`docs/DATABASE.md` § 9.3).
 
 ## Context
 

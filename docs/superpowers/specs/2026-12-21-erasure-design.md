@@ -1,6 +1,6 @@
 # Data erasure (SR-23)
 
-**Status:** Proposed, awaiting owner approval.
+**Status:** Approved by the owner on 2026-12-21 and built.
 
 ## Intent
 
@@ -43,9 +43,10 @@ cascade). `audit_events` rows stay; they hold identifiers and digests, no conten
 
 In one transaction:
 
-1. Erase every task the user owns, as above.
+1. Erase every task the user owns, and others' retries of them. A task of another person that the
+   user only retried stays.
 2. In other people's tasks, clear the free text the user typed: approval `decision_reason`, and
-   the reason on cancellations and rejections in `task_transitions` and `task_events`.
+   the reason on cancellations and rejections in `task_events`.
 3. Delete sessions, access tokens, native sign-in codes, idempotency keys and workspace
    memberships.
 4. Delete workspaces the user owns that have no other member and no remaining task. Rename any
@@ -53,7 +54,7 @@ In one transaction:
 5. Overwrite the `users` row: username `erased-<public_id>`, display name `erased`, an unusable
    password hash, `is_active = false`.
 
-Step 2 updates append-only tables. A migration lets their trigger pass only when the transaction
+Step 2 updates an append-only table. A migration lets its trigger pass only when the transaction
 has set `devflow.erasure`. This guards against mistakes, not against a database owner.
 
 ## Safety

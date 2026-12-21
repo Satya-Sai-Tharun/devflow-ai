@@ -299,11 +299,11 @@ Statuses below reflect the full security requirements, not just the foundation s
 | SR-20 | Verification derived only from executed checks; "not run" distinguished from "passed"; runs in sandbox | TM-T-05, TM-AI-07 | 5, 7 | Not started |
 | SR-21 | Health/readiness endpoints leak no version, host, connection, or configuration detail | TM-I-06 | 3, 4 | Partial - generic `/healthz` and `/readyz` responses have unit and live outage evidence; full security requirement remains open |
 | SR-22 | Least-privilege DB roles per component; no application role can modify or delete audit records | TM-I-05, TM-T-06 | 2 | Not started |
-| SR-23 | Retention/deletion defined per artifact class with a working deletion path | TM-I-03 | 1, 9 | Partial: manual `devflow-api prune` (`backend/tests/retention.rs`); no erasure path |
+| SR-23 | Retention/deletion defined per artifact class with a working deletion path | TM-I-03 | 1, 9 | Partial: manual `devflow-api prune` (`backend/tests/retention.rs`), and `devflow-api erase` (`backend/tests/erasure.rs`); backups and logs are not covered |
 | SR-24 | Sandbox egress and hosted-provider use governed by explicit documented policy | TM-AI-07, TM-AI-08 | 7 | Partial: hosted providers stay disabled (ADR 0005); the sandbox has no network (ADR 0009); not reviewed against this requirement |
 | SR-25 | Approval surfaces distinguish platform vs model content; state action, scope, and effect; deduplicate | TM-AI-13, TM-AI-14 | 6 | Not started |
 
-**Note on SR-23 and SR-24:** their governing decisions (ADRs 0005, 0006 and 0009) are **Accepted**. SR-23 still has no erasure path.
+**Note on SR-23 and SR-24:** their governing decisions (ADRs 0005, 0006 and 0009) are **Accepted**. SR-23 does not cover backups or logs.
 
 ---
 

@@ -11,7 +11,7 @@ This is a design baseline, not a claim that controls are already implemented or 
 - Rate-limit task submission and sensitive actions.
 
 
-**Retention and erasure (ADR 0006, accepted 2026-12-18):** windows are in [`DATABASE.md`](DATABASE.md) §9.2. Raw prompts and model replies are not stored. An erasure removes the person and the content but keeps the anonymised approval fact. A manual `devflow-api prune` enforces the windows; nothing schedules it, and erasure is not built.
+**Retention and erasure (ADR 0006, accepted 2026-12-18):** windows are in [`DATABASE.md`](DATABASE.md) §9.2. Raw prompts and model replies are not stored. An erasure removes the person and the content but keeps the anonymised approval fact. A manual `devflow-api prune` enforces the windows and `devflow-api erase` removes a user or a task on request ([`DATABASE.md`](DATABASE.md) §9.3); nothing schedules either.
 
 **Sign-in (ADR 0016):** Argon2id password hashes, hashed server-side session tokens, hashed personal access tokens scoped `read` or `write` and at most 90 days old, lockout after 5 failures, and workspace-scoped queries. There is no rate limit by network address, no token or password rotation, and no independent security review: the reviews so far were run by the coding agent.
 
