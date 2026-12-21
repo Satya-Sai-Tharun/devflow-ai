@@ -30,6 +30,7 @@ from devflow_agent.worker import (
 )
 from tests.test_postgres import URL, needs_database
 
+
 def limited(url: str) -> str:
     """The URL as the worker has it: connected as its limited database role (issue #7)."""
     options = conninfo_to_dict(url).get("options", "")
