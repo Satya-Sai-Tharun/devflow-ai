@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The API and worker connect as limited database roles; only an on-request `admin` service holds the owner's password. **Upgrading:** add `DEVFLOW_API_DB_PASSWORD` and `DEVFLOW_WORKER_DB_PASSWORD` to `.env`, then run `docker compose run --rm admin devflow-api migrate`.
+
 ## 0.1.0 (2026-12-21)
 
 First version. No published build or installer exists. A separate coding agent reviewed security and recovery; no person outside the project has.

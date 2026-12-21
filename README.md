@@ -66,13 +66,13 @@ Docker Compose is the primary local startup interface. Install Docker Desktop, t
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 docker compose up --build -d
 docker compose ps
-docker compose run --rm backend devflow-api migrate
+docker compose run --rm admin devflow-api migrate
 docker compose logs -f backend worker
 # Run after exiting the log view, when you want to stop the services:
 docker compose down
 ```
 
-`docker compose down` keeps the `devflow-postgres` volume. Do not add `-v` when stopping local services. PostgreSQL and the API are published on localhost only; the worker publishes no port. The backend and the worker reach PostgreSQL by the Compose service name `postgres`, with the password in `PGPASSWORD` rather than the URL. A worker started before the migration logs that it is waiting and retries every 2 seconds. Apply the migration before expecting `/readyz` to return `200`. `/healthz` checks process liveness, `/readyz` checks database connectivity and the current migration head.
+`docker compose down` keeps the `devflow-postgres` volume. Do not add `-v` when stopping local services. PostgreSQL and the API are published on localhost only; the worker publishes no port. The backend and the worker reach PostgreSQL by the Compose service name `postgres`, as the limited roles `devflow_api` and `devflow_worker`, with the password in `PGPASSWORD` rather than the URL. Only the `admin` service, started on request, holds the database owner's password; run `migrate`, `create-user`, `prune` and `erase` through it. `migrate` also sets the two roles' passwords from `DEVFLOW_API_DB_PASSWORD` and `DEVFLOW_WORKER_DB_PASSWORD`, so an existing `.env` needs those two lines. A worker started before the migration logs that it is waiting and retries every 2 seconds. Apply the migration before expecting `/readyz` to return `200`. `/healthz` checks process liveness, `/readyz` checks database connectivity and the current migration head.
 
 `start-dev.bat` can start Compose from File Explorer and creates `.env` from development-only placeholders when missing. It does not apply migrations; run the migration command above in PowerShell. To run backend checks without a container, use a current stable Rust toolchain from `backend/`:
 

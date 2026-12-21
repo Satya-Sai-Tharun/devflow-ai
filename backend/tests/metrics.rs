@@ -46,6 +46,18 @@ fn a_short_metrics_token_is_refused_without_being_repeated() {
     assert_eq!(settings("").unwrap().metrics_token, None);
 }
 
+/// The pool as `serve` has it: connected as the API's limited database role.
+fn as_api(pool: &sqlx::PgPool) -> sqlx::PgPool {
+    sqlx::postgres::PgPoolOptions::new()
+        .after_connect(|conn, _| {
+            Box::pin(async move {
+                sqlx::query("SET ROLE devflow_api").execute(conn).await?;
+                Ok(())
+            })
+        })
+        .connect_lazy_with((*pool.connect_options()).clone())
+}
+
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn metrics_need_the_token_and_report_the_queue_and_requests(pool: PgPool) {
@@ -61,7 +73,7 @@ async fn metrics_need_the_token_and_report_the_queue_and_requests(pool: PgPool) 
     ] {
         sqlx::query(sql).execute(&pool).await.unwrap();
     }
-    let app = http::router(pool.clone()).merge(metrics::router(pool.clone(), TOKEN));
+    let app = http::router(as_api(&pool)).merge(metrics::router(as_api(&pool), TOKEN));
     assert_eq!(get(&app, "/healthz", None).await.0, StatusCode::OK);
 
     for wrong in [None, Some("Bearer wrong"), Some(TOKEN)] {

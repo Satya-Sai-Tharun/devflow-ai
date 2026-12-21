@@ -1,6 +1,6 @@
 # Least-privilege database roles (issue #7, SR-22)
 
-**Status:** Proposed. The owner chose how passwords are set on 2026-12-21; the rest awaits approval.
+**Status:** Approved by the owner on 2026-12-21 and built.
 
 ## Why
 

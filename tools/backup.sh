@@ -18,9 +18,13 @@ if [ "${1:-}" = --restore ]; then
     file="${2:?$usage}"
     # Check the passphrase and the whole file before the database is touched.
     gpg "${options[@]}" --decrypt "$file" >/dev/null
+    # A dump holds the grants but not the roles, which belong to the whole server.
+    docker compose exec -T postgres sh -c \
+        'for role in devflow_api devflow_worker; do createuser -U $POSTGRES_USER --no-login $role 2>/dev/null || true; done'
     gpg "${options[@]}" --decrypt "$file" | docker compose exec -T postgres sh -c \
         'pg_restore -U $POSTGRES_USER -d $POSTGRES_DB --exit-on-error --single-transaction'
     echo "restored $file"
+    echo "now run: docker compose run --rm admin devflow-api migrate"
 else
     folder="${1:?$usage}"
     mkdir -p "$folder"

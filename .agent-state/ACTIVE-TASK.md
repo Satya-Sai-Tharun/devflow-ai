@@ -247,3 +247,6 @@ Tool latency (`docs/PERFORMANCE.md`) and an author review with three fixes (`doc
 
 ## RELEASE-001 (2026-12-21)
 Before promoting `dev`: corrected the state statements in `docs/DEPLOYMENT.md`, `docs/THREAT_MODEL.md`, `PROJECT_CONTEXT.md` and `CURRENT.md`, added `CHANGELOG.md`, and wrote a backup and restore procedure with `tools/restore-drill.sh`, which exited 0 on this machine. No tag, pull request or change to `main`.
+
+## DBROLES-001 (2026-12-21, issue #7)
+Limited database roles (`docs/superpowers/specs/2026-12-21-database-roles-design.md`): migration 0017, `migrate` sets the passwords, Compose `admin` service, restore creates the roles. Local run: the Rust and agent suites under the limited roles and `tools/restore-drill.sh` succeeded; removing one grant made API and worker tests fail.

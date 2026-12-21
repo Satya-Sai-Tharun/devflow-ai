@@ -298,7 +298,7 @@ Statuses below reflect the full security requirements, not just the foundation s
 | SR-19 | Checkpoints integrity-protected, deserialized via safe typed schemas, policy re-validated on resume | TM-T-02, TM-AI-11 | 5 | Partial: strict deserialization (`test_stored_objects_of_unknown_types_are_not_rebuilt`) and approvals re-read from their own table; checkpoints have no integrity protection |
 | SR-20 | Verification derived only from executed checks; "not run" distinguished from "passed"; runs in sandbox | TM-T-05, TM-AI-07 | 5, 7 | Not started: verification is the model's own verdict on its answer, not an executed check (measured in `docs/PERFORMANCE.md`) |
 | SR-21 | Health/readiness endpoints leak no version, host, connection, or configuration detail | TM-I-06 | 3, 4 | Partial - generic `/healthz` and `/readyz` responses have unit and live outage evidence; full security requirement remains open |
-| SR-22 | Least-privilege DB roles per component; no application role can modify or delete audit records | TM-I-05, TM-T-06 | 2 | Not started |
+| SR-22 | Least-privilege DB roles per component; no application role can modify or delete audit records | TM-I-05, TM-T-06 | 2 | Partial: limited roles for the API and the worker (migration `0017`, `backend/tests/roles.rs`; the API and worker tests run under them); neither can change the schema, but `prune`, `erase` and `migrate` use the owner account |
 | SR-23 | Retention/deletion defined per artifact class with a working deletion path | TM-I-03 | 1, 9 | Partial: manual `devflow-api prune` (`backend/tests/retention.rs`), `devflow-api erase` (`backend/tests/erasure.rs`) and encrypted backups on demand; old backups and logs are not removed |
 | SR-24 | Sandbox egress and hosted-provider use governed by explicit documented policy | TM-AI-07, TM-AI-08 | 7 | Partial: hosted providers stay disabled (ADR 0005); the sandbox has no network (ADR 0009); not reviewed against this requirement |
 | SR-25 | Approval surfaces distinguish platform vs model content; state action, scope, and effect; deduplicate | TM-AI-13, TM-AI-14 | 6 | Partial: the gate shows the action, scope and exact content apart from the agent's words (`frontend/e2e/approval.spec.ts`, `test_a_write_waits_with_the_whole_content_shown`); repeated identical requests are not deduplicated |
@@ -315,9 +315,9 @@ As reviewed on 2026-12-21. `Partial` means some evidence exists, not that the re
 |---|---:|---:|---:|---:|
 | Functional requirements (PR-xxx) | 15 | 0 | 15 | 0 |
 | Non-functional requirements (NFR-xx) | 5 | 0 | 5 | 0 |
-| Security requirements (SR-xx, `docs/THREAT_MODEL.md`) | 25 | 0 | 23 | 2 |
+| Security requirements (SR-xx, `docs/THREAT_MODEL.md`) | 25 | 0 | 24 | 1 |
 
-The two not started are SR-20 (executed verification) and SR-22 (least-privilege database roles). No security checklist item in `docs/SECURITY.md` is ticked.
+The one not started is SR-20 (executed verification). No security checklist item in `docs/SECURITY.md` is ticked.
 
 ---
 
