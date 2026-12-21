@@ -443,7 +443,7 @@ Field-level validation errors populate `details` with a consistent item shape:
 
 | Method / path | Body | Success | Errors |
 |---|---|---|---|
-| `POST /api/v1/session` | `{"username": "...", "password": "..."}` | `204` and a `session` cookie (`HttpOnly; Secure; SameSite=Strict; Path=/`) | `401 unauthenticated`, identical for a wrong password, an unknown user and a locked account |
+| `POST /api/v1/session` | `{"username": "...", "password": "..."}` | `204` and a `session` cookie (`HttpOnly; Secure; SameSite=Strict; Path=/`) | `401 unauthenticated`, identical for a wrong password, an unknown user and a locked account; `429 rate_limited` when no password check is free within 5 s (at most 4 run at once) |
 | `DELETE /api/v1/session` | none | `204`; the session is revoked | `401` |
 
 The web build and the API must share an origin, or the cookie is not sent.

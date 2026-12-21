@@ -52,14 +52,19 @@ api -d '{"name":"plan.md","content":"the plan is plum\n"}' "$base/api/v1/files" 
 finish_a_task before
 
 dc stop backend worker
-dc exec -T postgres sh -c 'pg_dump -U $POSTGRES_USER -d $POSTGRES_DB -Fc -f /tmp/devflow.dump'
-dc cp postgres:/tmp/devflow.dump "$(cygpath -w "$work" 2>/dev/null || echo "$work")/devflow.dump"
+export COMPOSE_PROJECT_NAME=$project DEVFLOW_BACKUP_PASSPHRASE_FILE="$work/passphrase"
+echo "drill passphrase" >"$DEVFLOW_BACKUP_PASSPHRASE_FILE"
+dump=$(bash tools/backup.sh "$work/backups" | tail -1)
 counts >"$work/before"
 
 dc down -v
 dc up -d --wait postgres
-dc cp "$(cygpath -w "$work" 2>/dev/null || echo "$work")/devflow.dump" postgres:/tmp/devflow.dump
-dc exec -T postgres sh -c 'pg_restore -U $POSTGRES_USER -d $POSTGRES_DB --exit-on-error /tmp/devflow.dump'
+echo "wrong passphrase" >"$work/wrong"
+if DEVFLOW_BACKUP_PASSPHRASE_FILE="$work/wrong" bash tools/backup.sh --restore "$dump" 2>/dev/null; then
+    echo "a wrong passphrase was accepted" >&2
+    exit 1
+fi
+bash tools/backup.sh --restore "$dump"
 counts >"$work/after"
 diff "$work/before" "$work/after"
 

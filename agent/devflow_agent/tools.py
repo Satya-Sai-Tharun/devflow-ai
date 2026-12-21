@@ -38,8 +38,16 @@ LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1", "host.docker.internal")
 _CODING = re.compile(r"^[ \t\f]*#.*?coding[:=][ \t]*([-_.a-zA-Z0-9]+)")
 
 
+# Printable by category, yet drawn as nothing: fillers, variation selectors and the like.
+_BLANK = re.compile(
+    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0\U000e0100-\U000e01ef]"
+)
+
+
 def shows_as_is(text: str) -> bool:
-    """No character an approval screen drops or reorders."""
+    """No character an approval screen drops, reorders or renders as nothing."""
+    if _BLANK.search(text):
+        return False
     return all(c.isprintable() or c in "\n\t" or unicodedata.category(c) == "Zs" for c in text)
 
 
@@ -50,6 +58,10 @@ class Denied(Exception):
 class ToolDown(ModelError):
     def __init__(self) -> None:
         super().__init__("retries_exhausted")
+
+
+class ToolBusy(Exception):
+    """The runner has no room now. Not a failure: the worker tries the job again later."""
 
 
 @dataclass(frozen=True)
@@ -200,6 +212,9 @@ class RunnerClient:
         try:
             with self.opener.open(request, timeout=self.timeout) as response:
                 reply = json.loads(response.read(1_000_000))
+        except urllib.error.HTTPError as error:
+            error.close()
+            raise (ToolBusy if error.code == 429 else ToolDown) from None
         except (OSError, http.client.HTTPException, ValueError):
             raise ToolDown from None
         if not isinstance(reply, dict):

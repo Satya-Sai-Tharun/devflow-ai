@@ -4,7 +4,7 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
 from devflow_agent.graph import MockModel, Step, build_graph, resume
-from devflow_agent.tools import ToolCall, ToolDown
+from devflow_agent.tools import ToolBusy, ToolCall, ToolDown
 
 SANDBOX = "a" * 32
 
@@ -16,6 +16,7 @@ class Box:
         self.files: dict[str, str] = {}
         self.ran: list[tuple[str, dict[str, str], bool]] = []
         self.down = down
+        self.busy = False
         self.mcp: dict[str, str] = {}
 
     def catalogue(self) -> dict[str, str]:
@@ -25,6 +26,8 @@ class Box:
         assert task == SANDBOX
         if self.down:
             raise ToolDown
+        if self.busy:
+            raise ToolBusy
         self.ran.append((call.tool, call.args, new))
         if call.tool == "write_file":
             self.files[call.args["path"]] = call.args["content"]
@@ -260,3 +263,31 @@ def test_an_unlisted_mcp_tool_is_denied() -> None:
     assert state["status"] == "completed"
     assert box.ran == []
     assert "denied: no such tool" in model.seen[1][0]
+
+
+def test_a_busy_runner_leaves_the_call_to_be_made_later() -> None:
+    """No free sandbox is a wait, not a failed task."""
+    box = Box()
+    box.files["a.py"] = "x"
+    box.busy = True
+    graph = build_graph(Scripted([READ, "done"]), InMemorySaver(), tools=box)  # type: ignore[arg-type]
+    config: Any = {"configurable": {"thread_id": "t"}}
+    with pytest.raises(ToolBusy):
+        graph.invoke({"task": "demo", "sandbox": SANDBOX}, config)
+    assert graph.get_state(config).next == ("tool",)
+    box.busy = False
+    state = graph.invoke(None, config)
+    assert state["status"] == "completed"
+    assert [tool for tool, _, _ in box.ran] == ["read_file"]
+
+
+def test_a_call_whose_reply_was_lost_is_still_recorded() -> None:
+    graph = build_graph(Scripted([READ, "done"]), InMemorySaver(), tools=Box(down=True))  # type: ignore[arg-type]
+    config: Any = {"configurable": {"thread_id": "t"}}
+    updates = list(
+        graph.stream({"task": "demo", "sandbox": SANDBOX}, config, stream_mode="updates")
+    )
+    calls = [c for u in updates for v in u.values() if v for c in v.get("invocations", [])]
+    assert [(c["tool"], c["outcome"]) for c in calls] == [("read_file", "error")]
+    state = graph.get_state(config).values
+    assert (state["status"], state["terminal_reason"]) == ("failed", "retries_exhausted")

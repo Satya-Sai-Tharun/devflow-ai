@@ -30,11 +30,11 @@ from devflow_agent.checkpoint import postgres_checkpointer
 from devflow_agent.files import Files
 from devflow_agent.graph import MockModel, Model, Step, build_graph
 from devflow_agent.ollama import OllamaModel
-from devflow_agent.tools import RunnerClient, ToolDown
+from devflow_agent.tools import RunnerClient, ToolBusy, ToolDown
 
 LOGGER = logging.getLogger(__name__)
 
-# Proposed values: none is decided yet.
+# Approved by the owner on 2026-12-21 (ADR 0002).
 LEASE_SECONDS = 300.0  # renewed every third of it while a job runs
 BACKOFF_SECONDS = 30.0
 POLL_SECONDS = 2.0
@@ -374,9 +374,11 @@ def drop_checkpoints(conn: psycopg.Connection) -> None:
     threads = [
         row[0]
         for row in conn.execute(
-            "SELECT DISTINCT c.thread_id FROM checkpoints c "
-            "JOIN tasks t ON t.public_id::text = c.thread_id "
-            "WHERE t.finished_at IS NOT NULL LIMIT 100"
+            # No task row means the task was erased while a node was still saving.
+            "SELECT DISTINCT c.thread_id FROM (SELECT thread_id FROM checkpoints "
+            "UNION SELECT thread_id FROM checkpoint_writes) c "
+            "LEFT JOIN tasks t ON t.public_id::text = c.thread_id "
+            "WHERE t.id IS NULL OR t.finished_at IS NOT NULL LIMIT 100"
         ).fetchall()
     ]
     if not threads:
@@ -414,17 +416,22 @@ def record_invocations(conn: psycopg.Connection, task: Task, update: Any) -> Non
 
 
 def remove_sandboxes(conn: psycopg.Connection, tools: RunnerClient) -> None:
-    """Removes the sandbox of every task that has finished. One with no task here stays until
-    the runner's own lifetime ends it: it may belong to another database."""
+    """Removes the sandbox of every task that has finished or was erased. Any other with no
+    task here stays until the runner's own lifetime ends it: it may be another database's."""
+    # Older than a sandbox can live, so there is nothing left to remove.
+    conn.execute("DELETE FROM erased_sandboxes WHERE erased_at < now() - interval '2 days'")
     live = tools.sandboxes()
     if not live:
         return
-    finished = conn.execute(
-        "SELECT public_id FROM tasks WHERE public_id = ANY(%s) AND finished_at IS NOT NULL",
-        ([uuid.UUID(task) for task in live],),
+    ids = [uuid.UUID(task) for task in live]
+    done = conn.execute(
+        "SELECT public_id FROM tasks WHERE public_id = ANY(%(ids)s) AND finished_at IS NOT NULL "
+        "UNION SELECT public_id FROM erased_sandboxes WHERE public_id = ANY(%(ids)s)",
+        {"ids": ids},
     ).fetchall()
-    for (public_id,) in finished:
+    for (public_id,) in done:
         tools.remove(public_id.hex)
+        conn.execute("DELETE FROM erased_sandboxes WHERE public_id = %s", (public_id,))
 
 
 def sweep(conn: psycopg.Connection) -> int:
@@ -610,6 +617,9 @@ def run_once(
         return True
     try:
         dispatch(url, conn, graph, job, worker, lease_seconds)
+    except ToolBusy:
+        LOGGER.info("job %s: the runner is full, trying later", job.id)
+        defer(conn, job, worker)  # the task's deadline still bounds the wait
     except LeaseLost:
         LOGGER.warning("job %s: lease lost, leaving it to its new owner", job.id)
     except Exception as error:  # noqa: BLE001 - detail may contain secrets: keep the type only.

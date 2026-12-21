@@ -1,5 +1,6 @@
 //! Accounts, opaque server-side sessions and personal access tokens (ADR 0003, ADR 0016).
 use std::sync::LazyLock;
+use std::time::Duration;
 
 use argon2::Argon2;
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
@@ -10,6 +11,7 @@ use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
+use tokio::sync::Semaphore;
 use uuid::Uuid;
 
 use crate::error::ApiError;
@@ -95,6 +97,11 @@ pub async fn create_user(pool: &PgPool, username: &str, password: &str) -> Resul
     tx.commit().await.map_err(failed)
 }
 
+// Argon2id takes 19 MiB a check and anyone may ask for one, so only a few run at once.
+const PASSWORD_CHECK_LIMIT: u32 = 4;
+static PASSWORD_CHECKS: Semaphore = Semaphore::const_new(PASSWORD_CHECK_LIMIT as usize);
+const PASSWORD_CHECK_WAIT: Duration = Duration::from_secs(5);
+
 #[derive(Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Credentials {
@@ -116,6 +123,11 @@ pub async fn login(
     if !PASSWORD_LENGTH.contains(&password.chars().count()) {
         return Err(ApiError::UNAUTHENTICATED);
     }
+    // Before the attempt is counted, so a turned-away sign-in locks nobody out.
+    let permit = tokio::time::timeout(PASSWORD_CHECK_WAIT, PASSWORD_CHECKS.acquire())
+        .await
+        .map_err(|_| ApiError::SIGN_IN_BUSY)?
+        .map_err(|_| ApiError::INTERNAL)?;
     // The attempt is counted before the password is checked, so parallel guesses
     // cannot slip past the limit. A locked or unknown account returns no row.
     let account: Option<(i64, String)> = sqlx::query_as(
@@ -132,6 +144,7 @@ pub async fn login(
 
     let known = account.as_ref().map(|(_, hash)| hash.clone());
     let matches = tokio::task::spawn_blocking(move || {
+        let _held = permit; // until the hashing ends, even if the request is dropped
         let stored = known.unwrap_or_else(|| DECOY.clone());
         PasswordHash::new(&stored).is_ok_and(|hash| {
             Argon2::default()
@@ -321,4 +334,24 @@ async fn authenticate(parts: &Parts, pool: &PgPool) -> Result<Principal, ApiErro
         user_id,
         credential: Credential::Session(session),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each check takes 19 MiB, so only a few run at once; the rest are turned away.
+    #[tokio::test]
+    async fn sign_in_waits_for_a_free_password_check_and_gives_up() {
+        let taken = PASSWORD_CHECKS.acquire_many(PASSWORD_CHECK_LIMIT).await;
+        // Never connected: the refusal comes before the database is asked.
+        let pool = PgPool::connect_lazy("postgres://nobody@127.0.0.1:1/none").unwrap();
+        let body = JsonBody(Credentials {
+            username: "anyone".into(),
+            password: "correct horse battery".into(),
+        });
+        let refused = login(State(pool), body).await.err().unwrap();
+        assert_eq!(refused.status, StatusCode::TOO_MANY_REQUESTS);
+        drop(taken);
+    }
 }

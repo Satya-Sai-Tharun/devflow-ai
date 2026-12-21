@@ -114,6 +114,14 @@ async fn erase_tasks(
     if !running.is_empty() {
         return Err(Error::Running(running));
     }
+    // The worker removes their containers; after the delete only these ids are left to go by.
+    sqlx::query(
+        "INSERT INTO erased_sandboxes (public_id) SELECT public_id FROM tasks WHERE id = ANY($1) \
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(ids)
+    .execute(&mut *conn)
+    .await?;
     // Checkpoints have no foreign key; the rest would cascade, and is counted first.
     for table in ["checkpoint_writes", "checkpoint_blobs", "checkpoints"] {
         let sql = format!(

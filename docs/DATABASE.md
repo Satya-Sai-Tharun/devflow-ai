@@ -296,6 +296,7 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 - Migration `0006_access_tokens.sql` adds `personal_access_tokens`: a SHA-256 `token_hash`, `scope` `read` or `write`, and `expires_at` after `created_at` and at most 90 days later (CHECK constraints). Revocation sets `revoked_at`; rows are not deleted.
 - Artifacts and tool invocations have no tables.
 - Migration `0015_workspace_files.sql` adds `workspace_files` (workspace, uploader, name, size, digest) and `file_chunks` (whole lines up to about 2,000 characters, with a `simple` `tsvector` and a GIN index). The worker searches them, scoped by the task row's `workspace_id`. `prune` never deletes them by age (owner decision, 2026-12-21).
+- Migration `0016_erased_sandboxes.sql` adds `erased_sandboxes`: the ids of erased tasks, so the worker can remove their containers. It holds no content; a row goes once the container is removed, or after two days.
 
 ### 3.9 Proposed tables conditioned on unresolved decisions
 

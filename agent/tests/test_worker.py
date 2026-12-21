@@ -19,6 +19,7 @@ from devflow_agent import worker
 from devflow_agent.checkpoint import postgres_checkpointer
 from devflow_agent.graph import Call, MockModel, Step, build_graph
 from devflow_agent.ollama import OllamaModel
+from devflow_agent.tools import ToolBusy
 from devflow_agent.worker import (
     claim,
     connect,
@@ -1062,3 +1063,40 @@ def test_tools_need_the_runner_settings() -> None:
     assert built is not None
     with pytest.raises(ValueError):
         runner_from_env({"DEVFLOW_RUNNER_URL": "http://127.0.0.1:8799"})
+
+
+def test_a_busy_runner_defers_the_job_without_counting_it(
+    url: str, conn: psycopg.Connection
+) -> None:
+    task = seed(conn, max_attempts=1)
+
+    class Busy(MockModel):
+        def execute(self, task: str, step: Step, results: list[str]) -> str:
+            raise ToolBusy
+
+    assert work(url, conn, Busy([Step("one")]))
+    assert one(conn, "SELECT state FROM tasks WHERE id = %s", (task,)) == "running"
+    assert one(conn, "SELECT status, attempt_count FROM outbox") == ("pending", 0)
+
+
+def test_checkpoints_without_a_task_are_dropped(url: str, conn: psycopg.Connection) -> None:
+    """An erased task's thread has no task row left to find it by."""
+    with postgres_checkpointer(url):
+        pass
+    conn.execute(
+        "INSERT INTO checkpoint_writes (thread_id, checkpoint_id, task_id, idx, channel, blob) "
+        "VALUES (%s, 'c', 't', 0, 'x', '')",
+        (str(uuid.uuid4()),),
+    )
+    sweep(conn)
+    assert one(conn, "SELECT count(*) FROM checkpoint_writes") == 0
+
+
+def test_the_sandbox_of_an_erased_task_is_removed(url: str, conn: psycopg.Connection) -> None:
+    erased, other = uuid.uuid4(), uuid.uuid4()
+    conn.execute("INSERT INTO erased_sandboxes (public_id) VALUES (%s)", (erased,))
+    box = Box()
+    box.live = [erased.hex, other.hex]
+    remove_sandboxes(conn, box)  # type: ignore[arg-type]
+    assert box.live == [other.hex]
+    assert one(conn, "SELECT count(*) FROM erased_sandboxes") == 0

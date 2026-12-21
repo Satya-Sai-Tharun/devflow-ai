@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from devflow_agent import runner
-from devflow_agent.tools import RunnerClient, ToolCall, ToolDown
+from devflow_agent.tools import RunnerClient, ToolBusy, ToolCall, ToolDown
 
 TOKEN = "t" * 32
 
@@ -223,7 +223,7 @@ def test_only_so_many_sandboxes_and_removal(
     monkeypatch.setattr(runner, "MAX_SANDBOXES", 1)
     first = task()
     client.run(first, call("write_file", path="a", content="a"), new=True)
-    with pytest.raises(ToolDown):
+    with pytest.raises(ToolBusy):
         client.run(task(), call("write_file", path="a", content="a"), new=True)
     assert client.sandboxes() == [first]
     client.remove(first)

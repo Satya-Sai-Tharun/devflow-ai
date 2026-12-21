@@ -248,3 +248,19 @@ async fn an_erased_users_files_go_and_their_colleagues_stay(pool: PgPool) {
         1
     );
 }
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn an_erased_task_is_remembered_until_its_sandbox_is_removed(pool: PgPool) {
+    let alice = user(&pool, "alice").await;
+    let (_, id) = task(&pool, alice, alice, "failed", None).await;
+    let public = Uuid::parse_str(id.trim_start_matches("task_")).unwrap();
+    erasure::erase(&pool, &Subject::Task(id), true)
+        .await
+        .unwrap();
+    let left: Vec<Uuid> = sqlx::query_scalar("SELECT public_id FROM erased_sandboxes")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, [public]);
+}

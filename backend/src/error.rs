@@ -77,6 +77,14 @@ impl ApiError {
             "Too many submissions; try again in a minute.",
         )
     };
+    pub const SIGN_IN_BUSY: Self = ApiError {
+        retryable: true,
+        ..error(
+            StatusCode::TOO_MANY_REQUESTS,
+            "rate_limited",
+            "Too many sign-ins at once; try again shortly.",
+        )
+    };
     pub const TOO_LARGE: Self = error(
         StatusCode::PAYLOAD_TOO_LARGE,
         "payload_too_large",

@@ -19,13 +19,28 @@ The API image also builds the web app and serves it from the same origin (`DEVFL
 
 ## Database and operations
 
-- Persist PostgreSQL data on durable storage. Before production use, schedule [backups](#backup-and-restore), encrypt them and keep a copy off the host.
+- Persist PostgreSQL data on durable storage. Before production use, schedule [encrypted backups](#backup-and-restore) and keep a copy off the host.
 - Apply migrations (`devflow-api migrate`) as a controlled one-shot release step, not from each backend replica's startup. Confirm the target environment and backup/rollback plan before migration.
 - Use `/healthz` for process liveness and `/readyz` for database and migration readiness. Restrict operational access as appropriate for the chosen ingress.
 - Collect container logs centrally, redact credentials and sensitive payloads, and define retention and alerting.
 - Set restart policies and resource bounds to match the server platform; do not treat container restart as database backup or recovery.
 
 ## Backup and restore
+
+### Encrypted backups
+
+`tools/backup.sh` dumps the running database and encrypts it with `gpg` (AES-256) as it leaves the container. Run it from the repository root in Git Bash or another POSIX shell that has `gpg` and Docker:
+
+```sh
+bash tools/backup.sh /d/devflow-backups                                  # make a backup
+bash tools/backup.sh --restore /d/devflow-backups/devflow-<time>.dump.gpg  # into an empty database
+```
+
+- Give a folder that is off this machine or copied off it, such as an external disk or a synced drive.
+- `gpg` asks for the passphrase. A backup cannot be read without it, so keep it somewhere other than the backup folder. For a scheduled run, put it in a file only you can read and name that file in `DEVFLOW_BACKUP_PASSPHRASE_FILE`.
+- Nothing schedules the script or removes old backups.
+
+### By hand, without encryption
 
 PostgreSQL holds all durable state, including uploaded files. Sandbox workspaces live in memory and are not backed up. These commands work with the Compose setup, in PowerShell and in a POSIX shell.
 
@@ -54,7 +69,7 @@ Then check `/readyz`.
 
 - A dump holds prompts, results, file contents and credential hashes. Protect it like the database.
 - A restore brings back data erased after the dump was taken, and sessions or tokens revoked after it. Keep a record of erasures and revocations; run `devflow-api erase` again and revoke again.
-- Run `bash tools/restore-drill.sh` to try the procedure on a throwaway stack. It passed on 2026-12-21 on one Windows machine with a few rows. Off-host storage, encryption, point-in-time recovery, database roles and the time a large database takes were not covered.
+- Run `bash tools/restore-drill.sh` to try the procedure on a throwaway stack. It backs up and restores with `tools/backup.sh`, and passed on 2026-12-21 on one Windows machine with a few rows. Typing the passphrase at the prompt, off-host storage, point-in-time recovery, database roles and the time a large database takes were not covered.
 
 ## Native application releases
 
@@ -65,4 +80,4 @@ Then check `/readyz`.
 
 ## Current limits
 
-Sign-in, access tokens, workspace roles, approvals and erasure are built. Not provided here: production secret handling, a reverse proxy or TLS, scheduled or off-host backups, log collection, alerting, or a verified deployment (the API exposes metrics when `DEVFLOW_METRICS_TOKEN` is set). No independent security or operations review has been done, and one is required before any public deployment. This repository configures no cloud resources or production credentials.
+Sign-in, access tokens, workspace roles, approvals and erasure are built. Not provided here: production secret handling, a reverse proxy or TLS, scheduled backups, log collection, alerting, or a verified deployment (the API exposes metrics when `DEVFLOW_METRICS_TOKEN` is set). No independent security or operations review has been done, and one is required before any public deployment. This repository configures no cloud resources or production credentials.

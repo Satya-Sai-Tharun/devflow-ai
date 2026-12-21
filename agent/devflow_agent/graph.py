@@ -298,7 +298,17 @@ def build_graph(
             ok, output = True, files.search(task_id, call.args["query"])
         else:
             assert tools is not None
-            ok, output = tools.run(task_id, call, new=not state.get("used_sandbox"))
+            try:
+                ok, output = tools.run(task_id, call, new=not state.get("used_sandbox"))
+            except gateway.ToolDown as down:
+                # It may have run: the audit trail must show the call even so.
+                lost = {
+                    "tool": call.tool,
+                    "digest": gateway.digest(call),
+                    "outcome": "error",
+                    "ms": int((time.monotonic() - began) * 1000),
+                }
+                return {**_failed(down.reason), "pending": None, "invocations": [lost]}
         record = {
             "tool": call.tool,
             "digest": gateway.digest(call),
@@ -344,6 +354,8 @@ def build_graph(
                 return _failed("budget_exhausted")
             try:
                 update = node(state)
+            except gateway.ToolBusy:
+                raise  # the checkpoint stays before this node, to be run again
             except ModelError as error:
                 update = _failed(error.reason)
             except Exception as error:  # noqa: BLE001 - detail may contain secrets: log the type only.

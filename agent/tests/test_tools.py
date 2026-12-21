@@ -10,11 +10,13 @@ import pytest
 from devflow_agent.tools import (
     Denied,
     RunnerClient,
+    ToolBusy,
     ToolDown,
     check,
     consequential,
     describe,
     digest,
+    shows_as_is,
     wrap,
 )
 
@@ -115,12 +117,18 @@ def test_the_client_sends_the_token_and_the_call(client: RunnerClient) -> None:
     }
 
 
-@pytest.mark.parametrize("status", [401, 410, 429, 500])
+@pytest.mark.parametrize("status", [401, 410, 500])
 def test_a_refusing_runner_is_down(client: RunnerClient, status: int) -> None:
     Fake.status = status
     with pytest.raises(ToolDown) as raised:
         client.run("ab" * 16, check("read_file", {"path": "a"}), new=False)
     assert raised.value.reason == "retries_exhausted"
+
+
+def test_a_full_runner_is_busy_not_down(client: RunnerClient) -> None:
+    Fake.status = 429
+    with pytest.raises(ToolBusy):
+        client.run("ab" * 16, check("read_file", {"path": "a"}), new=False)
 
 
 def test_an_unreachable_runner_is_down() -> None:
@@ -158,3 +166,11 @@ def test_a_file_that_would_not_read_as_shown_is_denied(content: str) -> None:
 @pytest.mark.parametrize("content", ["# coding: utf-8\nx = 1", "tabs\tand ünïcode\u00a0\n"])
 def test_ordinary_text_is_accepted(content: str) -> None:
     check("write_file", {"path": "a.py", "content": content})
+
+
+@pytest.mark.parametrize(
+    "hidden",
+    ["\u3164", "\u115f", "\u1160", "\uffa0", "\ufe0f", "\U000e0100", "\u034f", "\u180b", "\u17b4"],
+)
+def test_a_character_that_renders_as_nothing_is_refused(hidden: str) -> None:
+    assert not shows_as_is(f"a{hidden}b")

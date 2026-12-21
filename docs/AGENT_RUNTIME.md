@@ -501,7 +501,7 @@ Notes:
 
 ## 6. Execution bounds and budgets
 
-Every value in this section is a **Proposed default requiring owner confirmation**. None has been approved, measured, or validated by a test run. They exist so that implementation has a starting contract rather than an accidental absence of limits.
+Rows marked **Built** are implemented and were approved by the owner on the date given. Every row marked **Proposed** still requires owner confirmation: it has not been approved, measured, or validated by a test run, and exists so that implementation has a starting contract rather than an accidental absence of limits.
 
 **Unbounded loops, unbounded retries, and unbounded spend are treated as security issues (denial-of-wallet and denial-of-service), not as tuning preferences.** See [`THREAT_MODEL.md`](THREAT_MODEL.md) and [`SECURITY.md`](SECURITY.md).
 
@@ -518,10 +518,12 @@ Every value in this section is a **Proposed default requiring owner confirmation
 | Max output tokens per model call | **Proposed** 4 096 | Bounds response latency, memory, and parse cost; exceeding it yields `finish_reason="length"` |
 | Max output bytes per task (accumulated) | **Proposed** 2 000 000 | Prevents a long task from accumulating unbounded state, logs, or results |
 | Max parallel tool calls | **Proposed** 2 | Tool calls may touch shared resources; concurrency must stay small and explicit |
-| Max concurrent jobs per worker | **Proposed** 4 | Bounded worker concurrency per [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §4; must be tuned against measured CPU/IO, not guessed |
-| Heartbeat interval | **Proposed** 15 s | Short enough to detect a dead worker promptly relative to the lease |
-| Job lease / visibility timeout | **Proposed** 120 s (>= 4x heartbeat) | Tolerates transient stalls and GC pauses without prematurely redelivering a live job |
-| Max claim attempts per job before dead-letter | **Proposed** 5 | Distinguishes "unlucky worker" from "poison job" |
+| Max concurrent jobs per worker | **Built:** 4 job threads (owner decision, 2026-12-21) | Bounded worker concurrency per [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §4; at most 12 database connections per worker process |
+| Heartbeat interval | **Built:** 100 s, a third of the lease (owner decision, 2026-12-21) | Renews well before the lease ends |
+| Job lease / visibility timeout | **Built:** 300 s (owner decision, 2026-12-21) | A dead worker's job is taken again after at most this long |
+| Max claim attempts per job before dead-letter | **Built:** 5 (owner decision, 2026-12-21) | Distinguishes "unlucky worker" from "poison job" |
+| Wait before a failed or deferred job is tried again | **Built:** 30 s, fixed (owner decision, 2026-12-21) | Simple; no growth or jitter |
+| Outbox poll interval | **Built:** 2 s (owner decision, 2026-12-21) | A notification wakes the worker sooner; the poll covers a missed one |
 | Global spend circuit breaker | **Proposed**: per-task cost cap, per-window cost cap, and a step-rate cap; breaker opens when exceeded | Denial-of-wallet protection must exist even when the default adapter costs nothing, so that enabling a paid adapter cannot silently remove the control |
 | Circuit breaker behavior when open | **Proposed**: stop claiming new work; let in-flight tasks reach a checkpoint and pause; surface an operator-visible condition | Failing closed is safer than continuing to spend, but must not corrupt in-flight state |
 
