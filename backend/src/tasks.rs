@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
+use tokio::sync::{Mutex, MutexGuard};
 use uuid::Uuid;
 
 use crate::auth::Principal;
@@ -129,7 +130,7 @@ pub async fn create(
         return Err(ApiError::invalid("prompt must be 1 to 10000 characters."));
     }
 
-    let mut tx = lock_user(&pool, principal.user_id).await?;
+    let (_turn, mut tx) = lock_user(&pool, principal.user_id).await?;
     // ponytail: the first membership is the target; add a selector when users join more workspaces.
     let (workspace, role): (i64, String) = sqlx::query_as(
         "SELECT workspace_id, role FROM workspace_members WHERE user_id = $1 \
@@ -179,7 +180,7 @@ pub async fn retry(
 ) -> Result<(StatusCode, HeaderMap, Json<TaskAccepted>), ApiError> {
     let key = idempotency_key(&headers)?;
     let source = parse(&source, "task_").ok_or(ApiError::NOT_FOUND)?;
-    let mut tx = lock_user(&pool, principal.user_id).await?;
+    let (_turn, mut tx) = lock_user(&pool, principal.user_id).await?;
     // Shared lock: `prune` cannot delete the source before the retry points at it.
     let (task, workspace, role, state, prompt): (i64, i64, String, String, String) = sqlx::query_as(
         "SELECT t.id, t.workspace_id, m.role, t.state, coalesce(t.description, '') FROM tasks t \
@@ -227,14 +228,26 @@ fn idempotency_key(headers: &HeaderMap) -> Result<&str, ApiError> {
         ))
 }
 
+/// A user waits for their turn here, before taking a connection, so their queue cannot
+/// drain the pool for everyone else.
+// ponytail: fixed shards, so two users 256 IDs apart share a turn; a map if that ever shows.
+static TURNS: [Mutex<()>; 256] = [const { Mutex::const_new(()) }; 256];
+
 /// One submission at a time per user, so a concurrent repeat replays and the rate limit holds.
-async fn lock_user(pool: &PgPool, user: i64) -> Result<Transaction<'static, Postgres>, ApiError> {
+/// The database lock is what holds it across processes. Keep the turn until the commit.
+async fn lock_user(
+    pool: &PgPool,
+    user: i64,
+) -> Result<(MutexGuard<'static, ()>, Transaction<'static, Postgres>), ApiError> {
+    let turn = TURNS[user.unsigned_abs() as usize % TURNS.len()]
+        .lock()
+        .await;
     let mut tx = pool.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('submit', $1))")
         .bind(user)
         .execute(&mut *tx)
         .await?;
-    Ok(tx)
+    Ok((turn, tx))
 }
 
 fn accepted(row: &Row) -> TaskAccepted {

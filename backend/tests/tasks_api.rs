@@ -2036,3 +2036,42 @@ async fn only_a_session_of_this_site_can_ask_for_a_code(pool: PgPool) {
     assert_eq!(reply.status(), StatusCode::FORBIDDEN);
     assert_eq!(number(&pool, "SELECT count(*) FROM native_codes").await, 0);
 }
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn one_users_waiting_submissions_leave_the_pool_to_others(pool: PgPool) {
+    use std::time::Duration;
+    let small = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(2)
+        .connect_with((*pool.connect_options()).clone())
+        .await
+        .unwrap();
+    let app = http::router(small);
+    let alice = signed_in(&pool, &app, "alice").await;
+    let bob = signed_in(&pool, &app, "bob").await;
+
+    // Alice's submissions queue behind her lock, held here from outside the small pool.
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('submit', id)) FROM users WHERE username = 'alice'",
+    )
+    .execute(&mut *held)
+    .await
+    .unwrap();
+    let waiting: Vec<_> = (0..4)
+        .map(|n| {
+            let (app, alice) = (app.clone(), alice.clone());
+            tokio::spawn(async move { create(&app, &alice, &format!("k{n}"), "x").await.status })
+        })
+        .collect();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    let list = send(&app, "GET", "/api/v1/tasks", Some(&bob), None, None);
+    let reply = tokio::time::timeout(Duration::from_secs(2), list).await;
+    assert_eq!(reply.expect("bob was kept waiting").status, StatusCode::OK);
+
+    held.rollback().await.unwrap();
+    for submission in waiting {
+        assert_eq!(submission.await.unwrap(), StatusCode::ACCEPTED);
+    }
+}
