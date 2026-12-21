@@ -1,4 +1,4 @@
-//! `devflow-api [serve|migrate|create-user NAME|prune [--apply]|healthcheck]`
+//! `devflow-api [serve|migrate|create-user NAME|prune [--apply]|erase user|task ID [--apply]|healthcheck]`
 use std::error::Error;
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use devflow_api::config::Settings;
 use devflow_api::listener::{DeadlineListener, WRITE_DEADLINE};
-use devflow_api::{auth, db, http, metrics, retention, web};
+use devflow_api::{auth, db, erasure, http, metrics, retention, web};
 
 #[tokio::main]
 async fn main() -> Result<(), String> {
@@ -31,9 +31,10 @@ async fn run(settings: Settings) -> Result<(), Box<dyn Error>> {
         Some("migrate") => Ok(db::MIGRATOR.run(&db::pool(&settings.database_url)?).await?),
         Some("create-user") => create_user(settings).await,
         Some("prune") => prune(settings).await,
+        Some("erase") => erase(settings).await,
         Some("healthcheck") => healthcheck(settings.api_port),
         Some(_) => Err(
-            "usage: devflow-api [serve|migrate|create-user NAME|prune [--apply]|healthcheck]"
+            "usage: devflow-api [serve|migrate|create-user NAME|prune [--apply]|erase user|task ID [--apply]|healthcheck]"
                 .into(),
         ),
     }
@@ -65,6 +66,28 @@ async fn prune(settings: Settings) -> Result<(), Box<dyn Error>> {
     let counts = retention::prune(&pool, &windows, apply, 500).await?;
     let verb = if apply { "pruned" } else { "would prune" };
     for (table, count) in counts {
+        println!("{verb} {table}: {count}");
+    }
+    Ok(())
+}
+
+/// A dry run unless `--apply`.
+async fn erase(settings: Settings) -> Result<(), Box<dyn Error>> {
+    const USAGE: &str = "usage: devflow-api erase user NAME|task ID [--apply]";
+    let args: Vec<String> = std::env::args().skip(2).collect();
+    let (kind, id, apply) = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [kind, id] => (kind, id, false),
+        [kind, id, "--apply"] => (kind, id, true),
+        _ => return Err(USAGE.into()),
+    };
+    let subject = match kind {
+        "user" => erasure::Subject::User(id.into()),
+        "task" => erasure::Subject::Task(id.into()),
+        _ => return Err(USAGE.into()),
+    };
+    let pool = db::pool(&settings.database_url)?;
+    let verb = if apply { "erased" } else { "would erase" };
+    for (table, count) in erasure::erase(&pool, &subject, apply).await? {
         println!("{verb} {table}: {count}");
     }
     Ok(())
