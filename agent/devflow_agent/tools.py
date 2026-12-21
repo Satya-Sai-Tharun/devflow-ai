@@ -24,6 +24,9 @@ TOOLS = {
     "write_file": (("path", "content"), True),
     "run_python": (("path",), True),
 }
+# Reads the workspace's uploaded files. It runs in the worker, not the runner, so it is not in TOOLS.
+SEARCH = "search_files"
+MAX_QUERY_CHARS = 200
 MAX_CONTENT_BYTES = 65_536
 MAX_PATH_CHARS = 200
 MAX_OUTPUT_CHARS = 65_536
@@ -75,11 +78,25 @@ def _check_mcp(tool: str, args: object) -> ToolCall:
     return ToolCall(tool, {"arguments": text})
 
 
-def check(tool: object, args: object, mcp: Collection[str] = ()) -> ToolCall:
+def _check_search(args: object) -> ToolCall:
+    query = args.get("query") if isinstance(args, dict) and set(args) == {"query"} else None
+    if not isinstance(query, str) or not 0 < len(query) <= MAX_QUERY_CHARS:
+        raise Denied(f"{SEARCH} takes a query of 1 to {MAX_QUERY_CHARS} characters")
+    if not query.isprintable():
+        raise Denied("query holds hidden characters")
+    return ToolCall(SEARCH, {"query": query})
+
+
+def check(
+    tool: object, args: object, mcp: Collection[str] = (), *, search: bool = False
+) -> ToolCall:
     """The call, if it is exactly one of the listed tools with exactly its arguments.
 
-    `mcp` names the MCP tools the runner is configured with, each `server.tool`.
+    `mcp` names the MCP tools the runner is configured with, each `server.tool`; `search` says
+    the task's workspace has files to search.
     """
+    if search and tool == SEARCH:
+        return _check_search(args)
     if isinstance(tool, str) and tool in mcp and "." in tool:
         return _check_mcp(tool, args)
     if not isinstance(tool, str) or tool not in TOOLS:
@@ -114,11 +131,15 @@ def check(tool: object, args: object, mcp: Collection[str] = ()) -> ToolCall:
 
 
 def consequential(call: ToolCall) -> bool:
+    if call.tool == SEARCH:
+        return False
     return TOOLS[call.tool][1] if call.tool in TOOLS else True  # every MCP call
 
 
 def describe(call: ToolCall) -> str:
     """One line for events and lists: never file content."""
+    if call.tool == SEARCH:
+        return f"{SEARCH} {call.args['query']}"
     if call.tool not in TOOLS:
         return f"{call.tool} ({len(call.args['arguments'].encode())} bytes)"
     size = f" ({len(call.args['content'].encode())} bytes)" if "content" in call.args else ""

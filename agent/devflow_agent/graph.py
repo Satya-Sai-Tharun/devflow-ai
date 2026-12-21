@@ -17,6 +17,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
 if TYPE_CHECKING:
+    from devflow_agent.files import Files
     from devflow_agent.tools import RunnerClient
 
 LOGGER = logging.getLogger(__name__)
@@ -59,9 +60,18 @@ class Model(Protocol):
     def plan(self, task: str) -> list[Step]: ...
     def execute(self, task: str, step: Step, results: list[str]) -> str: ...
     def act(
-        self, task: str, step: Step, results: list[str], observations: list[str]
+        self,
+        task: str,
+        step: Step,
+        results: list[str],
+        observations: list[str],
+        *,
+        search: bool = False,
     ) -> str | tuple[object, object]:
-        """The step's result, or a tool and its arguments. Only asked when there are tools."""
+        """The step's result, or a tool and its arguments. Only asked when there are tools.
+
+        `search` says the workspace's files can be searched.
+        """
         ...
 
     def answer(self, task: str, results: list[str]) -> str: ...
@@ -87,7 +97,13 @@ class MockModel:
         return f"done: {step.description}"
 
     def act(
-        self, task: str, step: Step, results: list[str], observations: list[str]
+        self,
+        task: str,
+        step: Step,
+        results: list[str],
+        observations: list[str],
+        *,
+        search: bool = False,
     ) -> str | tuple[object, object]:
         return self.execute(task, step, results)
 
@@ -142,6 +158,7 @@ def build_graph(
     max_steps: int = 10,
     max_tokens: int = 40_000,
     tools: "RunnerClient | None" = None,
+    files: "Files | None" = None,
 ):
     # Here, not at the top: tools.py imports this module.
     from devflow_agent import tools as gateway
@@ -182,37 +199,43 @@ def build_graph(
         if step.consequential and not state.get("approved"):
             return _failed("policy_denied")
         done = {"approval": None, "approved": False, "observations": []}
-        if tools is None or step.consequential:
+        task_id = state.get("sandbox", "")
+        search = files is not None and not step.consequential and files.any(task_id)
+        if step.consequential or (tools is None and not search):
             result = model.execute(state["task"], step, results)
             return {**done, "results": [*results, result]}
         observations = state.get("observations", [])
-        action = model.act(state["task"], step, results, observations)
+        # Passed only when it is on, so a model without files is asked as before.
+        offered: dict[str, Any] = {"search": True} if search else {}
+        action = model.act(state["task"], step, results, observations, **offered)
         if isinstance(action, str):
             return {**done, "results": [*results, action]}
         if len(observations) >= MAX_CALLS_PER_STEP:
             return _failed("budget_exhausted")
         if state.get("tool_calls", 0) >= MAX_CALLS_PER_TASK:
             return _failed("budget_exhausted")
-        return request(state, *action)
+        return request(state, search, *action)
 
-    def request(state: State, tool: object, args: object) -> dict[str, Any]:
+    def request(state: State, search: bool, tool: object, args: object) -> dict[str, Any]:
         """Checks what the model asked for; nothing consequential runs from here."""
-        assert tools is not None
         observations = state.get("observations", [])
         counted = {"tool_calls": state.get("tool_calls", 0) + 1, "approval": None}
+        sandbox = () if tools is None else tuple(gateway.TOOLS)
+        ours = (*sandbox, gateway.SEARCH) if search else sandbox
+        # The runner's MCP list is asked for only when the name is none of ours.
+        listed = () if tools is None or tool in ours else tuple(tools.catalogue())
+        name = str(tool) if tool in (*ours, *listed) else "unknown"
         try:
-            # Asked for only when the name is not a sandbox tool.
-            listed = () if tool in gateway.TOOLS else tools.catalogue()
-        except TypeError:  # the model sent something that cannot be a name
-            listed = ()
-        known = isinstance(tool, str) and (tool in gateway.TOOLS or tool in listed)
-        name = str(tool) if known else "unknown"
-        try:
-            call = gateway.check(tool, args, listed)
+            if tools is None and tool != gateway.SEARCH:
+                raise gateway.Denied("no such tool")
+            call = gateway.check(tool, args, listed, search=search)
         except gateway.Denied as denied:
             seen = gateway.wrap(name, f"denied: {denied}")
             record = {"tool": name, "digest": "", "outcome": "denied", "ms": 0}
             return {**counted, "observations": [*observations, seen], "invocations": [record]}
+        if call.tool == gateway.SEARCH:
+            return {**counted, "pending": {"tool": call.tool, "args": call.args}}
+        assert tools is not None
         shown, extra = call.args.get("path") or call.args["arguments"], {}
         if call.tool == "write_file":
             shown += "\n\n" + call.args["content"]
@@ -263,14 +286,19 @@ def build_graph(
         }
 
     def tool(state: State) -> dict[str, Any]:
-        assert tools is not None
         pending = state.get("pending")
         assert pending is not None
         call = gateway.ToolCall(pending["tool"], pending["args"])
         if gateway.consequential(call) and not state.get("approved"):
             return _failed("policy_denied")
         began = time.monotonic()
-        ok, output = tools.run(state.get("sandbox", ""), call, new=not state.get("used_sandbox"))
+        task_id = state.get("sandbox", "")
+        if call.tool == gateway.SEARCH:
+            assert files is not None
+            ok, output = True, files.search(task_id, call.args["query"])
+        else:
+            assert tools is not None
+            ok, output = tools.run(task_id, call, new=not state.get("used_sandbox"))
         record = {
             "tool": call.tool,
             "digest": gateway.digest(call),
@@ -282,14 +310,14 @@ def build_graph(
         if call.tool == "run_python":
             shown = gateway.ToolCall(call.tool, {"path": call.args["path"]})
         said = f"You called {gateway.describe(shown)}."
-        if call.tool not in gateway.TOOLS:
+        if call.tool not in gateway.TOOLS and call.tool != gateway.SEARCH:
             # The size alone would not tell one call from another.
             said += f" Arguments began: {call.args['arguments'][:200].replace('<', '&lt;')}"
         seen = f"{said}\n" + gateway.wrap(call.tool, output if ok else f"error: {output}")
         return {
             "observations": [*state.get("observations", []), seen],
             "pending": None,
-            # An MCP call has its own container and leaves the task's sandbox as it was.
+            # An MCP call and a search leave the task's sandbox as it was.
             "used_sandbox": state.get("used_sandbox", False) or call.tool in gateway.TOOLS,
             "approval": None,
             "approved": False,

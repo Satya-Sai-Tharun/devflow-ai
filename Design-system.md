@@ -25,9 +25,10 @@ Contents: [1 Direction](#1-direction) · [2 UX](#2-ux) · [3 Status language](#3
 | `/` | Task list | Tasks |
 | `/new` | Submit a task | New task |
 | `/task?id=task_…` | Task detail, including approval | none (reached from the list) |
+| `/files` | Upload, list and delete the files tasks can search | Files |
 | `/settings` | Appearance, access tokens, sign out | Settings |
 
-- Desktop (≥ 1024 px): left sidebar with the three items, the brand mark at the top, and sign out at the bottom. Tablet (768 to 1023 px): the sidebar collapses to a 72 px rail with each icon above a short visible label, so nothing depends on a hover tooltip. Mobile (< 768 px): bottom navigation with the same three items, so it stays under the five-item limit.
+- Desktop (≥ 1024 px): left sidebar with the four items, the brand mark at the top, and sign out at the bottom. Tablet (768 to 1023 px): the sidebar collapses to a 72 px rail with each icon above a short visible label, so nothing depends on a hover tooltip. Mobile (< 768 px): bottom navigation with the same four items, so it stays under the five-item limit.
 - The sidebar uses `--sidebar-*` tokens. The active item has a 3 px `--brand-strong` bar on its leading edge plus `--sidebar-accent` fill, so it does not rely on colour alone.
 - Keyboard (desktop only): `Alt + N` opens New task, `Ctrl/⌘ + Enter` submits the prompt, `Esc` closes a dialog, `Ctrl/⌘ + B` collapses the sidebar. Every shortcut uses a modifier, so none fires while typing (WCAG 2.1.4). No shortcut approves, rejects or cancels; those stay deliberate clicks (TM-AI-13).
 - Any `401` sends the user to `/sign-in?next=<path>`. `next` is accepted only when it is a same-origin path starting with `/` and not with `//` or `/\`; otherwise it is dropped (open-redirect guard).

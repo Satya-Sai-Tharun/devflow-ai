@@ -27,6 +27,7 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 
 from devflow_agent.checkpoint import postgres_checkpointer
+from devflow_agent.files import Files
 from devflow_agent.graph import MockModel, Model, Step, build_graph
 from devflow_agent.ollama import OllamaModel
 from devflow_agent.tools import RunnerClient, ToolDown
@@ -653,7 +654,7 @@ def run(url: str, stop: threading.Event) -> None:
         model = model_from_env(os.environ)()
         if tools is not None and isinstance(model, OllamaModel):
             model.catalogue = tools.catalogue
-        graph = build_graph(model, saver, tools=tools)
+        graph = build_graph(model, saver, tools=tools, files=Files(url))
         checked = 0.0
         conn.execute("LISTEN outbox")  # migration 0008 notifies on every new job
         while not stop.is_set():

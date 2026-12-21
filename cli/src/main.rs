@@ -1,6 +1,7 @@
 //! `devflow`: a client of the DevFlow API. It only speaks HTTP and holds no business logic.
-//! Configuration comes from the process environment only; no file is read or written.
-use std::io::{BufRead, BufReader, IsTerminal};
+//! Configuration comes from the process environment only. No file is written, and the only file
+//! read is the one `upload` names.
+use std::io::{BufRead, BufReader, IsTerminal, Read};
 use std::net::IpAddr;
 use std::process::ExitCode;
 use std::time::Duration;
@@ -18,6 +19,9 @@ const USAGE: &str = "usage:
   devflow retry TASK_ID [--key KEY]
   devflow approve|reject TASK_ID APPROVAL_ID [--reason TEXT]
   devflow revoke TOKEN_ID
+  devflow files
+  devflow upload PATH [--name NAME]
+  devflow remove-file FILE_ID
 environment: DEVFLOW_TOKEN (from login), DEVFLOW_API_URL (default http://127.0.0.1:8000)";
 
 fn main() -> ExitCode {
@@ -97,6 +101,21 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 body["reason"] = reason.into();
             }
             api.call("POST", &path, &token()?, &[], Some(body))?
+        }
+        "files" => {
+            let [] = positional(args)?;
+            api.call("GET", "/api/v1/files", &token()?, &[], None)?
+        }
+        "upload" => {
+            let name = take(&mut args, "--name")?;
+            let [path] = positional(args)?;
+            let body = upload(&path, name)?;
+            api.call("POST", "/api/v1/files", &token()?, &[], Some(body))?
+        }
+        "remove-file" => {
+            let [file_id] = positional(args)?;
+            let path = format!("/api/v1/files/{}", id(&file_id)?);
+            api.call("DELETE", &path, &token()?, &[], None)?
         }
         "revoke" => {
             let [token_id] = positional(args)?;
@@ -226,6 +245,30 @@ fn token() -> Result<String, String> {
         .ok()
         .filter(|token| !token.is_empty())
         .ok_or_else(|| "DEVFLOW_TOKEN is not set; create a token with `devflow login`".into())
+}
+
+/// The body for `POST /api/v1/files`: the file's text, under its own name unless given one.
+fn upload(path: &str, name: Option<String>) -> Result<Value, String> {
+    const LIMIT: u64 = 1024 * 1024;
+    let failed = |error: std::io::Error| format!("cannot read the file: {error}");
+    let mut content = Vec::new();
+    // Bounded here too: the path could name something endless.
+    std::fs::File::open(path)
+        .map_err(failed)?
+        .take(LIMIT + 1)
+        .read_to_end(&mut content)
+        .map_err(failed)?;
+    if content.len() as u64 > LIMIT {
+        return Err("the file is over 1 MiB".into());
+    }
+    let content = String::from_utf8(content).map_err(|_| "the file is not UTF-8 text")?;
+    let own = std::path::Path::new(path)
+        .file_name()
+        .and_then(|name| name.to_str());
+    let name = name
+        .or_else(|| own.map(str::to_owned))
+        .ok_or("give the file a name with --name")?;
+    Ok(json!({"name": name, "content": content}))
 }
 
 /// Removes `--name VALUE` from `args`.
@@ -442,6 +485,28 @@ mod tests {
             "{\n  \"summary\": \"a\\u009b31m\\u202eb\\u2066c\\u007fd é\"\n}"
         );
         assert_eq!(serde_json::from_str::<Value>(&out).unwrap(), body);
+    }
+
+    #[test]
+    fn an_upload_is_bounded_utf8_under_its_file_name() {
+        let dir = std::env::temp_dir().join(format!("devflow-{}", random_key()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("notes.md");
+        let path = path.to_str().unwrap();
+        std::fs::write(path, "plum").unwrap();
+        assert_eq!(
+            upload(path, None).unwrap(),
+            json!({"name": "notes.md", "content": "plum"})
+        );
+        assert_eq!(
+            upload(path, Some("docs/a".into())).unwrap()["name"],
+            "docs/a"
+        );
+        std::fs::write(path, [0xff, 0xfe]).unwrap();
+        assert!(upload(path, None).unwrap_err().contains("UTF-8"));
+        std::fs::write(path, vec![b'x'; 1024 * 1024 + 1]).unwrap();
+        assert!(upload(path, None).unwrap_err().contains("1 MiB"));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

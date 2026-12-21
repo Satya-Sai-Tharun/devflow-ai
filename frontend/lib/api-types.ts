@@ -4,6 +4,41 @@
  */
 
 export interface paths {
+    "/api/v1/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the workspace's files by name */
+        get: operations["list_files"];
+        put?: never;
+        /** Upload or replace a text file */
+        post: operations["upload_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a file */
+        delete: operations["delete_file"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/native/codes": {
         parameters: {
             query?: never;
@@ -302,6 +337,9 @@ export interface components {
             code: string;
             code_verifier: string;
         };
+        FileList: {
+            items: components["schemas"]["WorkspaceFile"][];
+        };
         Health: {
             /** @description `ok`, or `degraded` when the database is not ready. */
             status: string;
@@ -317,6 +355,11 @@ export interface components {
             token: string;
             /** @description For revoking it at sign-out. */
             token_id: string;
+        };
+        NewFile: {
+            content: string;
+            /** @description Uploading a name again replaces that file. */
+            name: string;
         };
         NewToken: {
             /** Format: int32 */
@@ -414,6 +457,13 @@ export interface components {
             /** @description `passed` or `failed`. */
             status: string;
         };
+        WorkspaceFile: {
+            created_at: string;
+            file_id: string;
+            name: string;
+            /** Format: int32 */
+            size_bytes: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -423,6 +473,97 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Without their content */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileList"];
+                };
+            };
+            /** @description Refused */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorReply"];
+                };
+            };
+        };
+    };
+    upload_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewFile"];
+            };
+        };
+        responses: {
+            /** @description Stored */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceFile"];
+                };
+            };
+            /** @description Refused */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorReply"];
+                };
+            };
+        };
+    };
+    delete_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Refused */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorReply"];
+                };
+            };
+        };
+    };
     create_native_code: {
         parameters: {
             query?: never;

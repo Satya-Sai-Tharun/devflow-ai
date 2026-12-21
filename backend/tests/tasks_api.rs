@@ -127,6 +127,12 @@ async fn every_task_route_requires_a_session(pool: PgPool) {
             ("DELETE", "/api/v1/session"),
             ("GET", "/api/v1/tokens"),
             ("POST", "/api/v1/tokens"),
+            ("GET", "/api/v1/files"),
+            ("POST", "/api/v1/files"),
+            (
+                "DELETE",
+                "/api/v1/files/file_00000000000000000000000000000000",
+            ),
             (
                 "DELETE",
                 "/api/v1/tokens/token_00000000000000000000000000000000",
@@ -2074,4 +2080,121 @@ async fn one_users_waiting_submissions_leave_the_pool_to_others(pool: PgPool) {
     for submission in waiting {
         assert_eq!(submission.await.unwrap(), StatusCode::ACCEPTED);
     }
+}
+
+async fn upload(app: &Router, cookie: &str, name: &str, content: &str) -> Reply {
+    let body = json!({"name": name, "content": content});
+    send(app, "POST", "/api/v1/files", Some(cookie), None, Some(body)).await
+}
+
+async fn files(app: &Router, cookie: &str) -> Vec<Value> {
+    let reply = send(app, "GET", "/api/v1/files", Some(cookie), None, None).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    reply.body["items"].as_array().unwrap().clone()
+}
+
+async fn chunk_text(pool: &PgPool) -> String {
+    sqlx::query_scalar(
+        "SELECT coalesce(string_agg(body, '' ORDER BY file_id, ordinal), '') FROM file_chunks",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_file_is_stored_replaced_listed_and_deleted(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let alice = signed_in(&pool, &app, "alice").await;
+    let first = upload(&app, &alice, "src/a.md", "old words\n").await;
+    assert_eq!(first.status, StatusCode::CREATED);
+    // Most of a megabyte: far over the body limit of every other route.
+    let big = "word \n".repeat(160_000);
+    let reply = upload(&app, &alice, "big.txt", &big).await;
+    assert_eq!(reply.status, StatusCode::CREATED);
+    let replaced = upload(&app, &alice, "src/a.md", "new words\n").await;
+    assert_eq!(replaced.status, StatusCode::CREATED);
+
+    let listed = files(&app, &alice).await;
+    let names: Vec<&str> = listed.iter().map(|f| f["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["big.txt", "src/a.md"]);
+    assert_eq!(listed[1]["size_bytes"], 10);
+    let text = chunk_text(&pool).await;
+    assert!(text.contains("new words") && !text.contains("old words"));
+
+    for item in &listed {
+        let path = format!("/api/v1/files/{}", item["file_id"].as_str().unwrap());
+        let reply = send(&app, "DELETE", &path, Some(&alice), None, None).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT);
+        let again = send(&app, "DELETE", &path, Some(&alice), None, None).await;
+        assert_eq!(again.status, StatusCode::NOT_FOUND);
+    }
+    assert_eq!(chunk_text(&pool).await, "");
+    let audited: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_events WHERE target_type = 'file' AND payload::text NOT LIKE '%words%'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(audited, 5);
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_file_outside_the_rules_is_refused(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let alice = signed_in(&pool, &app, "alice").await;
+    let long = "x".repeat(201);
+    let over = "x".repeat(1024 * 1024 + 1);
+    for (name, content) in [
+        ("", "a"),
+        (long.as_str(), "a"),
+        ("a\nb", "a"),
+        ("a\u{202e}b", "a"),
+        ("a", ""),
+        ("a", "nul\0"),
+        ("a", over.as_str()),
+    ] {
+        let reply = upload(&app, &alice, name, content).await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{name:?}");
+    }
+    let full = "x".repeat(1024 * 1024);
+    for n in 0..20 {
+        let reply = upload(&app, &alice, &n.to_string(), &full).await;
+        assert_eq!(reply.status, StatusCode::CREATED);
+    }
+    let reply = upload(&app, &alice, "one more", "a").await;
+    assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+    // Replacing does not count the file twice.
+    let reply = upload(&app, &alice, "0", &full).await;
+    assert_eq!(reply.status, StatusCode::CREATED);
+    assert_eq!(files(&app, &alice).await.len(), 20);
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn another_workspaces_files_do_not_exist_and_a_viewer_only_lists(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let alice = signed_in(&pool, &app, "alice").await;
+    let bob = signed_in(&pool, &app, "bob").await;
+    let stored = upload(&app, &alice, "plan.md", "alice only").await;
+    let path = format!("/api/v1/files/{}", stored.body["file_id"].as_str().unwrap());
+    assert!(files(&app, &bob).await.is_empty());
+    let reply = send(&app, "DELETE", &path, Some(&bob), None, None).await;
+    assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    // Bob's own upload of the same name is a different file.
+    let reply = upload(&app, &bob, "plan.md", "bob").await;
+    assert_eq!(reply.status, StatusCode::CREATED);
+    assert!(chunk_text(&pool).await.contains("alice only"));
+
+    sqlx::query("UPDATE workspace_members SET role = 'viewer'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(files(&app, &alice).await.len(), 1);
+    let reply = upload(&app, &alice, "plan.md", "changed").await;
+    assert_eq!(reply.status, StatusCode::FORBIDDEN);
+    let reply = send(&app, "DELETE", &path, Some(&alice), None, None).await;
+    assert_eq!(reply.status, StatusCode::FORBIDDEN);
 }

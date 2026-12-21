@@ -135,6 +135,8 @@ Partly started: a tool gateway, three sandbox tools run by a separate runner, ap
 - Evaluate retrieved context and agent outcomes against repeatable datasets.
 - Track quality, latency, cost, and failure modes.
 
+Built on 2026-12-21: full-text search over uploaded text files, offered to the agent as `search_files` ([design](docs/superpowers/specs/2026-12-21-retrieval-design.md)). The repeatable set in `agent/tests/test_files.py` checks that each of 8 questions finds its file in the top 5 and prints the slowest search (16 ms locally). Not measured: cost, and agent answer quality over a larger set. Owner sign-off is pending.
+
 **Exit:** Evaluation results are reproducible and documented.
 
 ## Milestone 9 — Performance and hardening

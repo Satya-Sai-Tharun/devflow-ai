@@ -6,6 +6,101 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/v1/files": {
+      "get": {
+        "summary": "List the workspace's files by name",
+        "operationId": "list_files",
+        "responses": {
+          "200": {
+            "description": "Without their content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Upload or replace a text file",
+        "operationId": "upload_file",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceFile"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/files/{file_id}": {
+      "delete": {
+        "summary": "Delete a file",
+        "operationId": "delete_file",
+        "parameters": [
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "default": {
+            "description": "Refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/native/codes": {
       "post": {
         "summary": "A one-time code for a native app (session only)",
@@ -930,6 +1025,20 @@
         },
         "additionalProperties": false
       },
+      "FileList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceFile"
+            }
+          }
+        }
+      },
       "Health": {
         "type": "object",
         "required": [
@@ -983,6 +1092,23 @@
             "description": "For revoking it at sign-out."
           }
         }
+      },
+      "NewFile": {
+        "type": "object",
+        "required": [
+          "name",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "Uploading a name again replaces that file."
+          }
+        },
+        "additionalProperties": false
       },
       "NewToken": {
         "type": "object",
@@ -1380,6 +1506,30 @@
           "status": {
             "type": "string",
             "description": "`passed` or `failed`."
+          }
+        }
+      },
+      "WorkspaceFile": {
+        "type": "object",
+        "required": [
+          "file_id",
+          "name",
+          "size_bytes",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       }

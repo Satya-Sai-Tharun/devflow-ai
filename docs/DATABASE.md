@@ -295,6 +295,7 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 - Migration `0005_decisions.sql` adds `approvals.public_id` (external form `appr_<hex>`) and the decision value `superseded`, set when a paused task is cancelled. A cancelled task's open outbox rows are deleted, because `dead_letter` means a failure needing recovery. Cancel and approval lock the task row before writing its events, and the worker does the same.
 - Migration `0006_access_tokens.sql` adds `personal_access_tokens`: a SHA-256 `token_hash`, `scope` `read` or `write`, and `expires_at` after `created_at` and at most 90 days later (CHECK constraints). Revocation sets `revoked_at`; rows are not deleted.
 - Artifacts and tool invocations have no tables.
+- Migration `0015_workspace_files.sql` adds `workspace_files` (workspace, uploader, name, size, digest) and `file_chunks` (whole lines up to about 2,000 characters, with a `simple` `tsvector` and a GIN index). The worker searches them, scoped by the task row's `workspace_id`. `prune` never deletes them by age (owner decision, 2026-12-21).
 
 ### 3.9 Proposed tables conditioned on unresolved decisions
 
@@ -769,7 +770,7 @@ Added by migration `0011` (ADR 0005, ADR 0006): `tasks.answer` (the final answer
 `devflow-api erase user NAME` and `devflow-api erase task ID` are the only erasure path; there is no HTTP endpoint. Each is a dry run unless `--apply`, and runs in one transaction. Design and limits: [`superpowers/specs/2026-12-21-erasure-design.md`](superpowers/specs/2026-12-21-erasure-design.md).
 
 - **Task:** its whole retry chain goes: checkpoint rows, then the `tasks` rows and everything that cascades from them.
-- **User:** their tasks (and others' retries of them) go; the reasons they typed on other people's tasks are cleared; sessions, tokens, sign-in codes, idempotency keys and memberships are deleted; a workspace nobody else uses is deleted and a shared one is renamed; the `users` row is overwritten and deactivated.
+- **User:** their tasks (and others' retries of them) go; the reasons they typed on other people's tasks are cleared; sessions, tokens, sign-in codes, idempotency keys and memberships are deleted; the files they uploaded are deleted, in shared workspaces too; a workspace nobody else uses is deleted with its files and a shared one is renamed; the `users` row is overwritten and deactivated.
 - `audit_events` rows stay. One `erasure.applied` row records the scope, public ID and counts.
 - It refuses while a task in scope is `running`.
 - Migration `0014` lets the `task_events` append-only trigger pass while `devflow.erasure` is set.

@@ -34,14 +34,17 @@ fn every_operation_is_documented_with_its_authentication() {
     assert_eq!(
         found,
         [
+            "delete /api/v1/files/{file_id}",
             "delete /api/v1/session",
             "delete /api/v1/tokens/{token_id}",
+            "get /api/v1/files",
             "get /api/v1/tasks",
             "get /api/v1/tasks/{task_id}",
             "get /api/v1/tasks/{task_id}/events",
             "get /api/v1/tokens",
             "get /healthz open",
             "get /readyz open",
+            "post /api/v1/files",
             "post /api/v1/native/codes",
             "post /api/v1/native/token open",
             "post /api/v1/session open",

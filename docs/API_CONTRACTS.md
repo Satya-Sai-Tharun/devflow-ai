@@ -464,6 +464,18 @@ A disabled user's tokens are `401`. Creating and revoking write `audit_events` r
 
 **Implemented so far** of this section: sign-in, personal access tokens, `POST /api/v1/tasks`, `GET /api/v1/tasks`, `GET /api/v1/tasks/{task_id}`, `POST .../cancel` and `POST .../approval`. The create body accepts only `prompt` (1 to 10000 characters) and requires `Idempotency-Key`; other fields below are rejected. The list accepts `cursor` and `page_size` only; each item carries `prompt_preview` (the first 200 characters) and `result` (`{"verification": {"status"}}` for a completed task whose check is known, else `null`; never the summary); `prompt_preview`, like the snapshot's `prompt`, is `null` for a `viewer` on a task someone else submitted. Any request other than `GET`, `HEAD` or `OPTIONS` that a browser marks as cross-origin is `403 forbidden`. The list response is `Cache-Control: no-store`. The snapshot also carries `prompt` and `terminal_reason` (`null` until the task ends), for readers of the workspace. The snapshot omits `allowed_transitions`. Its `progress` is `{"stage": …}` for a `running` task with a known stage, otherwise `null`. A cancel or approval `reason` is limited to 500 characters, and cancel requires `Content-Type: application/json` even with an empty body so that a cross-origin browser must preflight it (both **Proposed**). No worker opens approval gates yet. The only request rate limit is on submissions (§ 1.9).
 
+### Workspace files (implemented)
+
+Text files that tasks of the workspace can search ([design](superpowers/specs/2026-12-21-retrieval-design.md)). The workspace is the one the caller's tasks go to.
+
+| Method / path | Body | Success | Errors |
+|---|---|---|---|
+| `GET /api/v1/files` | none | `200`, `{"items": [{"file_id": "file_<32 hex>", "name", "size_bytes", "created_at"}]}` by name, never the content | `401`, `403` |
+| `POST /api/v1/files` | `{"name", "content"}`; name 1 to 200 visible characters, content 1 byte to 1 MiB without NUL | `201` with the item; a name already there is replaced | `400` also past 100 files or 20 MiB; `401`; `403` for a viewer or a `read` token; `413`; `415` |
+| `DELETE /api/v1/files/{file_id}` | none | `204` | `401`; `403` as above; `404` for another workspace's or an unknown file |
+
+This route alone accepts a body over 64 KiB. Upload and delete write `audit_events` rows (`file.uploaded`, `file.deleted`) without content.
+
 All five `SPEC.md` endpoints plus one proposed list endpoint. Each entry states its `SPEC.md`
 lineage so an extension is never mistaken for existing agreement.
 

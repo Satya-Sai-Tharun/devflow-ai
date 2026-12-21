@@ -1,6 +1,6 @@
 "use client";
 
-import { ListTodo, Plus, Settings } from "lucide-react";
+import { FileText, ListTodo, Plus, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -9,6 +9,7 @@ import { SignOut } from "./sign-out";
 const ITEMS = [
   { href: "/", label: "Tasks", Icon: ListTodo },
   { href: "/new/", label: "New task", Icon: Plus },
+  { href: "/files/", label: "Files", Icon: FileText },
   { href: "/settings/", label: "Settings", Icon: Settings },
 ];
 

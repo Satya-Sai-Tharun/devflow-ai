@@ -1,6 +1,6 @@
 # Retrieval over uploaded files
 
-**Date:** 2026-12-21 · **Milestone:** 8 · **Status:** Proposed, awaiting owner approval
+**Date:** 2026-12-21 · **Milestone:** 8 · **Status:** approved by the owner and built on 2026-12-21
 
 ## Goal
 
@@ -29,7 +29,8 @@ name of at most 200 characters.
 
 ## Parts
 
-- **API:** `GET /api/v1/files`, `POST /api/v1/files?name=…` (the file is the body),
+- **API:** `GET /api/v1/files`, `POST /api/v1/files` with `{"name", "content"}` (JSON, so the existing media-type check and
+  desktop shell apply unchanged),
   `DELETE /api/v1/files/{file_id}`. The caller's workspace, as for tasks. Upload and delete need
   the `write` scope and a role above viewer. Each writes an audit row without content.
 - **Web and CLI:** a Files page (list, upload, delete); `devflow files`, `devflow upload PATH`,
@@ -46,6 +47,10 @@ Deleting a file removes its chunks at once; a finished task may still quote it u
 pruned or erased. `erase user` also deletes the files that user uploaded, in shared workspaces too,
 as it does their tasks. Workspace removal cascades.
 
+## Retention
+
+`prune` never deletes uploaded files by age (owner decision, 2026-12-21).
+
 ## Evaluation
 
 A fixed set of files and questions under `agent/tests/`: the right file must be in the top 5. The
@@ -55,4 +60,4 @@ test reports how many are and the slowest search.
 
 Limits and each refusal; another workspace's files are never listed, deleted or found; a viewer and
 a read token cannot write; replaced and deleted text is not found again; a file that instructs the
-agent changes no permission; erase and the retention rule.
+agent changes no permission; and erase.

@@ -238,6 +238,15 @@ async fn erase_user(
         let sql = format!("DELETE FROM {table} WHERE user_id = ANY($1)");
         run(conn, counts, table, sql, &users).await?;
     }
+    // What they uploaded, in shared workspaces too; the chunks go with each file.
+    run(
+        conn,
+        counts,
+        "workspace_files",
+        "DELETE FROM workspace_files WHERE uploaded_by = ANY($1)".into(),
+        &users,
+    )
+    .await?;
     // A workspace nobody else uses goes; a shared one keeps the placeholder as owner.
     run(
         conn,

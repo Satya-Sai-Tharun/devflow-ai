@@ -39,7 +39,7 @@ test("every screen fits a 320 px window and has one title", async ({ page }) => 
   await page.getByRole("button", { name: "Start task" }).click();
   await expect(page.getByRole("heading", { name: "Decision needed" })).toBeVisible();
   const task = page.url();
-  for (const path of [task, "/", "/new/", "/settings/"]) {
+  for (const path of [task, "/", "/new/", "/files/", "/settings/"]) {
     await page.goto(path);
     await expect(title(page)).toHaveCount(1);
     await page.waitForLoadState("networkidle").catch(() => {});

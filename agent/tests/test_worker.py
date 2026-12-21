@@ -986,7 +986,15 @@ class Using(MockModel):
     def __init__(self) -> None:
         super().__init__([Step("write it")])
 
-    def act(self, task: str, step: Step, results: list[str], observations: list[str]) -> Any:
+    def act(
+        self,
+        task: str,
+        step: Step,
+        results: list[str],
+        observations: list[str],
+        *,
+        search: bool = False,
+    ) -> Any:
         if not observations:
             return "write_file", {"path": "n.py", "content": "print(1)"}
         return "done"

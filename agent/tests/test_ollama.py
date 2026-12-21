@@ -306,3 +306,15 @@ def test_without_mcp_tools_the_request_is_as_before(fake: Fake) -> None:
     fake.script = [reply('{"tool": "none", "result": "ok"}')]
     model(fake, tools=True).act("t", Step("s"), [], [])
     assert "arguments" not in fake.requests[0]["format"]["properties"]
+
+
+@pytest.mark.parametrize("sandbox", [False, True])
+def test_the_search_tool_is_offered_when_there_are_files(fake: Fake, sandbox: bool) -> None:
+    fake.script = [reply('{"tool": "search_files", "query": "lease"}')]
+    action = model(fake, tools=sandbox).act("t", Step("s"), [], [], search=True)
+    assert action == ("search_files", {"query": "lease"})
+    sent = fake.requests[0]
+    assert "search_files" in sent["messages"][0]["content"]
+    offered = sent["format"]["properties"]["tool"]["enum"]
+    assert "search_files" in offered
+    assert ("write_file" in offered) is sandbox

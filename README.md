@@ -102,6 +102,9 @@ devflow cancel TASK_ID [--reason TEXT]
 devflow retry TASK_ID [--key KEY]                      # a failed task, as a new task
 devflow approve TASK_ID APPROVAL_ID [--reason TEXT]   # or reject
 devflow revoke TOKEN_ID
+devflow files                                          # the workspace's uploaded files
+devflow upload PATH [--name NAME]                      # a UTF-8 text file up to 1 MiB, searchable by tasks
+devflow remove-file FILE_ID
 ```
 
 `login` prints the token once, on standard output; its ID and expiry go to standard error. A failed `submit` names its `Idempotency-Key`; retry with `--key` to avoid a duplicate task.
@@ -110,7 +113,7 @@ devflow revoke TOKEN_ID
 
 The worker in `agent/` runs accepted tasks with the mock model unless `DEVFLOW_MODEL_PROVIDER=ollama` and `DEVFLOW_OLLAMA_MODEL` name a model you have pulled with [Ollama](https://ollama.com) on this machine. Only a local server is accepted; inside Compose the worker reaches it at `host.docker.internal`.
 
-Sandbox tools (ADR 0009) let a task write files and run its own Python in a throwaway container with no network; every write and run waits for your approval. Set `DEVFLOW_RUNNER_TOKEN` to 32 or more random characters, start the runner on this machine from `agent/` with `uv run python -m devflow_agent.runner`, and give the worker the same token and `DEVFLOW_RUNNER_URL` (`http://127.0.0.1:8799`, or `http://host.docker.internal:8799` inside Compose). Pull the image once with `docker pull` and the reference in `agent/devflow_agent/runner.py`. To offer MCP tools as well, set `DEVFLOW_MCP_CONFIG` on the runner to a JSON file in the form the [design](docs/superpowers/specs/2026-12-21-mcp-design.md) shows: each server runs from an image pinned by digest that is already present, with no network, files or secrets, and every call waits for your approval. Restart the runner and the worker after changing the file. Compose runs it as the `worker` service, built from `agent/Dockerfile`. To run it outside Compose instead, after the migration, run it from `agent/` with the same database URL as the API, and stop it with Ctrl+C:
+Sandbox tools (ADR 0009) let a task write files and run its own Python in a throwaway container with no network; every write and run waits for your approval. Set `DEVFLOW_RUNNER_TOKEN` to 32 or more random characters, start the runner on this machine from `agent/` with `uv run python -m devflow_agent.runner`, and give the worker the same token and `DEVFLOW_RUNNER_URL` (`http://127.0.0.1:8799`, or `http://host.docker.internal:8799` inside Compose). Pull the image once with `docker pull` and the reference in `agent/devflow_agent/runner.py`. To offer MCP tools as well, set `DEVFLOW_MCP_CONFIG` on the runner to a JSON file in the form the [design](docs/superpowers/specs/2026-12-21-mcp-design.md) shows: each server runs from an image pinned by digest that is already present, with no network, files or secrets, and every call waits for your approval. Restart the runner and the worker after changing the file. Compose runs it as the `worker` service, built from `agent/Dockerfile`. A workspace's uploaded text files (web Files page or `devflow upload`) are searchable by its tasks through a read-only `search_files` tool, with or without the runner. To run it outside Compose instead, after the migration, run it from `agent/` with the same database URL as the API, and stop it with Ctrl+C:
 
 ```powershell
 Set-Location agent

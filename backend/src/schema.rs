@@ -13,6 +13,19 @@ pub struct Health {
 }
 
 #[derive(Serialize, ToSchema)]
+pub struct WorkspaceFile {
+    pub file_id: String,
+    pub name: String,
+    pub size_bytes: i32,
+    pub created_at: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct FileList {
+    pub items: Vec<WorkspaceFile>,
+}
+
+#[derive(Serialize, ToSchema)]
 pub struct TaskAccepted {
     pub task_id: String,
     pub status: String,

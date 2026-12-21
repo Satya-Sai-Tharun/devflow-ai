@@ -238,3 +238,6 @@ The web app moved to shadcn/ui parts (`docs/superpowers/specs/2026-12-21-shadcn-
 
 ## MCP-001 (2026-12-21)
 MCP tools through the gateway, runner and approval gate (`docs/superpowers/specs/2026-12-21-mcp-design.md`). Local run: 228 agent cases green with a throwaway database and Docker; one end-to-end task with `qwen2.5-coder:7b` made one approved MCP call and then failed verification.
+
+## RETRIEVAL-001 (2026-12-21)
+Workspace files and the `search_files` tool (`docs/superpowers/specs/2026-12-21-retrieval-design.md`): migration 0015, API, CLI, web Files page, agent. Local run: Rust, CLI, 236 agent, 48 web unit and 33 browser tests green; three real `qwen2.5-coder:7b` search tasks completed verified.

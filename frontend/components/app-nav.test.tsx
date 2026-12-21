@@ -8,10 +8,10 @@ vi.mock("next/link", () => ({ default: (props: React.ComponentProps<"a">) => <a 
 
 const current = (html: string) => [...html.matchAll(/<a [^>]*aria-current="page"[^>]*>/g)].map((m) => /href="([^"]*)"/.exec(m[0])![1]);
 
-test("links the three screens and marks only the current one", () => {
+test("links the four screens and marks only the current one", () => {
   path = "/settings/";
   const html = renderToStaticMarkup(<AppNav />);
-  expect([...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1])).toEqual(["/", "/new/", "/settings/"]);
+  expect([...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1])).toEqual(["/", "/new/", "/files/", "/settings/"]);
   expect(current(html)).toEqual(["/settings/"]);
 });
 

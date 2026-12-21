@@ -15,7 +15,7 @@ use utoipa_axum::routes;
 
 use crate::error::ApiError;
 use crate::schema::{ErrorReply, Health};
-use crate::{auth, decisions, error, events, metrics, native, tasks, tokens};
+use crate::{auth, decisions, error, events, files, metrics, native, tasks, tokens};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -55,6 +55,13 @@ fn routes() -> OpenApiRouter<PgPool> {
         .routes(routes!(decisions::cancel))
         .routes(routes!(tasks::retry))
         .routes(routes!(decisions::approve))
+        .routes(routes!(files::delete))
+        // Its own, larger body limit: an upload is a whole file.
+        .merge(
+            OpenApiRouter::new()
+                .routes(routes!(files::list, files::upload))
+                .layer(DefaultBodyLimit::max(files::BODY_LIMIT)),
+        )
 }
 
 pub fn openapi() -> utoipa::openapi::OpenApi {

@@ -207,3 +207,44 @@ async fn a_running_task_or_an_unknown_subject_changes_nothing(pool: PgPool) {
     assert_eq!(count(&pool, "SELECT count(*) FROM audit_events").await, 2);
     assert_eq!(count(&pool, TRACES).await, 2);
 }
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn an_erased_users_files_go_and_their_colleagues_stay(pool: PgPool) {
+    let alice = user(&pool, "alice").await;
+    let bob = user(&pool, "bob").await;
+    // Both in alice's workspace, each with one file there.
+    sqlx::query(
+        "INSERT INTO workspace_members (workspace_id, user_id, role) \
+         SELECT id, $2, 'member' FROM workspaces WHERE owner_id = $1",
+    )
+    .bind(alice)
+    .bind(bob)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (name, uploader) in [("a", alice), ("b", bob)] {
+        sqlx::query(
+            "WITH f AS (INSERT INTO workspace_files (public_id, workspace_id, uploaded_by, name, size_bytes, sha256) \
+             SELECT gen_random_uuid(), id, $2, $3, 1, '' FROM workspaces WHERE owner_id = $1 RETURNING id) \
+             INSERT INTO file_chunks (file_id, ordinal, first_line, body) SELECT id, 1, 1, $3 FROM f",
+        )
+        .bind(alice)
+        .bind(uploader)
+        .bind(name)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    erasure::erase(&pool, &Subject::User("bob".into()), true)
+        .await
+        .unwrap();
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM file_chunks WHERE body = 'b'").await,
+        0
+    );
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM workspace_files").await,
+        1
+    );
+}

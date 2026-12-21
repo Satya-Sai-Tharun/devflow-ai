@@ -43,7 +43,15 @@ class Scripted(MockModel):
         self.actions = actions
         self.seen: list[list[str]] = []
 
-    def act(self, task: str, step: Step, results: list[str], observations: list[str]) -> Any:
+    def act(
+        self,
+        task: str,
+        step: Step,
+        results: list[str],
+        observations: list[str],
+        *,
+        search: bool = False,
+    ) -> Any:
         self.seen.append(observations)
         return self.actions.pop(0) if len(self.actions) > 1 else self.actions[0]
 
