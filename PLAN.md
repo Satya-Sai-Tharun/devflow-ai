@@ -121,7 +121,9 @@ Partly started: the web app in `frontend/` (static export, served by the API) ha
 **Exit:** Dashboard and CLI can observe progress and recover current state after reconnect.
 
 ## Milestone 7 — Tool gateway and MCP
-Partly started: a tool gateway, three sandbox tools run by a separate runner, approval before writes and commands, and tool audit events (ADR 0009). Since 2026-12-21, MCP tools of operator-listed stdio servers, each call in its own locked-down container and approved ([design](docs/superpowers/specs/2026-12-21-mcp-design.md)). Owner sign-off of the milestone is pending.
+**Signed off 2026-12-21** by the owner. No real-model MCP task had completed verification yet.
+
+Built: a tool gateway, three sandbox tools run by a separate runner, approval before writes and commands, and tool audit events (ADR 0009). Since 2026-12-21, MCP tools of operator-listed stdio servers, each call in its own locked-down container and approved ([design](docs/superpowers/specs/2026-12-21-mcp-design.md)).
 
 - Add explicit tool registry/allowlist and adapter contract.
 - Validate inputs and outputs; bound time, output size, concurrency, and permissions.
@@ -131,16 +133,20 @@ Partly started: a tool gateway, three sandbox tools run by a separate runner, ap
 **Exit:** Tool execution is governed and auditable.
 
 ## Milestone 8 — Context/RAG and evaluation
+**Signed off 2026-12-21** by the owner.
+
 - Add retrieval only after source provenance, access filtering, freshness, and deletion behavior are defined.
 - Evaluate retrieved context and agent outcomes against repeatable datasets.
 - Track quality, latency, cost, and failure modes.
 
-Built on 2026-12-21: full-text search over uploaded text files, offered to the agent as `search_files` ([design](docs/superpowers/specs/2026-12-21-retrieval-design.md)). The repeatable set in `agent/tests/test_files.py` checks that each of 8 questions finds its file in the top 5 and prints the slowest search (16 ms locally). Not measured: cost, and agent answer quality over a larger set. Owner sign-off is pending.
+Built on 2026-12-21: full-text search over uploaded text files, offered to the agent as `search_files` ([design](docs/superpowers/specs/2026-12-21-retrieval-design.md)). The repeatable set in `agent/tests/test_files.py` checks that each of 8 questions finds its file in the top 5 and prints the slowest search (16 ms locally). Not measured: cost, and agent answer quality over a larger set.
 
 **Exit:** Evaluation results are reproducible and documented.
 
 ## Milestone 9 — Performance and hardening
-Partly done on 2026-12-21: API, worker, recovery, model timing and web measurements are in `docs/PERFORMANCE.md`. Tool latency and a security and recovery review by the author followed the same day ([review](docs/superpowers/specs/2026-12-21-hardening-review.md)). Not done: an independent review, and owner sign-off.
+**Signed off 2026-12-21** by the owner, with no independent review and no backup restore test.
+
+On 2026-12-21: API, worker, recovery, model timing and web measurements are in `docs/PERFORMANCE.md`. Tool latency and a security and recovery review by the author followed the same day ([review](docs/superpowers/specs/2026-12-21-hardening-review.md)). Not done: an independent review.
 
 - Benchmark API p50/p95/p99 under documented load.
 - Measure queue wait, worker throughput, DB pool utilization, LLM/tool timing, and failure recovery.
