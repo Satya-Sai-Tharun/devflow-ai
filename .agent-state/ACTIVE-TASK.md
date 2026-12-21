@@ -1,5 +1,7 @@
 # Active Task
 
+**As of 2026-12-21:** every task below that says it was merged into `dev` is on `origin/dev`. "Not pushed" and branch names in the entries describe the day they were written.
+
 **Task ID:** DESKTOP-001
 **Status:** Merged into local `dev` on 2026-12-20 (work order); not pushed.
 **Plan:** `docs/superpowers/plans/2026-12-20-desktop-app.md`.

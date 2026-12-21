@@ -1,6 +1,6 @@
 # Current Project State
 
-**Last verified base:** 2026-12-19, `dev` at `9640bd7` (equal to `origin/dev`; CI passed there, run 50448050030). Task retry, the worker recovery fix, security evidence and the task result are merged into local `dev`, not pushed.
+**Last verified base:** 2026-12-19, `dev` at `9640bd7` (equal to `origin/dev`; CI passed there, run 50448050030). Everything merged into `dev` since then, through the Windows desktop app, was on `origin/dev` by 2026-12-21; CI passed there.
 **Product direction:** Owner-approved, including the 2026-12-18 move to Rust and Tauri (ADR 0012) and Python LangGraph orchestration (ADR 0013).
 **Active milestone:** Milestone 1. CI passed on GitHub on 2026-12-19 at `9ef5f7d` (all four jobs).
 **Implementation status:** Rust API with health, session sign-in, personal access tokens, task submit, read, list, cancel and approval, and a task event stream; core tables; lifecycle function. A `devflow` CLI in `cli/`, with `watch`. No app. `agent/` holds a LangGraph graph with a mock adapter, and a worker that runs accepted tasks through it. Since 2026-12-19 an Ollama adapter can replace the mock (ADR 0005), and a completed task then keeps a final answer. With `agent/devflow_agent/runner.py` running, such a task can write and run files in a container after approval (ADR 0009). `frontend/src-tauri/` builds an unsigned Windows app that signs in through the browser (ADR 0012).

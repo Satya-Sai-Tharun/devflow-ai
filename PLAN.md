@@ -41,9 +41,9 @@
 | Deployment topology | [0004](docs/decisions/0004-deployment-topology.md) | **Accepted** | Local dev stack, health/readiness contract | Local-first + CI; separate API and worker processes; Docker Compose for the local database. No production target selected yet |
 | MVP API contract | `docs/API_CONTRACTS.md` §4.1 | **Accepted** | Milestone 3 | `project_id` **removed**; no project entity or project-scoped endpoint in the MVP. Workspace tenancy supplies isolation |
 | Health / readiness | `docs/API_CONTRACTS.md` §9.4 | **Accepted** | Milestone 4 | Public `/healthz` and `/readyz` outside `/api/v1`; readiness reports dependency failure honestly; `/metrics` internal or token-gated |
-| Model provider strategy and spend controls | [0005](docs/decisions/0005-model-provider-strategy.md) | **Proposed — not binding** | Milestone 5 | Hosted-provider permission, concrete spend limits, and the local model/hardware baseline remain open. **Mock remains the default; hosted stays disabled** |
+| Model provider strategy and spend controls | [0005](docs/decisions/0005-model-provider-strategy.md) | **Accepted** | Milestone 5 | Local models through Ollama only; hosted providers stay disabled. **Mock remains the default** |
 | Data retention and privacy | [0006](docs/decisions/0006-data-retention-and-privacy.md) | **Accepted** | Before any content is stored | Windows accepted; no raw prompts or replies; erasure keeps the anonymised decision fact. A manual `devflow-api prune` enforces the windows; `SR-23` is partial (no erasure) |
-| Tool execution sandbox | [0009](docs/decisions/0009-tool-execution-sandbox.md) | **Proposed — not binding** | Milestone 7 | Sandbox implementation, egress rules, approval-required operations, and resource ceilings remain open. **Tool permissions stay server-enforced and absence of an allow rule stays denial** |
+| Tool execution sandbox | [0009](docs/decisions/0009-tool-execution-sandbox.md) | **Accepted** | Milestone 7 | One container per task, no network, approval for writes and commands. **Tool permissions stay server-enforced and absence of an allow rule stays denial** |
 
 **Standing restrictions (ADRs 0005 and 0009):** mock inference is the default for tests and CI; hosted providers are disabled by default; secrets are never logged; tool permissions are server-enforced and absence of an allow rule means denial; **an expired approval permits no action.**
 
@@ -89,7 +89,7 @@ Partly started: session sign-in, personal access tokens, task submit, read, list
 **Exit:** CLI can create/read a task using the same contract as the dashboard.
 
 ## Milestone 4 — Web and native app foundation
-Partly started: the web app in `frontend/` (static export, served by the API) has sign-in, task list, new task, live task, approval, cancel, retry and access-token screens. It uses native elements, not shadcn/ui. No Tauri shell, native sign-in or signing yet.
+Partly started: the web app in `frontend/` (static export, served by the API) has sign-in, task list, new task, live task, approval, cancel, retry and access-token screens. It uses native elements, not shadcn/ui. A Tauri shell with browser sign-in builds an unsigned Windows app (`frontend/src-tauri/`). No macOS, Android or iOS build, and no signing yet.
 
 - Build the Next.js static-export app and configure shadcn/ui using `Design-system.md`.
 - Add the Tauri 2 shell; build and smoke test on Windows 11 and macOS first, then Android and iOS.
@@ -102,7 +102,7 @@ Partly started: the web app in `frontend/` (static export, served by the API) ha
 **Exit:** Core flows work against the shared API contract on web and on each of the four platforms.
 
 ## Milestone 5 — Durable background execution and orchestration
-Partly started: `agent/` has the staged graph with PostgreSQL checkpoints and a mock adapter, and a worker (2026-12-19) that claims outbox rows, runs the graph, pauses at approval gates, expires overdue ones, and honours cancellation. Compose starts the worker. It runs a fixed, **Proposed** number of job threads (4) with a bounded shutdown. A failed task can be retried as a new linked task. Not built: real models. No item below is complete.
+Partly started: `agent/` has the staged graph with PostgreSQL checkpoints and a mock adapter, and a worker (2026-12-19) that claims outbox rows, runs the graph, pauses at approval gates, expires overdue ones, and honours cancellation. Compose starts the worker. It runs a fixed, **Proposed** number of job threads (4) with a bounded shutdown. A failed task can be retried as a new linked task. An Ollama adapter can replace the mock model (ADR 0005). No item below is signed off.
 
 - Choose and document queue, transactional dispatch/outbox, retry, and recovery design.
 - Add worker lifecycle and bounded concurrency.
@@ -121,6 +121,8 @@ Partly started: `GET /api/v1/tasks/{task_id}/events` sends a `task.snapshot` on 
 **Exit:** Dashboard and CLI can observe progress and recover current state after reconnect.
 
 ## Milestone 7 — Tool gateway and MCP
+Partly started: a tool gateway, three sandbox tools run by a separate runner, approval before writes and commands, and tool audit events (ADR 0009). MCP integration is not built.
+
 - Add explicit tool registry/allowlist and adapter contract.
 - Validate inputs and outputs; bound time, output size, concurrency, and permissions.
 - Add sandboxed execution, audit events, and approval gates.
