@@ -60,6 +60,12 @@ pub struct Task {
     /// `null` for a viewer of someone else's task.
     #[schema(required)]
     pub prompt: Option<String>,
+    /// The submitter's Python check; shown to whoever may read the prompt.
+    #[schema(required)]
+    pub check: Option<String>,
+    /// What the check printed, cut at 2000 characters; `null` until it has run.
+    #[schema(required)]
+    pub check_output: Option<String>,
     #[schema(required)]
     pub terminal_reason: Option<String>,
     #[schema(required)]

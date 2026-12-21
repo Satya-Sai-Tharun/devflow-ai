@@ -1,6 +1,6 @@
 //! `devflow`: a client of the DevFlow API. It only speaks HTTP and holds no business logic.
-//! Configuration comes from the process environment only. No file is written, and the only file
-//! read is the one `upload` names.
+//! Configuration comes from the process environment only. No file is written, and the only files
+//! read are the ones `upload` and `submit --check` name.
 use std::io::{BufRead, BufReader, IsTerminal, Read};
 use std::net::IpAddr;
 use std::process::ExitCode;
@@ -11,7 +11,7 @@ use ureq::http::{Request, Uri, header};
 
 const USAGE: &str = "usage:
   devflow login USERNAME [--scope read|write] [--days N]
-  devflow submit PROMPT [--key KEY]
+  devflow submit PROMPT [--check FILE.py] [--key KEY]
   devflow list
   devflow get TASK_ID
   devflow watch TASK_ID
@@ -53,9 +53,13 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         }
         "submit" => {
             let key = take(&mut args, "--key")?.unwrap_or_else(random_key);
+            let check = take(&mut args, "--check")?;
             let [prompt] = positional(args)?;
             let headers = [("Idempotency-Key", key.as_str())];
-            let body = json!({"prompt": prompt});
+            let mut body = json!({"prompt": prompt});
+            if let Some(path) = check {
+                body["check"] = read_text(&path, 16 * 1024, "the check is over 16 KiB")?.into();
+            }
             api.call("POST", "/api/v1/tasks", &token()?, &headers, Some(body))
                 .map_err(|error| {
                     format!("{error} (Idempotency-Key {key}; retry with --key {key})")
@@ -247,21 +251,25 @@ fn token() -> Result<String, String> {
         .ok_or_else(|| "DEVFLOW_TOKEN is not set; create a token with `devflow login`".into())
 }
 
-/// The body for `POST /api/v1/files`: the file's text, under its own name unless given one.
-fn upload(path: &str, name: Option<String>) -> Result<Value, String> {
-    const LIMIT: u64 = 1024 * 1024;
+/// A text file the user named, of at most `limit` bytes.
+fn read_text(path: &str, limit: u64, too_big: &str) -> Result<String, String> {
     let failed = |error: std::io::Error| format!("cannot read the file: {error}");
     let mut content = Vec::new();
     // Bounded here too: the path could name something endless.
     std::fs::File::open(path)
         .map_err(failed)?
-        .take(LIMIT + 1)
+        .take(limit + 1)
         .read_to_end(&mut content)
         .map_err(failed)?;
-    if content.len() as u64 > LIMIT {
-        return Err("the file is over 1 MiB".into());
+    if content.len() as u64 > limit {
+        return Err(too_big.into());
     }
-    let content = String::from_utf8(content).map_err(|_| "the file is not UTF-8 text")?;
+    String::from_utf8(content).map_err(|_| "the file is not UTF-8 text".into())
+}
+
+/// The body for `POST /api/v1/files`: the file's text, under its own name unless given one.
+fn upload(path: &str, name: Option<String>) -> Result<Value, String> {
+    let content = read_text(path, 1024 * 1024, "the file is over 1 MiB")?;
     let own = std::path::Path::new(path)
         .file_name()
         .and_then(|name| name.to_str());

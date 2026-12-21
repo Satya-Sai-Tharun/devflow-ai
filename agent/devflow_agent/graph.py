@@ -25,6 +25,8 @@ LOGGER = logging.getLogger(__name__)
 # Proposed in docs/AGENT_RUNTIME.md section 6.
 MAX_CALLS_PER_STEP = 5
 MAX_CALLS_PER_TASK = 40
+ANSWER_CHARS = 8000  # tasks.answer, migration 0011; the check sees the same text
+CHECK_OUTPUT_CHARS = 2000  # tasks.check_output, migration 0018
 
 
 @dataclass(frozen=True)
@@ -75,15 +77,13 @@ class Model(Protocol):
         ...
 
     def answer(self, task: str, results: list[str]) -> str: ...
-    def verify(self, task: str, answer: str) -> bool: ...
 
 
 class MockModel:
     """Deterministic adapter: no network, no credentials, no side effects."""
 
-    def __init__(self, steps: list[Step], passes: bool = True) -> None:
+    def __init__(self, steps: list[Step]) -> None:
         self.steps = steps
-        self.passes = passes
         self.executed: list[Step] = []
         self.calls: list[Call] = []
 
@@ -110,12 +110,12 @@ class MockModel:
     def answer(self, task: str, results: list[str]) -> str:
         return ""  # nothing to say: the task result stays the report line
 
-    def verify(self, task: str, answer: str) -> bool:
-        return self.passes
-
 
 class State(TypedDict):
     task: str
+    # The submitter's Python check, and what it printed.
+    check: NotRequired[str]
+    check_output: NotRequired[str]
     # Steps are stored as plain dicts so any checkpointer can serialize them.
     steps: NotRequired[list[dict[str, Any]]]
     results: NotRequired[list[str]]
@@ -339,9 +339,28 @@ def build_graph(
         return {"answer": model.answer(state["task"], state.get("results", []))}
 
     def verify(state: State) -> dict[str, Any]:
-        if not model.verify(state["task"], state.get("answer", "")):
-            return _failed("verification_failed")
-        return {"status": "completed", "terminal_reason": "completed_verified"}
+        """Only an executed check verifies (SR-20); with nothing to run, nothing is claimed."""
+        source = state.get("check")
+        if not source or tools is None:
+            return {"status": "completed", "terminal_reason": "completed_partial"}
+        given = {"answer": state.get("answer", "")[:ANSWER_CHARS], "content": source}
+        call = gateway.ToolCall(gateway.CHECK, given)
+        record = {"tool": call.tool, "digest": gateway.digest(call), "outcome": "error", "ms": 0}
+        began = time.monotonic()
+        try:
+            ok, output = tools.run(
+                state.get("sandbox", ""), call, new=not state.get("used_sandbox")
+            )
+        except gateway.ToolDown as down:
+            return {**_failed(down.reason), "invocations": [record]}
+        record["ms"] = int((time.monotonic() - began) * 1000)
+        done: dict[str, Any] = {"status": "completed", "terminal_reason": "completed_verified"}
+        if ok:
+            record["outcome"] = "success"
+        else:
+            done = _failed("verification_failed")
+        output = output.replace("\x00", "")[:CHECK_OUTPUT_CHARS]
+        return {**done, "check_output": output, "invocations": [record]}
 
     def report(state: State) -> dict[str, Any]:
         done = len(state.get("results", []))

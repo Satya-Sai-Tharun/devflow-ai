@@ -1,6 +1,6 @@
 # Verification by executed checks (issue #6, SR-20)
 
-**Status:** Proposed. The owner chose where checks come from and what happens without one on 2026-12-21; the rest awaits approval.
+**Status:** Approved by the owner on 2026-12-21 and built the same day.
 
 ## Why
 

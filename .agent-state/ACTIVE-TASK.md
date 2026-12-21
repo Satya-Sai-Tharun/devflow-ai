@@ -250,3 +250,6 @@ Before promoting `dev`: corrected the state statements in `docs/DEPLOYMENT.md`, 
 
 ## DBROLES-001 (2026-12-21, issue #7)
 Limited database roles (`docs/superpowers/specs/2026-12-21-database-roles-design.md`): migration 0017, `migrate` sets the passwords, Compose `admin` service, restore creates the roles. Local run: the Rust and agent suites under the limited roles and `tools/restore-drill.sh` succeeded; removing one grant made API and worker tests fail.
+
+## VERIFY-001 (2026-12-21, issue #6, SR-20)
+Verification by executed checks (`docs/superpowers/specs/2026-12-21-executed-verification-design.md`): optional `check` on submit (API, CLI, web), migration 0018, run in the task sandbox; the model no longer judges its answer. Local run: Rust, CLI, agent (with Docker), web unit and 34 browser tests passed; documentation validator passed. Real model: 42 of 44 tasks passed their check, 0 wrong ones verified (`docs/PERFORMANCE.md`).

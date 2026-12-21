@@ -205,6 +205,22 @@ async fn the_cli_drives_the_api(pool: PgPool) {
     fails_with(&reused, "conflict_idempotency_key_reuse");
     assert!(text(&reused.stderr).contains("k1"));
 
+    let file = std::env::temp_dir().join(format!("devflow-check-{}.py", std::process::id()));
+    std::fs::write(&file, "assert answer\n").unwrap();
+    let file: &'static str = Box::leak(file.to_str().unwrap().to_owned().into_boxed_str());
+    let checked = json(
+        &run(auth(), "", vec!["submit", "with a check", "--check", file])
+            .await
+            .unwrap(),
+    );
+    let shown = json(&run(auth(), "", vec!["get", id_of(&checked)]).await.unwrap());
+    assert_eq!(shown["check"], "assert answer\n");
+    std::fs::remove_file(file).unwrap();
+    let gone = run(auth(), "", vec!["submit", "x", "--check", file])
+        .await
+        .unwrap();
+    fails_with(&gone, "cannot read the file");
+
     // No worker runs here, so the failure is written directly.
     let lost = id_of(&first);
     sqlx::query(

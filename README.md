@@ -90,11 +90,11 @@ Run `powershell -File tools/validate-docs.ps1` after Markdown changes. It valida
 
 ### Command line client
 
-The `devflow` command in `cli/` uses the same API. Build it with `cargo build --release` in `cli/`. It reads `DEVFLOW_API_URL` (default `http://127.0.0.1:8000`; plain `http` only to a loopback host) and `DEVFLOW_TOKEN`, and reads no file.
+The `devflow` command in `cli/` uses the same API. Build it with `cargo build --release` in `cli/`. It reads `DEVFLOW_API_URL` (default `http://127.0.0.1:8000`; plain `http` only to a loopback host) and `DEVFLOW_TOKEN`, and reads only the files that `upload` and `submit --check` name.
 
 ```powershell
 $env:DEVFLOW_TOKEN = devflow login alice --scope write --days 30   # asks for the password
-devflow submit "Add a health check" [--key KEY]
+devflow submit "Add a health check" [--check check.py] [--key KEY]
 devflow list
 devflow get TASK_ID
 devflow watch TASK_ID                                  # one JSON event per line; exits 0 when the task ends
@@ -106,6 +106,8 @@ devflow files                                          # the workspace's uploade
 devflow upload PATH [--name NAME]                      # a UTF-8 text file up to 1 MiB, searchable by tasks
 devflow remove-file FILE_ID
 ```
+
+A task counts as verified only when you give it a check: Python that runs in the task's sandbox after the agent answers, with the answer in the variable `answer`, and exits without an error (for example `assert "300" in answer`). It needs the sandbox runner. Without a check, or without the runner, the task completes as "not checked".
 
 `login` prints the token once, on standard output; its ID and expiry go to standard error. A failed `submit` names its `Idempotency-Key`; retry with `--key` to avoid a duplicate task.
 

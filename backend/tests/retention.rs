@@ -378,6 +378,13 @@ async fn answers_and_model_calls_age_out(pool: PgPool) {
     let old = seed(&pool, "completed", Some("completed_verified"), Some(200)).await;
     let month = seed(&pool, "completed", Some("completed_verified"), Some(40)).await;
     let recent = seed(&pool, "completed", Some("completed_verified"), Some(10)).await;
+    // A failed check leaves output and no answer.
+    let failed = seed(&pool, "failed", Some("verification_failed"), Some(40)).await;
+    sqlx::query("UPDATE tasks SET check_output = 'o' WHERE id = ANY($1)")
+        .bind([month.id, recent.id, failed.id])
+        .execute(&pool)
+        .await
+        .unwrap();
     for task in [&old, &month, &recent] {
         for sql in [
             "UPDATE tasks SET answer = 'a' WHERE id = $1",
@@ -394,6 +401,13 @@ async fn answers_and_model_calls_age_out(pool: PgPool) {
         .await
         .unwrap();
 
+    let outputs: Vec<i64> =
+        sqlx::query_scalar("SELECT id FROM tasks WHERE check_output IS NOT NULL")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(outputs, [recent.id]);
+
     let left: Vec<(i64, bool, i64)> = sqlx::query_as(
         "SELECT id, answer IS NOT NULL, \
          (SELECT count(*) FROM model_calls m WHERE m.task_id = t.id) FROM tasks t ORDER BY id",
@@ -406,10 +420,11 @@ async fn answers_and_model_calls_age_out(pool: PgPool) {
         [
             (old.id, false, 0),
             (month.id, false, 1),
-            (recent.id, true, 1)
+            (recent.id, true, 1),
+            (failed.id, false, 0)
         ]
     );
-    assert_eq!(get(&done, "outputs.tasks"), 2);
+    assert_eq!(get(&done, "outputs.tasks"), 3);
     assert_eq!(get(&done, "steps.model_calls"), 1);
     assert_eq!(get(&done, "outputs.approvals"), 2);
     let kept: Vec<i64> =

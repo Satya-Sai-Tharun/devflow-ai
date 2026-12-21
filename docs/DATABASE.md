@@ -76,6 +76,8 @@ The designs below are **Proposed** except where migration 0003 implements them (
 | `is_terminal` | `boolean` | no | Default `false`; denormalized for fast non-terminal filtering |
 | `correlation_id` | `text` | yes | `X-Request-ID` of the submission; the worker logs it. Client-chosen, so never used for a decision |
 | `last_error_code` | `text` | yes | Stable machine-readable code; no stack traces or secrets |
+| `check_script` | `text` | yes | The submitter's Python check, at most 16 KiB (migration `0018`) |
+| `check_output` | `text` | yes | What the check printed, at most 2000 characters; cleared by `prune` with the other outputs (migration `0018`) |
 
 #### `terminal_reason` code set
 
@@ -84,10 +86,10 @@ The designs below are **Proposed** except where migration 0003 implements them (
 | Code | Terminal state | Meaning |
 |---|---|---|
 | `completed_verified` | `completed` | Verification passed |
-| `completed_partial` | `completed` | Verification passed partially, honestly recorded as such |
+| `completed_partial` | `completed` | Nothing verified it: no check was run, or (tasks before 2026-12-21) none existed |
 | `approval_rejected` | `failed` | An authorized human declined the gated action |
 | `approval_expired` | `failed` | The decision window closed with no decision. **Permits no action** |
-| `verification_failed` | `failed` | Verification ran and did not pass, with no retry budget left |
+| `verification_failed` | `failed` | The submitter's check ran and did not exit 0 |
 | `retries_exhausted` | `failed` | Bounded retries exhausted |
 | `budget_exhausted` | `failed` | Step, time, token, or cost ceiling reached |
 | `policy_denied` | `failed` | A tool or action was denied by policy and the task could not continue |

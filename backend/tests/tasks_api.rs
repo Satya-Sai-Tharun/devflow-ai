@@ -1522,6 +1522,127 @@ async fn a_result_needs_a_completed_task_and_a_well_formed_event(pool: PgPool) {
     assert_eq!(read(&app, &alice, &task).await["result"], Value::Null);
 }
 
+// ---- the submitter's check ----
+
+async fn create_checked(app: &Router, cookie: &str, key: &str, check: &str) -> Reply {
+    let body = json!({"prompt": "Fix the bug", "check": check});
+    send(
+        app,
+        "POST",
+        "/api/v1/tasks",
+        Some(cookie),
+        Some(key),
+        Some(body),
+    )
+    .await
+}
+
+fn path(reply: &Reply) -> String {
+    format!("/api/v1/tasks/{}", reply.body["task_id"].as_str().unwrap())
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_check_is_stored_and_shown_with_the_task(pool: PgPool) {
+    let app = http::router(as_api(&pool));
+    let alice = signed_in(&pool, &app, "alice").await;
+    let plain = submit(&app, &alice, "k1").await;
+    let body = read(&app, &alice, &plain).await;
+    assert_eq!(
+        (&body["check"], &body["check_output"]),
+        (&Value::Null, &Value::Null)
+    );
+
+    let reply = create_checked(&app, &alice, "k2", "assert answer\n").await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "{}", reply.body);
+    let task = path(&reply);
+    exec(
+        &pool,
+        "UPDATE tasks SET check_output = 'boom' WHERE check_script IS NOT NULL",
+    )
+    .await;
+    let body = read(&app, &alice, &task).await;
+    assert_eq!(body["check"], "assert answer\n");
+    assert_eq!(body["check_output"], "boom");
+
+    // A viewer who cannot read the prompt cannot read the check or its output either.
+    let bob = signed_in(&pool, &app, "bob").await;
+    exec(
+        &pool,
+        "INSERT INTO workspace_members (workspace_id, user_id, role) \
+         SELECT t.workspace_id, u.id, 'viewer' FROM tasks t, users u \
+         WHERE u.username = 'bob' LIMIT 1",
+    )
+    .await;
+    let body = read(&app, &bob, &task).await;
+    assert_eq!(body["prompt"], Value::Null);
+    assert_eq!(
+        (&body["check"], &body["check_output"]),
+        (&Value::Null, &Value::Null)
+    );
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_bad_check_is_refused_and_stores_nothing(pool: PgPool) {
+    let app = http::router(as_api(&pool));
+    let alice = signed_in(&pool, &app, "alice").await;
+    // The limit is in bytes: 8193 two-byte characters are over it.
+    for check in ["", "  \n", "a\u{0}b", &"é".repeat(8193)] {
+        let reply = create_checked(&app, &alice, "k1", check).await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{}", reply.body);
+    }
+    assert_eq!(count(&pool, "tasks").await, 0);
+    let reply = create_checked(&app, &alice, "k1", &"x".repeat(16_384)).await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "{}", reply.body);
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn the_check_is_part_of_what_a_key_stands_for_and_a_retry_keeps_it(pool: PgPool) {
+    let app = http::router(as_api(&pool));
+    let alice = signed_in(&pool, &app, "alice").await;
+    let first = create_checked(&app, &alice, "k1", "assert 1").await;
+    let again = create_checked(&app, &alice, "k1", "assert 1").await;
+    assert_eq!(first.body["task_id"], again.body["task_id"]);
+    for reply in [
+        create_checked(&app, &alice, "k1", "assert 2").await,
+        create(&app, &alice, "k1", "Fix the bug").await,
+    ] {
+        assert_eq!(reply.status, StatusCode::CONFLICT, "{}", reply.body);
+    }
+
+    let task = path(&first);
+    let approval = gate(&pool, &task, "1 hour").await;
+    decide(&app, &alice, &task, &approval, "reject").await;
+    let reply = retry(&app, &alice, &task, Some("r1")).await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "{}", reply.body);
+    assert_eq!(read(&app, &alice, &path(&reply)).await["check"], "assert 1");
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn an_unchecked_result_says_so(pool: PgPool) {
+    let app = http::router(as_api(&pool));
+    let alice = signed_in(&pool, &app, "alice").await;
+    let task = submit(&app, &alice, "k1").await;
+    completed(
+        &pool,
+        &task,
+        json!({"result_summary": "x", "verification_status": "not_run"}),
+    )
+    .await;
+    assert_eq!(
+        read(&app, &alice, &task).await["result"]["verification"],
+        json!({"status": "not_run"})
+    );
+    let list = send(&app, "GET", "/api/v1/tasks", Some(&alice), None, None).await;
+    assert_eq!(
+        list.body["items"][0]["result"],
+        json!({"verification": {"status": "not_run"}})
+    );
+}
+
 // ---- limits ----
 
 #[sqlx::test]

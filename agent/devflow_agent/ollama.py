@@ -69,11 +69,6 @@ _PLAN_SHAPE = {
     },
     "required": ["steps"],
 }
-_VERDICT_SHAPE = {
-    "type": "object",
-    "properties": {"passed": {"type": "boolean"}},
-    "required": ["passed"],
-}
 
 
 class _Failed(Exception):
@@ -129,13 +124,6 @@ def _action(reply: str) -> str | tuple[object, object]:
     names = TOOLS.get(tool, ((), False))[0]
     given = {name: action.get(name, "") for name in names}
     return tool, {k: _clean(v) if isinstance(v, str) else v for k, v in given.items()}
-
-
-def _passed(reply: str) -> bool:
-    passed = json.loads(reply)["passed"]
-    if not isinstance(passed, bool):
-        raise TypeError("passed")
-    return passed
 
 
 class OllamaModel:
@@ -229,15 +217,6 @@ class OllamaModel:
             "Write the final answer to the task for the person who asked."
         )
         return self._ask("answer", prompt, str).strip()
-
-    def verify(self, task: str, answer: str) -> bool:
-        if not answer.strip():
-            return False
-        prompt = (
-            f"Task:\n{task}\n\nEarlier results:\n{json.dumps([answer])}\n\n"
-            'Does that result do the task? Reply as JSON: {"passed": true} or {"passed": false}'
-        )
-        return self._ask("verify", prompt, _passed, _VERDICT_SHAPE)
 
     def _ask[T](
         self,
