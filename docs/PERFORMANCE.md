@@ -105,9 +105,53 @@ Submission throughput with many concurrent clients was not re-measured: `NOTIFY`
 
 Commands, against a throwaway database with one user: `python tools/measure_worker.py submit 1000` before starting `python -m devflow_agent.worker` (drain), or `submit 120 0.5` after it (paced), then `python tools/measure_worker.py report`; `python` is the one in `agent/.venv`, with `TOKEN`, `BASE_URL` and `DEVFLOW_DATABASE_URL` set. Since the submission limit was added, start the API with `DEVFLOW_SUBMIT_LIMIT_PER_MINUTE=1000000` to repeat this or the load test below.
 
+### Milestone 9 run, local, 2026-12-21
+
+Local results from one development machine (Windows 11, AMD Ryzen 7 260, Docker Desktop 29.6.2, PostgreSQL 17 in Docker, database pool 10). The release API and worker ran on the host and k6 in a container, so **these are not comparable with the 2026-12-19 tables**, where the API ran beside the database. One run of each.
+
+| `POST /api/v1/tasks` | Virtual users | Requests/s | p50 | p95 | p99 | Errors |
+|---|---:|---:|---:|---:|---:|---:|
+| One user, before the fix below (60 s) | 10 | 120 | 82 ms | 96 ms | 111 ms | 0 |
+| One user, before the fix below (60 s) | 50 | 110 | 438 ms | 578 ms | 645 ms | 0 |
+| One user, after (30 s) | 10 | 84 | 116 ms | 139 ms | 150 ms | 0 |
+| One user, after (30 s) | 50 | 82 | 597 ms | 679 ms | 711 ms | 0 |
+| 50 users, after (30 s) | 10 | 581 | 17 ms | 20 ms | 24 ms | 0 |
+| 50 users, after (30 s) | 50 | 590 | 83 ms | 99 ms | 109 ms | 0 |
+
+| Read, one user (60 s) | Virtual users | Requests/s | p50 | p95 | p99 |
+|---|---:|---:|---:|---:|---:|
+| `GET /api/v1/tasks/{task_id}` | 10 | 1,481 | 6.4 ms | 8.7 ms | 10.2 ms |
+| `GET /api/v1/tasks/{task_id}` | 50 | 1,452 | 33 ms | 44 ms | 53 ms |
+| `GET /api/v1/tasks` | 10 | 1,292 | 7.1 ms | 10.9 ms | 14.1 ms |
+| `GET /api/v1/tasks` | 50 | 1,352 | 35 ms | 47 ms | 61 ms |
+
+- **One user's submissions run one at a time** (a lock per user, which the rate limit needs), so one user with 50 parallel submissions is outside the 200 ms budget. The default limit is 60 a minute per user; the runs raised it.
+- **Fixed:** each queued submission held a database connection, so one user could take the whole pool. A test showed another user's task list unanswered for 2 s. A user now waits before taking a connection, which costs that one user throughput.
+- Pool: all 10 connections were open in every run; 9 were active while one user submitted before the fix, 0 to 2 during reads.
+
+| Worker (mock model, one process, 4 job threads) | Tasks | Queue wait p50 | p95 | p99 | Run p50 | p95 | Completed per second |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Drain | 1,000 | 26,581 ms | 28,675 ms | 28,985 ms | 86 ms | 111 ms | 37.2 |
+| Paced | 120 | 13 ms | 20 ms | 29 ms | 40 ms | 54 ms | 2.1 (arrival rate) |
+
+- **Failure recovery:** the worker was killed with 4 tasks running and another started at once. All 400 tasks completed; the 4 took about 302 s, the time for their lease to expire.
+- **Real model** (`qwen2.5-coder:7b`, 5 tasks): run p50 39.5 s, max 48 s; 4 completed, 1 failed verification. Median and slowest call: plan 1.4 s and 9.2 s, execute 0.4 s and 5.5 s, answer 0.5 s and 4.1 s, verify 0.2 s and 0.3 s.
+
+| Web app, Chromium 161, 1280×800, API on the same machine | CPU | CPU slowed 4× |
+|---|---:|---:|
+| LCP, task list, median of 5 | 72 ms | 268 ms |
+| LCP, task page, median of 5 | 64 ms | 268 ms |
+| LCP, new task, median of 5 | 28 ms | 76 ms |
+| Worst interaction while typing and submitting | 32 ms | 32 ms |
+| Task list scroll (headless) | 61 frames/s, worst frame 17 ms | the same |
+
+- The interaction figure is one short session, not a field INP. No network delay was simulated.
+- Not measured: tool latency, more than one worker process, stream load, sign-in, a remote server.
+- Commands: `tools/loadtest.js` and `tools/measure_worker.py` as above; the wrapper scripts that started the servers and the browser probe are not in the repository.
+
 ### Web app size (2026-12-19)
 
-`npm run build` in `frontend/` (Windows 11, Node 24, Next 16.5.3): the JavaScript and CSS that a page refers to, including the `nomodule` polyfill, fonts excluded, total 618 kB (192 kB gzipped) for `out/index.html` and 629 kB (196 kB gzipped) for `out/task/index.html`. The empty shell measured 597 kB (186 kB gzipped) by the same rule. The build writes a gzip copy of each text file and the API serves it to clients that accept gzip, so a browser receives the smaller figure; API responses are not compressed. LCP and INP are not measured.
+`npm run build` in `frontend/` (Windows 11, Node 24, Next 16.5.3): the JavaScript and CSS that a page refers to, including the `nomodule` polyfill, fonts excluded, total 618 kB (192 kB gzipped) for `out/index.html` and 629 kB (196 kB gzipped) for `out/task/index.html`. The empty shell measured 597 kB (186 kB gzipped) by the same rule. The build writes a gzip copy of each text file and the API serves it to clients that accept gzip, so a browser receives the smaller figure; API responses are not compressed. LCP and interaction times are in the 2026-12-21 run above.
 
 ### Local models through the workflow, 2026-12-19
 
