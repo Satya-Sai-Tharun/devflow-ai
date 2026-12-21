@@ -121,7 +121,7 @@ Partly started: the web app in `frontend/` (static export, served by the API) ha
 **Exit:** Dashboard and CLI can observe progress and recover current state after reconnect.
 
 ## Milestone 7 — Tool gateway and MCP
-**Signed off 2026-12-21** by the owner. No real-model MCP task had completed verification yet.
+**Signed off 2026-12-21** by the owner. No real-model MCP task had completed verification at sign-off. Later that day two of six did with the right answer; reliability is low ([measurements](docs/PERFORMANCE.md)).
 
 Built: a tool gateway, three sandbox tools run by a separate runner, approval before writes and commands, and tool audit events (ADR 0009). Since 2026-12-21, MCP tools of operator-listed stdio servers, each call in its own locked-down container and approved ([design](docs/superpowers/specs/2026-12-21-mcp-design.md)).
 
@@ -139,7 +139,7 @@ Built: a tool gateway, three sandbox tools run by a separate runner, approval be
 - Evaluate retrieved context and agent outcomes against repeatable datasets.
 - Track quality, latency, cost, and failure modes.
 
-Built on 2026-12-21: full-text search over uploaded text files, offered to the agent as `search_files` ([design](docs/superpowers/specs/2026-12-21-retrieval-design.md)). The repeatable set in `agent/tests/test_files.py` checks that each of 8 questions finds its file in the top 5 and prints the slowest search (16 ms locally). Not measured: cost, and agent answer quality over a larger set.
+Built on 2026-12-21: full-text search over uploaded text files, offered to the agent as `search_files` ([design](docs/superpowers/specs/2026-12-21-retrieval-design.md)). The repeatable set in `agent/tests/test_files.py` checks that each of 8 questions finds its file in the top 5 and prints the slowest search (16 ms locally). Later the same day, 22 whole tasks with two local models measured answer quality, time and tokens (`tools/measure_quality.py`, [measurements](docs/PERFORMANCE.md)).
 
 **Exit:** Evaluation results are reproducible and documented.
 

@@ -183,3 +183,22 @@ Environment: Windows 11 (16 logical CPUs), Docker 29.6.2, PostgreSQL 17 in a con
 
 The first write, which starts the sandbox, took 463 ms. The `docker exec` or `docker run` start dominates the container tools. These are measurements, not budgets; concurrent tool load was not measured.
 
+## Answer quality and cost with a local model, 2026-12-21
+
+Environment: Windows 11, AMD Ryzen 7 260, Ollama on the same machine, PostgreSQL 17 in a container. Workload: 22 whole tasks over 12 small files, each asking the model to search and answer; 18 have an answer in the files and 4 do not. One task at a time (concurrency 1), one run for each model, about 4 minutes each. Command, from `agent/`: `DEVFLOW_DATABASE_URL=<throwaway database> uv run python ../tools/measure_quality.py qwen2.5-coder:7b qwen3:8b`.
+
+| | `qwen2.5-coder:7b` | `qwen3:8b` |
+|---|---|---|
+| Answerable: correct | 18 of 18 | 16 of 18 |
+| Answerable: wrong but passed verification | 0 | 2 |
+| Unanswerable: said it was not there | 4 of 4 | 4 of 4 |
+| Unanswerable: also passed verification | 1 of 4 | 1 of 4 |
+| Time per task, p50 / p95 / max | 10.3 / 15.7 / 17.2 s | 10.8 / 20.2 / 21.6 s |
+| Median model calls, searches | 15, 6 | 15, 2 |
+| Median tokens in, out | 3108, 427 | 3272, 426 |
+
+The run scored one `qwen3:8b` reply ("not explicitly mentioned") as wrong; it is counted as correct above, and the script's pattern was widened. A local model has no price per call, so cost is time and tokens. The files and questions are small and written by the author, so these numbers do not predict quality on real workspaces. Two limits show: a correct "it is not in the files" usually fails verification, and the first model repeats searches that already succeeded.
+
+### Real-model MCP tasks
+
+Six tasks with `qwen2.5-coder:7b` and a stub MCP server, three with each of two prompts, approving every call: 2 completed verified with the right answer, 1 completed verified with a wrong answer, and 3 failed verification. The model often repeated a call that had succeeded, and each repeat asked for approval again.
