@@ -140,7 +140,7 @@ Built on 2026-12-21: full-text search over uploaded text files, offered to the a
 **Exit:** Evaluation results are reproducible and documented.
 
 ## Milestone 9 — Performance and hardening
-Partly done on 2026-12-21: API, worker, recovery, model timing and web measurements are in `docs/PERFORMANCE.md`. Not done: tool latency and the security and recovery review.
+Partly done on 2026-12-21: API, worker, recovery, model timing and web measurements are in `docs/PERFORMANCE.md`. Tool latency and a security and recovery review by the author followed the same day ([review](docs/superpowers/specs/2026-12-21-hardening-review.md)). Not done: an independent review, and owner sign-off.
 
 - Benchmark API p50/p95/p99 under documented load.
 - Measure queue wait, worker throughput, DB pool utilization, LLM/tool timing, and failure recovery.

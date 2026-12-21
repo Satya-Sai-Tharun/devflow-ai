@@ -2152,6 +2152,7 @@ async fn a_file_outside_the_rules_is_refused(pool: PgPool) {
         (long.as_str(), "a"),
         ("a\nb", "a"),
         ("a\u{202e}b", "a"),
+        ("a\u{2028}b", "a"),
         ("a", ""),
         ("a", "nul\0"),
         ("a", over.as_str()),
@@ -2197,4 +2198,22 @@ async fn another_workspaces_files_do_not_exist_and_a_viewer_only_lists(pool: PgP
     assert_eq!(reply.status, StatusCode::FORBIDDEN);
     let reply = send(&app, "DELETE", &path, Some(&alice), None, None).await;
     assert_eq!(reply.status, StatusCode::FORBIDDEN);
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn an_upload_does_not_wait_for_a_task_being_recorded(pool: PgPool) {
+    let app = http::router(pool.clone());
+    let alice = signed_in(&pool, &app, "alice").await;
+    // What a new task's foreign key holds on its workspace until it commits.
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM workspaces FOR KEY SHARE")
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let uploading = upload(&app, &alice, "a.md", "plum");
+    let reply = tokio::time::timeout(std::time::Duration::from_secs(5), uploading)
+        .await
+        .expect("the upload waited for the task's lock");
+    assert_eq!(reply.status, StatusCode::CREATED);
 }

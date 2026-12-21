@@ -174,6 +174,23 @@ except OSError:
     assert left.stdout == ""
 
 
+@pytest.mark.skipif(not docker_ready(), reason="needs Docker and the sandbox image")
+def test_a_container_a_dead_runner_left_is_removed() -> None:
+    subprocess.run(
+        ["docker", "run", "--detach", "--label", mcp.LABEL, runner.IMAGE, "sleep", "300"],
+        capture_output=True,
+        check=True,
+    )
+    mcp.Servers("docker", {}, []).sweep()
+    left = subprocess.run(
+        ["docker", "ps", "--all", "--quiet", "--filter", f"label={mcp.LABEL}"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert left.stdout == ""
+
+
 def serve(server: Any) -> RunnerClient:
     import threading
 

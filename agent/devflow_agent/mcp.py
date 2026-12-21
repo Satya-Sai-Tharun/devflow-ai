@@ -186,6 +186,17 @@ class Servers:
         self.limits = limits
         self.slots = threading.BoundedSemaphore(MAX_AT_ONCE)
 
+    def sweep(self) -> None:
+        """Removes containers a runner that died left behind: nothing else bounds their life."""
+        found = subprocess.run(
+            [self.docker, "ps", "--all", "--quiet", "--filter", f"label={LABEL}"],
+            capture_output=True, text=True, timeout=30, check=True,
+        )  # fmt: skip
+        if ids := found.stdout.split():
+            subprocess.run(
+                [self.docker, "rm", "--force", *ids], capture_output=True, timeout=60, check=True
+            )
+
     def catalogue(self) -> dict[str, str]:
         return {
             f"{name}.{tool}": description

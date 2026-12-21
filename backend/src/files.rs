@@ -45,7 +45,7 @@ async fn membership(conn: &mut PgConnection, user: i64) -> Result<(i64, String),
 /// Characters that hide or reorder a name where it is shown.
 fn hidden(c: char) -> bool {
     c.is_control()
-        || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
+        || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
 }
 
 /// Whole lines up to `CHUNK_CHARS` each, with the number of the first; a longer line is split.
@@ -122,7 +122,7 @@ pub async fn upload(
         return Err(ApiError::FORBIDDEN);
     }
     // One upload at a time per workspace, so two cannot both pass the limits.
-    sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR UPDATE")
+    sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR NO KEY UPDATE")
         .bind(workspace)
         .execute(&mut *tx)
         .await?;

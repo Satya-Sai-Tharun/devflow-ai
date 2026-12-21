@@ -168,3 +168,18 @@ One run of five short text tasks per model through the real workflow graph and t
 - `qwen3:4b` failed three tasks on the token or output caps.
 - The first two often planned the maximum of 10 steps for a small task, which is most of their time.
 - Command: a temporary script calling `build_graph(OllamaModel(url, name), InMemorySaver())` once per task; it is not in the repository. Five tasks are too few for percentiles.
+
+## Tool latency, local, 2026-12-21
+
+Environment: Windows 11 (16 logical CPUs), Docker 29.6.2, PostgreSQL 17 in a container, one caller at a time (concurrency 1), runner and database on the same machine. Command, from `agent/`: `DEVFLOW_DATABASE_URL=<throwaway database> uv run python ../tools/measure_tools.py`. One run, about a minute.
+
+| Operation | Calls | p50 | p95 | Max |
+|---|---|---|---|---|
+| `write_file` | 50 | 222 ms | 240 ms | 254 ms |
+| `read_file` | 50 | 230 ms | 271 ms | 278 ms |
+| `run_python` (one `print`) | 50 | 252 ms | 284 ms | 291 ms |
+| MCP call, a new container each | 30 | 525 ms | 635 ms | 637 ms |
+| `search_files`, 20 MiB workspace, three words | 100 | 34 ms | 88 ms | 89 ms |
+
+The first write, which starts the sandbox, took 463 ms. The `docker exec` or `docker run` start dominates the container tools. These are measurements, not budgets; concurrent tool load was not measured.
+

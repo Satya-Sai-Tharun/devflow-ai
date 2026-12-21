@@ -267,6 +267,10 @@ def main() -> None:
         )
     except ValueError as error:
         raise SystemExit(str(error)) from None
+    try:
+        server.mcp.sweep()  # type: ignore[attr-defined]
+    except (OSError, subprocess.SubprocessError) as error:
+        LOGGER.warning("could not look for old MCP containers (%s)", type(error).__name__)
     LOGGER.info("sandbox runner on 127.0.0.1:%s", port)
     try:
         server.serve_forever()

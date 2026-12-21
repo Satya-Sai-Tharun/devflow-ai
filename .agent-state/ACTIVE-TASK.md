@@ -241,3 +241,6 @@ MCP tools through the gateway, runner and approval gate (`docs/superpowers/specs
 
 ## RETRIEVAL-001 (2026-12-21)
 Workspace files and the `search_files` tool (`docs/superpowers/specs/2026-12-21-retrieval-design.md`): migration 0015, API, CLI, web Files page, agent. Local run: Rust, CLI, 236 agent, 48 web unit and 33 browser tests green; three real `qwen2.5-coder:7b` search tasks completed verified.
+
+## HARDENING-001 (2026-12-21)
+Tool latency (`docs/PERFORMANCE.md`) and an author review with three fixes (`docs/superpowers/specs/2026-12-21-hardening-review.md`).
