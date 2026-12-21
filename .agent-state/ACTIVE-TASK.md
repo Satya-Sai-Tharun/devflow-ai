@@ -2,6 +2,14 @@
 
 **As of 2026-12-21:** every task below that says it was merged into `dev` is on `origin/dev`. "Not pushed" and branch names in the entries describe the day they were written.
 
+## ERASURE-001 and SIGNOFF-001 (2026-12-21)
+
+- `devflow-api erase` (SR-23; `docs/superpowers/plans/2026-12-21-erasure.md`). Tests written first and seen to fail to compile.
+- Local, Windows 11, throwaway PostgreSQL 17: `backend/` and `cli/` `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test -- --include-ignored`; `agent/` Ruff, Pyright, `pytest` (197 passed); `frontend/` lint, 48 unit tests, build, typecheck, 29 browser tests; `frontend/src-tauri/` fmt, clippy, tests.
+- One browser test failed first: a dropped stream reads the task again, so the tab under test did not stay stale. The test now holds that read back; a 5 s delay fails without the change and passes with it.
+- Milestones 2, 3, 5 and 6 signed off in `PLAN.md` by reading test names against each bullet, not a line-by-line review of the tests.
+- Not run: `devflow-api erase` by hand against a used database; a separate reviewer.
+
 **Task ID:** DESKTOP-001
 **Status:** Merged into local `dev` on 2026-12-20 (work order); not pushed.
 **Plan:** `docs/superpowers/plans/2026-12-20-desktop-app.md`.

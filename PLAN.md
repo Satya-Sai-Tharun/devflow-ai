@@ -66,25 +66,25 @@
 **Exit:** Reproducible setup and baseline checks.
 
 ## Milestone 2 — Core task domain
-Partly started: the lifecycle transition function (`backend/src/task.rs`) and the core tables (`backend/migrations/0003_core_tasks.sql`) exist. The API submits, reads, lists, cancels, approves and retries tasks, and the worker runs them. A retry is a new task linked to the failed one (owner decision, 2026-12-19).
+**Signed off 2026-12-21** by review against the tests on `dev` (runs: `.agent-state/ACTIVE-TASK.md`, SIGNOFF-001). Evidence: `backend/tests/task.rs`, `backend/tests/tasks_api.rs`, migrations `0003` onwards. The schema gaps were settled by ADR 0015 and the migrations.
 
-- Resolve the schema gaps listed in `docs/reviews/2026-12-18-architecture-gaps.md`.
-- Implement task model and explicit lifecycle transition function.
-- Add task attempts, transition history, timestamps, and stable error semantics.
-- Add unit tests for valid/invalid transitions, terminal states, cancellation, and retry semantics.
-- Select PostgreSQL schema and migration tooling.
+- [x] Resolve the schema gaps listed in `docs/reviews/2026-12-18-architecture-gaps.md`.
+- [x] Implement task model and explicit lifecycle transition function.
+- [x] Add task attempts, transition history, timestamps, and stable error semantics.
+- [x] Add unit tests for valid/invalid transitions, terminal states, cancellation, and retry semantics.
+- [x] Select PostgreSQL schema and migration tooling.
 
 **Exit:** Domain rules are test-covered and independent of web/CLI presentation.
 
 ## Milestone 3 — API contract and Rust CLI
-Partly started: session sign-in, personal access tokens, task submit, read, list, cancel and approval, and the Rust CLI in `cli/`, including `devflow watch`, exist. The web app in `frontend/` uses the same contract, so the exit criterion is met.
+**Signed off 2026-12-21** by review against the tests on `dev` (runs: `.agent-state/ACTIVE-TASK.md`, SIGNOFF-001). Evidence: `backend/tests/tasks_api.rs`, `cli/tests/cli.rs`. Sign-in and tokens are real, not stubs.
 
-- Implement task submission, read, cancellation, and approval API contracts as appropriate.
-- Submission persists task and dispatch intent, then returns `202 Accepted`.
-- Implement CLI commands through the API.
-- Add authentication/authorization stubs only if clearly marked; do not ship unprotected production endpoints.
-- **`ADR 0003` must be Accepted before this milestone starts**, not merely before deployment: the tenancy decision from Milestone 2 determines the authorization predicate on every endpoint here. A stub that returns a fixed principal is acceptable **only** in tests and local development, must be impossible to enable in a deployed configuration, and must be marked in code as a stub with a test asserting it cannot be reached when the real mechanism is configured. Milestone exit criteria must **not** be claimed on the strength of a stub.
-- Add API integration tests.
+- [x] Implement task submission, read, cancellation, and approval API contracts as appropriate.
+- [x] Submission persists task and dispatch intent, then returns `202 Accepted`.
+- [x] Implement CLI commands through the API.
+- [x] Add authentication/authorization stubs only if clearly marked; do not ship unprotected production endpoints.
+- [x] **`ADR 0003` must be Accepted before this milestone starts**, not merely before deployment: the tenancy decision from Milestone 2 determines the authorization predicate on every endpoint here. A stub that returns a fixed principal is acceptable **only** in tests and local development, must be impossible to enable in a deployed configuration, and must be marked in code as a stub with a test asserting it cannot be reached when the real mechanism is configured. Milestone exit criteria must **not** be claimed on the strength of a stub.
+- [x] Add API integration tests.
 
 **Exit:** CLI can create/read a task using the same contract as the dashboard.
 
@@ -102,21 +102,21 @@ Partly started: the web app in `frontend/` (static export, served by the API) ha
 **Exit:** Core flows work against the shared API contract on web and on each of the four platforms.
 
 ## Milestone 5 — Durable background execution and orchestration
-Partly started: `agent/` has the staged graph with PostgreSQL checkpoints and a mock adapter, and a worker (2026-12-19) that claims outbox rows, runs the graph, pauses at approval gates, expires overdue ones, and honours cancellation. Compose starts the worker. It runs a fixed, **Proposed** number of job threads (4) with a bounded shutdown. A failed task can be retried as a new linked task. An Ollama adapter can replace the mock model (ADR 0005). No item below is signed off.
+**Signed off 2026-12-21** by review against the tests on `dev` (runs: `.agent-state/ACTIVE-TASK.md`, SIGNOFF-001). Evidence: `agent/tests/`, ADR 0002. Job thread count, lease, poll and backoff values are still **Proposed**.
 
-- Choose and document queue, transactional dispatch/outbox, retry, and recovery design.
-- Add worker lifecycle and bounded concurrency.
-- Implement minimal checkpointed stages: plan, execute placeholder/safe adapter, verify, report.
-- Add timeout, cancellation, idempotency, retry, failure, and restart tests.
+- [x] Choose and document queue, transactional dispatch/outbox, retry, and recovery design.
+- [x] Add worker lifecycle and bounded concurrency.
+- [x] Implement minimal checkpointed stages: plan, execute placeholder/safe adapter, verify, report.
+- [x] Add timeout, cancellation, idempotency, retry, failure, and restart tests.
 
 **Exit:** API submission is decoupled from graph execution and worker recovery behavior is tested.
 
 ## Milestone 6 — SSE and human approval
-Partly started: `GET /api/v1/tasks/{task_id}/events` sends a `task.snapshot` on connect, replays and polls stored events with re-authorization, resumes from the `Last-Event-ID` header or a `last_event_id` query parameter, and caps open streams per process and per user; `devflow watch` follows it; cancel and approval endpoints exist. A connection whose client stops reading is closed after 30 s of a blocked write. The worker records the current stage, sent as `task.progress`; the web app and CLI show it (`docs/API_CONTRACTS.md` § 4.3). No percentage.
+**Signed off 2026-12-21** by review against the tests on `dev` (runs: `.agent-state/ACTIVE-TASK.md`, SIGNOFF-001). Evidence: `backend/tests/tasks_api.rs`, `cli/tests/cli.rs`, `frontend/lib/follow.test.ts`, `frontend/e2e/`. Progress is the current stage, with no percentage.
 
-- Publish task progress and lifecycle events.
-- Add event IDs, reconnect behavior, snapshot reconciliation, and authorization.
-- Implement approval pause/resume and cancellation semantics.
+- [x] Publish task progress and lifecycle events.
+- [x] Add event IDs, reconnect behavior, snapshot reconciliation, and authorization.
+- [x] Implement approval pause/resume and cancellation semantics.
 
 **Exit:** Dashboard and CLI can observe progress and recover current state after reconnect.
 
