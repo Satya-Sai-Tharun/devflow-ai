@@ -19,7 +19,7 @@ from devflow_agent import worker
 from devflow_agent.checkpoint import postgres_checkpointer
 from devflow_agent.graph import Call, MockModel, Step, build_graph
 from devflow_agent.ollama import OllamaModel
-from devflow_agent.tools import ToolBusy
+from devflow_agent.tools import ToolBusy, ToolCall
 from devflow_agent.worker import (
     claim,
     connect,
@@ -160,9 +160,34 @@ class Poison:
     invoke = get_state
 
 
-def work(url: str, conn: psycopg.Connection, model: Any = None, **options: Any) -> bool:
+class Checker:
+    """Stands in for the runner when only the check runs."""
+
+    def __init__(self, passes: bool = True, busy: int = 0) -> None:
+        self.passes = passes
+        self.busy = busy
+        self.ran: list[ToolCall] = []
+
+    def catalogue(self) -> dict[str, str]:
+        return {}
+
+    def run(self, task: str, call: ToolCall, *, new: bool) -> tuple[bool, str]:
+        if self.busy:
+            self.busy -= 1
+            raise ToolBusy
+        self.ran.append(call)
+        return self.passes, "checked"
+
+
+def with_check(conn: psycopg.Connection, task: int, source: str = "assert answer") -> None:
+    conn.execute("UPDATE tasks SET check_script = %s WHERE id = %s", (source, task))
+
+
+def work(
+    url: str, conn: psycopg.Connection, model: Any = None, tools: Any = None, **options: Any
+) -> bool:
     with postgres_checkpointer(limited(url)) as saver:
-        graph = build_graph(model or MockModel([Step("plan the change")]), saver)
+        graph = build_graph(model or MockModel([Step("plan the change")]), saver, tools=tools)
         return run_once(url, conn, graph, "worker-1", **options)
 
 
@@ -173,7 +198,7 @@ def test_a_queued_task_runs_to_completed(url: str, conn: psycopg.Connection) -> 
     state = one(
         conn, "SELECT state, terminal_reason, attempt_count FROM tasks WHERE id = %s", (task,)
     )
-    assert state == ("completed", "completed_verified", 1)
+    assert state == ("completed", "completed_partial", 1)
     attempt = one(
         conn, "SELECT outcome, ended_at IS NOT NULL FROM task_attempts WHERE task_id = %s", (task,)
     )
@@ -869,17 +894,13 @@ class Looking(MockModel):
         self.look()
         return super().answer(task, results)
 
-    def verify(self, task: str, answer: str) -> bool:
-        self.look()
-        return super().verify(task, answer)
-
 
 def test_the_stage_is_stored_while_each_step_runs(url: str, conn: psycopg.Connection) -> None:
     seed(conn)
     model = Looking(url)
     assert work(url, conn, model)
 
-    assert model.seen == ["planning", "executing", "executing", "executing", "verifying"]
+    assert model.seen == ["planning", "executing", "executing", "executing"]
     assert one(conn, "SELECT state, version FROM tasks") == ("completed", 2)
     assert events(conn) == [
         "task.status_changed",
@@ -939,8 +960,8 @@ def test_a_bad_model_setting_is_refused(env: dict[str, str]) -> None:
 
 
 class Speaking(MockModel):
-    def __init__(self, text: str, passes: bool = True) -> None:
-        super().__init__([Step("one")], passes)
+    def __init__(self, text: str) -> None:
+        super().__init__([Step("one")])
         self.text = text
 
     def answer(self, task: str, results: list[str]) -> str:
@@ -960,9 +981,9 @@ def test_a_completed_task_keeps_its_answer(
     assert one(conn, "SELECT answer, answer_truncated FROM tasks") == (stored, cut)
 
 
-def test_a_failed_task_keeps_no_answer_but_its_calls(url: str, conn: psycopg.Connection) -> None:
-    seed(conn)
-    assert work(url, conn, Speaking("hello", passes=False))
+def test_a_failed_check_keeps_no_answer_but_its_calls(url: str, conn: psycopg.Connection) -> None:
+    with_check(conn, seed(conn))
+    assert work(url, conn, Speaking("hello"), tools=Checker(False))
     assert one(conn, "SELECT state, answer FROM tasks") == ("failed", None)
     recorded = one(
         conn,
@@ -1126,3 +1147,59 @@ def test_the_sandbox_of_an_erased_task_is_removed(url: str, conn: psycopg.Connec
     remove_sandboxes(conn, box)  # type: ignore[arg-type]
     assert box.live == [other.hex]
     assert one(conn, "SELECT count(*) FROM erased_sandboxes") == 0
+
+
+# ---- the submitter's check (SR-20) ----
+
+VERDICT = (
+    "SELECT t.state, t.terminal_reason, t.check_output, "
+    "(SELECT payload->>'verification_status' FROM task_events "
+    "WHERE task_id = t.id AND event_type = 'task.completed') FROM tasks t"
+)
+
+
+def test_a_task_without_a_check_is_not_reported_as_checked(
+    url: str, conn: psycopg.Connection
+) -> None:
+    seed(conn)
+    assert work(url, conn, tools=Checker())
+    assert one(conn, VERDICT) == ("completed", "completed_partial", None, "not_run")
+
+
+@pytest.mark.parametrize(
+    ("passes", "expected"),
+    [
+        (True, ("completed", "completed_verified", "checked", "passed")),
+        (False, ("failed", "verification_failed", "checked", None)),
+    ],
+)
+def test_the_check_is_run_and_its_outcome_recorded(
+    url: str, conn: psycopg.Connection, passes: bool, expected: tuple[Any, ...]
+) -> None:
+    with_check(conn, seed(conn))
+    runner = Checker(passes)
+    assert work(url, conn, Speaking("done"), tools=runner)
+    assert one(conn, VERDICT) == expected
+    assert [(c.tool, c.args) for c in runner.ran] == [
+        ("check", {"answer": "done", "content": "assert answer"})
+    ]
+    audit = one(
+        conn,
+        "SELECT payload->>'tool', outcome, payload::text FROM audit_events "
+        "WHERE action = 'tool.invoked'",
+    )
+    assert audit[:2] == ("check", "success" if passes else "error")
+    assert "assert answer" not in audit[2]
+
+
+def test_a_full_runner_puts_the_check_off(url: str, conn: psycopg.Connection) -> None:
+    with_check(conn, seed(conn))
+    runner = Checker(busy=1)
+    assert work(url, conn, tools=runner)
+    assert one(conn, "SELECT state FROM tasks") == "running"
+    conn.execute("UPDATE outbox SET next_attempt_at = now()")
+    assert work(url, conn, tools=runner)
+    assert one(conn, "SELECT state, terminal_reason FROM tasks") == (
+        "completed",
+        "completed_verified",
+    )

@@ -134,7 +134,7 @@ The repository layout and local Compose workflow are developer infrastructure. T
 | **Required tests** | Integration: verification pass and fail both recorded; a task cannot report `completed` in the "verified success" sense without a verification outcome; missing verification is surfaced, not silently treated as success. |
 | **Evidence required** | Integration test output; a sample recorded verification result |
 | **Milestone** | 5 |
-| **Evidence status** | Partial: the graph's verify stage (`test_failed_verification_fails` in `agent/tests/test_graph.py`); mock checks only; the API returns the verification status of a completed task |
+| **Evidence status** | Partial: the submitter's check is run and its outcome recorded (`test_the_check_is_run_and_its_outcome_recorded` in `agent/tests/test_worker.py`, `backend/tests/tasks_api.rs`, `frontend/e2e/task.spec.ts`); one check per task, so no per-check evidence |
 
 ### PR-010 — Tool governance
 
@@ -296,7 +296,7 @@ Statuses below reflect the full security requirements, not just the foundation s
 | SR-17 | Cancellation acceptance represented distinctly from worker-acknowledged `cancelled` | TM-R-02 | 6 | Partial: `cancelling_a_running_task_only_records_the_request` in `backend/tests/tasks_api.rs` |
 | SR-18 | Request size/content-type/shape validated; submission, cancel, approve rate-limited | TM-D-01 | 3 | Partial: 64 KiB body limit (1 MiB for file upload) and unknown fields refused; submissions are limited per user and password checks run at most 4 at once; cancel and approval are not limited |
 | SR-19 | Checkpoints integrity-protected, deserialized via safe typed schemas, policy re-validated on resume | TM-T-02, TM-AI-11 | 5 | Partial: strict deserialization (`test_stored_objects_of_unknown_types_are_not_rebuilt`) and approvals re-read from their own table; checkpoints have no integrity protection |
-| SR-20 | Verification derived only from executed checks; "not run" distinguished from "passed"; runs in sandbox | TM-T-05, TM-AI-07 | 5, 7 | Not started: verification is the model's own verdict on its answer, not an executed check (measured in `docs/PERFORMANCE.md`) |
+| SR-20 | Verification derived only from executed checks; "not run" distinguished from "passed"; runs in sandbox | TM-T-05, TM-AI-07 | 5, 7 | Partial: only the submitter's check verifies, run in the sandbox, and `not_run` is shown as not checked (`agent/tests/test_tool_graph.py`, `test_runner.py`, `test_worker.py`); tasks completed before 2026-12-21 keep the model's verdict, and check adequacy is not judged |
 | SR-21 | Health/readiness endpoints leak no version, host, connection, or configuration detail | TM-I-06 | 3, 4 | Partial - generic `/healthz` and `/readyz` responses have unit and live outage evidence; full security requirement remains open |
 | SR-22 | Least-privilege DB roles per component; no application role can modify or delete audit records | TM-I-05, TM-T-06 | 2 | Partial: limited roles for the API and the worker (migration `0017`, `backend/tests/roles.rs`; the API and worker tests run under them); neither can change the schema, but `prune`, `erase` and `migrate` use the owner account |
 | SR-23 | Retention/deletion defined per artifact class with a working deletion path | TM-I-03 | 1, 9 | Partial: manual `devflow-api prune` (`backend/tests/retention.rs`), `devflow-api erase` (`backend/tests/erasure.rs`) and encrypted backups on demand; old backups and logs are not removed |
@@ -315,9 +315,9 @@ As reviewed on 2026-12-21. `Partial` means some evidence exists, not that the re
 |---|---:|---:|---:|---:|
 | Functional requirements (PR-xxx) | 15 | 0 | 15 | 0 |
 | Non-functional requirements (NFR-xx) | 5 | 0 | 5 | 0 |
-| Security requirements (SR-xx, `docs/THREAT_MODEL.md`) | 25 | 0 | 24 | 1 |
+| Security requirements (SR-xx, `docs/THREAT_MODEL.md`) | 25 | 0 | 25 | 0 |
 
-The one not started is SR-20 (executed verification). No security checklist item in `docs/SECURITY.md` is ticked.
+No security checklist item in `docs/SECURITY.md` is ticked.
 
 ---
 

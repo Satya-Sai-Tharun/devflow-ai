@@ -1,9 +1,9 @@
 const REASONS: Record<string, string> = {
   completed_verified: "Checks passed",
-  completed_partial: "Partly completed",
+  completed_partial: "Completed, not checked",
   approval_rejected: "Approval was rejected",
   approval_expired: "Approval expired before anyone decided",
-  verification_failed: "The agent's checks failed",
+  verification_failed: "The check failed",
   retries_exhausted: "Stopped after repeated errors",
   budget_exhausted: "Ran out of time (30-minute limit)",
   policy_denied: "Stopped by a policy rule",

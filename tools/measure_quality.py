@@ -1,28 +1,36 @@
 """Answer quality and cost of file-search tasks with a local model (Milestone 8).
 
-From `agent/`, with Ollama and a migrated throwaway database:
+From `agent/`, with Ollama, Docker with the sandbox image and a migrated throwaway database:
 
-    DEVFLOW_DATABASE_URL=postgres://... uv run python ../tools/measure_quality.py MODEL...
+    PYTHONPATH=. DEVFLOW_DATABASE_URL=postgres://... uv run python ../tools/measure_quality.py MODEL...
 
 It adds a workspace with a few small files, runs each question as a whole task and leaves the
 rows in the database. A local model costs no money, so cost is reported as tokens and time.
 An answer is correct when it holds the expected text; the last questions have no answer in the
 files, and are correct only when the reply says so.
+
+Each task carries a check for the same pattern, run in the sandbox by the runner, so "verified"
+is the outcome of executed code (SR-20). The check is as good as the pattern: a task that agrees
+with it can still be wrong.
 """
 
 import os
 import re
+import secrets
 import statistics
 import sys
+import threading
 import time
 import uuid
 
 import psycopg
 from langgraph.checkpoint.memory import InMemorySaver
 
+from devflow_agent import runner
 from devflow_agent.files import Files
 from devflow_agent.graph import build_graph
 from devflow_agent.ollama import OllamaModel
+from devflow_agent.tools import RunnerClient
 
 CORPUS = {
     "leases.md": "A worker holds a job for a lease of 300 seconds. The lease is renewed every "
@@ -116,14 +124,26 @@ def main() -> None:
     ollama = os.environ.get("DEVFLOW_OLLAMA_URL", "http://127.0.0.1:11434")
     cases = [(q, re.compile(p, re.IGNORECASE)) for q, p in QUESTIONS]
     cases += [(q, SAYS_NOT_FOUND) for q in UNANSWERABLE]
+    token = secrets.token_hex(32)
+    server = runner.build(("127.0.0.1", 0), token)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    tools = RunnerClient(f"http://127.0.0.1:{server.server_address[1]}", token)
     for name in sys.argv[1:]:
         rows = []
         for question, expected in cases:
             model = OllamaModel(ollama, name)
-            graph = build_graph(model, InMemorySaver(), files=Files(url))
+            graph = build_graph(model, InMemorySaver(), tools=tools, files=Files(url))
+            check = (
+                "import re\n"
+                f"assert re.search({expected.pattern!r}, answer, re.IGNORECASE), 'no match'"
+            )
             began = time.monotonic()
             state = graph.invoke(
-                {"task": f"Search the files and answer: {question}", "sandbox": task},
+                {
+                    "task": f"Search the files and answer: {question}",
+                    "sandbox": task,
+                    "check": check,
+                },
                 {"configurable": {"thread_id": uuid.uuid4().hex}},
             )
             seconds = time.monotonic() - began
@@ -131,7 +151,7 @@ def main() -> None:
             row = {
                 "answerable": expected is not SAYS_NOT_FOUND,
                 "correct": bool(expected.search(answer)),
-                "verified": state["status"] == "completed",
+                "verified": state.get("terminal_reason") == "completed_verified",
                 "searches": state.get("tool_calls", 0),
                 "calls": len(model.calls),
                 "tokens_in": sum(c.input_tokens for c in model.calls),
@@ -162,6 +182,8 @@ def main() -> None:
             f"{statistics.median(r['tokens_out'] for r in rows):.0f} output tokens; "
             f"slowest {times[-1]:.1f} s"
         )
+    tools.remove(task)
+    server.shutdown()
 
 
 if __name__ == "__main__":

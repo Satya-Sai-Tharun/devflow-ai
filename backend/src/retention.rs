@@ -91,7 +91,7 @@ enum Act {
     Delete,
     /// Keeps the step row: that it ran, how long, and how it ended (section 9.5).
     ClearOutputs,
-    /// Keeps the task, drops the model's answer (ADR 0006).
+    /// Keeps the task, drops the model's answer and the check's output (ADR 0006).
     ClearAnswer,
     /// Keeps the decision, drops the content that was shown for it (ADR 0006).
     ClearDetail,
@@ -150,7 +150,11 @@ pub async fn prune(
                     "task_id = ANY($1) AND (outputs_ref IS NOT NULL OR outputs_summary IS NOT NULL)",
                     ClearOutputs,
                 ),
-                ("tasks", "id = ANY($1) AND answer IS NOT NULL", ClearAnswer),
+                (
+                    "tasks",
+                    "id = ANY($1) AND (answer IS NOT NULL OR check_output IS NOT NULL)",
+                    ClearAnswer,
+                ),
                 (
                     "approvals",
                     "task_id = ANY($1) AND detail IS NOT NULL",
@@ -222,7 +226,9 @@ pub async fn prune(
                         "UPDATE {table} SET outputs_ref = NULL, outputs_summary = NULL WHERE {filter}"
                     ),
                     (ClearAnswer, true) => {
-                        format!("UPDATE {table} SET answer = NULL WHERE {filter}")
+                        format!(
+                            "UPDATE {table} SET answer = NULL, check_output = NULL WHERE {filter}"
+                        )
                     }
                     (ClearDetail, true) => {
                         format!("UPDATE {table} SET detail = NULL WHERE {filter}")

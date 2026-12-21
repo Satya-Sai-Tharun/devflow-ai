@@ -176,6 +176,21 @@ export function TaskView({ id, missing }: { id: string; missing: React.ReactNode
           </p>
         </section>
       ) : null}
+      {task.check ? (
+        <Section title="Check">
+          <pre data-testid="check" tabIndex={0} className="max-h-48 overflow-auto font-mono text-sm break-words whitespace-pre-wrap">
+            {clean(task.check)}
+          </pre>
+          {task.check_output ? (
+            <>
+              <h3 className="mt-3 text-sm font-medium">What it printed</h3>
+              <pre data-testid="check-output" tabIndex={0} className="max-h-48 overflow-auto font-mono text-sm break-words whitespace-pre-wrap">
+                {clean(task.check_output)}
+              </pre>
+            </>
+          ) : null}
+        </Section>
+      ) : null}
 
       {actionError ? <ErrorNote error={actionError} /> : null}
       {decided && !task.pending_approval ? (
@@ -245,13 +260,15 @@ const STAGES: Record<string, string> = {
   verifying: "The agent is checking the result.",
 };
 
+const VERDICTS: Record<string, string> = { passed: "Checks passed", not_run: "Completed, not checked" };
+
 function StatePanel({ task, cancelling }: { task: Task; cancelling: boolean }) {
   if (task.status === "completed") {
     if (!task.result) return <Card asChild><p>Result no longer available.</p></Card>;
     return (
       <Card asChild className="space-y-2"><section>
         <h2 className="text-lg font-semibold">Result</h2>
-        <p className="text-sm font-medium">{task.result.verification.status === "passed" ? "Checks passed" : "Checks failed"}</p>
+        <p className="text-sm font-medium">{VERDICTS[task.result.verification.status] ?? "Checks failed"}</p>
         {task.result.truncated ? <p className="text-sm text-warning">The result was cut off at the size limit.</p> : null}
         <AgentText>{task.result.summary}</AgentText>
       </section></Card>

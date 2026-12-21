@@ -27,6 +27,9 @@ TOOLS = {
 # Reads the workspace's uploaded files. It runs in the worker, not the runner, so it is not in TOOLS.
 SEARCH = "search_files"
 MAX_QUERY_CHARS = 200
+# The submitter's check (SR-20). Not in TOOLS: the model cannot ask for it.
+CHECK = "check"
+MAX_CHECK_BYTES = 16_384
 MAX_CONTENT_BYTES = 65_536
 MAX_PATH_CHARS = 200
 MAX_OUTPUT_CHARS = 65_536

@@ -18,7 +18,15 @@ from pathlib import Path
 from typing import Any
 
 from devflow_agent import mcp
-from devflow_agent.tools import MAX_CONTENT_BYTES, MIN_TOKEN_CHARS, Denied, ToolCall, check
+from devflow_agent.tools import (
+    CHECK,
+    MAX_CHECK_BYTES,
+    MAX_CONTENT_BYTES,
+    MIN_TOKEN_CHARS,
+    Denied,
+    ToolCall,
+    check,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -61,6 +69,23 @@ RUN = """
 import sys
 source = sys.stdin.buffer.read().decode("utf-8")
 exec(compile(source, "script", "exec"), {"__name__": "__main__"})
+"""
+
+
+# The submitter's check. Whatever the task left running is stopped first, so it cannot answer
+# for the check; `-I` keeps the files the task wrote from standing in for standard modules.
+CHECKED = """
+import json, os, sys
+keep = {1, os.getpid(), os.getppid()}
+for entry in os.listdir("/proc"):
+    if entry.isdigit() and int(entry) not in keep:
+        try:
+            os.kill(int(entry), 9)
+        except OSError:
+            pass
+given = json.loads(sys.stdin.buffer.read())
+names = {"__name__": "__main__", "answer": given["answer"]}
+exec(compile(given["content"], "check", "exec"), names)
 """
 
 
@@ -132,8 +157,12 @@ class Sandboxes:
 
     def call(self, task: str, call: ToolCall) -> tuple[bool, str]:
         inside = ["timeout", "--signal=KILL", str(CALL_SECONDS), "python"]
-        path = call.args["path"]
-        if call.tool == "read_file":
+        path = call.args.get("path", "")
+        given_text = call.args.get("content", "")
+        if call.tool == CHECK:
+            inside += ["-I", "-c", CHECKED]
+            given_text = json.dumps(call.args)
+        elif call.tool == "read_file":
             inside += ["-I", "-c", FILES, "read", path]
         elif call.tool == "write_file":
             inside += ["-I", "-c", FILES, "write", path]
@@ -141,7 +170,7 @@ class Sandboxes:
             inside += ["-c", RUN]  # the approved source, not whatever the file holds now
         command = [self.docker, "exec", "--interactive", PREFIX + task, *inside]
         with tempfile.TemporaryFile() as given:
-            given.write(call.args.get("content", "").encode("utf-8", "replace"))
+            given.write(given_text.encode("utf-8", "replace"))
             given.seek(0)
             with subprocess.Popen(
                 command, stdin=given, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
@@ -167,6 +196,15 @@ class Sandboxes:
 
 def _checked(tool: object, args: object) -> ToolCall:
     """As the gateway checks it, plus the approved source that run_python carries here."""
+    if tool == CHECK:
+        if (
+            not isinstance(args, dict)
+            or set(args) != {"answer", "content"}
+            or not all(isinstance(value, str) for value in args.values())
+            or len(args["content"].encode("utf-8", "replace")) > MAX_CHECK_BYTES
+        ):
+            raise Denied("a check is its source and the answer")
+        return ToolCall(CHECK, args)
     if tool == "run_python":
         if not isinstance(args, dict) or not isinstance(args.get("content"), str):
             raise Denied("run_python needs the approved source")

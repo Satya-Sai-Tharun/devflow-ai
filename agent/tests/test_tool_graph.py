@@ -17,6 +17,7 @@ class Box:
         self.ran: list[tuple[str, dict[str, str], bool]] = []
         self.down = down
         self.busy = False
+        self.verdict: tuple[bool, str] = (True, "")
         self.mcp: dict[str, str] = {}
 
     def catalogue(self) -> dict[str, str]:
@@ -29,6 +30,8 @@ class Box:
         if self.busy:
             raise ToolBusy
         self.ran.append((call.tool, call.args, new))
+        if call.tool == "check":
+            return self.verdict
         if call.tool == "write_file":
             self.files[call.args["path"]] = call.args["content"]
             return True, "written"
@@ -291,3 +294,76 @@ def test_a_call_whose_reply_was_lost_is_still_recorded() -> None:
     assert [(c["tool"], c["outcome"]) for c in calls] == [("read_file", "error")]
     state = graph.get_state(config).values
     assert (state["status"], state["terminal_reason"]) == ("failed", "retries_exhausted")
+
+
+# ---- the submitter's check ----
+
+
+def checked(box: Box | None, **state: Any) -> Any:
+    graph = build_graph(
+        MockModel([Step("plan the change")]),
+        InMemorySaver(),
+        tools=box,  # type: ignore[arg-type]
+    )
+    config: Any = {"configurable": {"thread_id": "c"}}
+    start: Any = {"task": "t", "sandbox": SANDBOX, **state}
+    return graph.invoke(start, config)
+
+
+@pytest.mark.parametrize(
+    ("verdict", "status", "reason"),
+    [
+        ((True, "fine"), "completed", "completed_verified"),
+        ((False, "AssertionError"), "failed", "verification_failed"),
+    ],
+)
+def test_the_check_decides(verdict: tuple[bool, str], status: str, reason: str) -> None:
+    box = Box()
+    box.verdict = verdict
+    done = checked(box, check="assert answer")
+    assert (done["status"], done["terminal_reason"]) == (status, reason)
+    assert done["check_output"] == verdict[1]
+    assert box.ran == [("check", {"answer": "", "content": "assert answer"}, True)]
+
+
+@pytest.mark.parametrize(("box", "check"), [(Box(), None), (None, "assert answer")])
+def test_nothing_to_run_is_not_checked(box: Box | None, check: str | None) -> None:
+    done = checked(box, **({"check": check} if check else {}))
+    assert (done["status"], done["terminal_reason"]) == ("completed", "completed_partial")
+    assert box is None or box.ran == []
+
+
+def test_a_long_check_output_is_cut() -> None:
+    box = Box()
+    box.verdict = (False, "x" * 3000 + "\x00")
+    assert checked(box, check="assert 0")["check_output"] == "x" * 2000
+
+
+def test_an_unreachable_runner_fails_the_check() -> None:
+    done = checked(Box(down=True), check="pass")
+    assert (done["status"], done["terminal_reason"]) == ("failed", "retries_exhausted")
+
+
+def test_a_busy_runner_leaves_the_check_to_run_again() -> None:
+    box = Box()
+    box.busy = True
+    saver = InMemorySaver()
+    graph = build_graph(MockModel([Step("s")]), saver, tools=box)  # type: ignore[arg-type]
+    config: Any = {"configurable": {"thread_id": "b"}}
+    with pytest.raises(ToolBusy):
+        graph.invoke({"task": "t", "sandbox": SANDBOX, "check": "pass"}, config)
+    box.busy = False
+    assert graph.invoke(None, config)["terminal_reason"] == "completed_verified"
+
+
+def test_the_check_is_audited_without_its_text() -> None:
+    graph = build_graph(MockModel([Step("s")]), InMemorySaver(), tools=Box())  # type: ignore[arg-type]
+    config: Any = {"configurable": {"thread_id": "a"}}
+    updates = graph.stream(
+        {"task": "t", "sandbox": SANDBOX, "check": "assert True"}, config, stream_mode="updates"
+    )
+    (record,) = [
+        r for u in updates for name, v in u.items() if name == "verify" for r in v["invocations"]
+    ]
+    assert (record["tool"], record["outcome"], len(record["digest"])) == ("check", "success", 64)
+    assert "assert True" not in str(record)

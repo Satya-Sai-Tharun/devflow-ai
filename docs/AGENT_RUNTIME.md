@@ -452,6 +452,8 @@ Stage invariants:
 - A stage cannot loop forever: each loop consumes step/retry budget and must terminate in a budget-exhausted failure if the bound is reached.
 - Verification must report what actually ran. `verification_status = "not_run"` or `"skipped"` is an honest outcome and must be surfaced, never silently upgraded to `"passed"` ([`../PRD.md`](../PRD.md) PR-009, [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §10).
 
+**Built (2026-12-21):** `verify` runs only the submitter's `check`, in the task's sandbox through the runner, under the limits of any sandbox call and without an approval. Before it runs, whatever the task left running is stopped, and Python starts with `-I`, so a file the task wrote cannot stand in for a standard module. The variable `answer` holds the final answer (at most 8000 characters). Exit 0 completes the task as `completed_verified`; anything else fails it as `verification_failed`; with no check or no runner it completes as `completed_partial`. A full runner defers the job. The model is not asked whether it succeeded, and `verify` does not loop back to `execute`.
+
 ### 5.3 Stage flow, approval pause, and cancellation exits
 
 ```mermaid

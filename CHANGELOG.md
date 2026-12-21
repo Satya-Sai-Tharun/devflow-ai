@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A task is verified only by a check you attach (`devflow submit --check`, or the field on the New task screen), run in the sandbox. The model no longer judges its own answer; a task without a check completes as "not checked".
 - The API and worker connect as limited database roles; only an on-request `admin` service holds the owner's password. **Upgrading:** add `DEVFLOW_API_DB_PASSWORD` and `DEVFLOW_WORKER_DB_PASSWORD` to `.env`, then run `docker compose run --rm admin devflow-api migrate`.
 
 ## 0.1.0 (2026-12-21)

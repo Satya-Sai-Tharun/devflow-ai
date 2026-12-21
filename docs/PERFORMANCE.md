@@ -199,6 +199,21 @@ Environment: Windows 11, AMD Ryzen 7 260, Ollama on the same machine, PostgreSQL
 
 The run scored one `qwen3:8b` reply ("not explicitly mentioned") as wrong; it is counted as correct above, and the script's pattern was widened. A local model has no price per call, so cost is time and tokens. The files and questions are small and written by the author, so these numbers do not predict quality on real workspaces. Two limits show: a correct "it is not in the files" usually fails verification, and the first model repeats searches that already succeeded.
 
+### With executed checks instead of the model's verdict, 2026-12-21
+
+Same environment, files, questions and concurrency; one run for each model. Each task carried a check for the expected pattern, run in the sandbox (SR-20), so "verified" is a check's exit status. Command, from `agent/`: `PYTHONPATH=. DEVFLOW_DATABASE_URL=<throwaway database> uv run python ../tools/measure_quality.py qwen2.5-coder:7b qwen3:8b`.
+
+| | `qwen2.5-coder:7b` | `qwen3:8b` |
+|---|---|---|
+| Answerable: correct and verified | 17 of 18 | 18 of 18 |
+| Unanswerable: correct and verified | 4 of 4 | 3 of 4 |
+| Wrong but verified | 0 | 0 |
+| Time per task, p50 / p95 / max | 13.5 / 16.0 / 17.8 s | 11.4 / 15.4 / 17.6 s |
+| Median model calls, searches | 16, 7 | 13, 2 |
+| Median tokens in, out | 3740, 529 | 3195, 436 |
+
+Both wrong answers failed their check: one "not found" for a fact that was there, and one invented cloud provider. "Verified" now agrees with "correct" by construction, because the check asks the same question the script scores; the run shows that the check runs and decides, not how good a check a person will write. The correct "not in the files" replies that the model's verdict usually rejected now pass.
+
 ### Real-model MCP tasks
 
 Six tasks with `qwen2.5-coder:7b` and a stub MCP server, three with each of two prompts, approving every call: 2 completed verified with the right answer, 1 completed verified with a wrong answer, and 3 failed verification. The model often repeated a call that had succeeded, and each repeat asked for approval again.
