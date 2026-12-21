@@ -17,6 +17,30 @@ pub fn pool(url: &str) -> Result<PgPool, sqlx::Error> {
         .connect_lazy(url)
 }
 
+/// Lets the limited roles of migration 0017 sign in with these passwords; `None` leaves a role
+/// as it is. The database does the quoting, and neither statement is logged here.
+pub async fn enable_logins(
+    pool: &PgPool,
+    api: Option<&str>,
+    worker: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    for (statement, password) in [
+        ("ALTER ROLE devflow_api LOGIN PASSWORD %L", api),
+        ("ALTER ROLE devflow_worker LOGIN PASSWORD %L", worker),
+    ] {
+        let Some(password) = password else { continue };
+        let alter: String = sqlx::query_scalar("SELECT format($1, $2)")
+            .bind(statement)
+            .bind(password)
+            .fetch_one(pool)
+            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(alter))
+            .execute(pool)
+            .await?;
+    }
+    Ok(())
+}
+
 /// `applied` is (version, succeeded) ordered by version; `expected` is ordered too.
 pub fn migrations_are_current(applied: &[(i64, bool)], expected: &[i64]) -> bool {
     !expected.is_empty()

@@ -20,6 +20,7 @@ The API image also builds the web app and serves it from the same origin (`DEVFL
 ## Database and operations
 
 - Persist PostgreSQL data on durable storage. Before production use, schedule [encrypted backups](#backup-and-restore) and keep a copy off the host.
+- Give the API and the worker their limited roles, `devflow_api` and `devflow_worker` (migration `0017`), and keep the owner's password for `migrate`, `create-user`, `prune`, `erase` and backups.
 - Apply migrations (`devflow-api migrate`) as a controlled one-shot release step, not from each backend replica's startup. Confirm the target environment and backup/rollback plan before migration.
 - Use `/healthz` for process liveness and `/readyz` for database and migration readiness. Restrict operational access as appropriate for the chosen ingress.
 - Collect container logs centrally, redact credentials and sensitive payloads, and define retention and alerting.
@@ -60,16 +61,19 @@ Restore into an empty database. `down -v` permanently deletes the current databa
 ```sh
 docker compose down -v
 docker compose up -d --wait postgres
+docker compose exec -T postgres sh -c 'createuser -U $POSTGRES_USER --no-login devflow_api'
+docker compose exec -T postgres sh -c 'createuser -U $POSTGRES_USER --no-login devflow_worker'
 docker compose cp devflow.dump postgres:/tmp/devflow.dump
 docker compose exec -T postgres sh -c 'pg_restore -U $POSTGRES_USER -d $POSTGRES_DB --exit-on-error /tmp/devflow.dump'
+docker compose run --rm admin devflow-api migrate
 docker compose up -d
 ```
 
-Then check `/readyz`.
+The dump holds what each role may do but not the roles, so they are created first; `migrate` then sets their passwords. Then check `/readyz`.
 
 - A dump holds prompts, results, file contents and credential hashes. Protect it like the database.
 - A restore brings back data erased after the dump was taken, and sessions or tokens revoked after it. Keep a record of erasures and revocations; run `devflow-api erase` again and revoke again.
-- Run `bash tools/restore-drill.sh` to try the procedure on a throwaway stack. It backs up and restores with `tools/backup.sh`, and passed on 2026-12-21 on one Windows machine with a few rows. Typing the passphrase at the prompt, off-host storage, point-in-time recovery, database roles and the time a large database takes were not covered.
+- Run `bash tools/restore-drill.sh` to try the procedure on a throwaway stack. It backs up and restores with `tools/backup.sh`, and passed on 2026-12-21 on one Windows machine with a few rows. Typing the passphrase at the prompt, off-host storage, point-in-time recovery and the time a large database takes were not covered.
 
 ## Native application releases
 

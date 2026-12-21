@@ -8,10 +8,15 @@ export MSYS_NO_PATHCONV=1
 work="$(mktemp -d)"
 project=devflow-restore-drill
 export POSTGRES_DB=devflow POSTGRES_USER=devflow POSTGRES_PASSWORD=drill_only
+export DEVFLOW_API_DB_PASSWORD=drill_api DEVFLOW_WORKER_DB_PASSWORD=drill_worker
 export POSTGRES_PORT=55471 DEVFLOW_API_PORT=58471
 base=http://127.0.0.1:$DEVFLOW_API_PORT
 dc() { docker compose -p "$project" "$@"; }
-cleanup() { dc down -v --rmi local >/dev/null 2>&1 || true; rm -rf "$work"; }
+cleanup() {
+    dc down -v --rmi local >/dev/null 2>&1 || true
+    docker image rm "$project-backend" >/dev/null 2>&1 || true
+    rm -rf "$work"
+}
 trap cleanup EXIT
 sql() { dc exec -T postgres psql -U devflow -d devflow -Atc "$1"; }
 counts() {
@@ -39,8 +44,8 @@ finish_a_task() {
 
 dc build -q
 dc up -d --wait postgres
-dc run --rm backend devflow-api migrate
-echo "correct horse battery" | dc run --rm -T backend devflow-api create-user drill
+dc run --rm admin devflow-api migrate
+echo "correct horse battery" | dc run --rm -T admin devflow-api create-user drill
 dc up -d
 wait_ready
 cookie=$(curl -sf -i -H 'Content-Type: application/json' \
@@ -67,11 +72,13 @@ fi
 bash tools/backup.sh --restore "$dump"
 counts >"$work/after"
 diff "$work/before" "$work/after"
+dc run --rm admin devflow-api migrate
 
 dc up -d
 wait_ready
 [ "$(api "$base/api/v1/files" | json '["items"][0]["name"]')" = plan.md ]
 [ "$(sql "select count(*) from file_chunks where search @@ plainto_tsquery('simple','plum')")" = 1 ]
 finish_a_task after
+[ "$(sql "select count(distinct usename) from pg_stat_activity where usename like 'devflow\\_%'")" = 2 ]
 cat "$work/after"
 echo "PASS: restored, the old token works and a new task completed"

@@ -6,14 +6,14 @@ import sys
 import threading
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 import psycopg
 import pytest
 from psycopg import sql
-from psycopg.conninfo import make_conninfo
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from devflow_agent import worker
 from devflow_agent.checkpoint import postgres_checkpointer
@@ -25,15 +25,41 @@ from devflow_agent.worker import (
     connect,
     lock_task,
     model_from_env,
-    remove_sandboxes,
-    run,
-    run_once,
     runner_from_env,
-    serve,
     start,
-    sweep,
 )
 from tests.test_postgres import URL, needs_database
+
+
+def limited(url: str) -> str:
+    """The URL as the worker has it: connected as its limited database role (issue #7)."""
+    options = conninfo_to_dict(url).get("options", "")
+    return make_conninfo(url, options=f"{options} -c role=devflow_worker")
+
+
+def as_worker(function: Callable[..., Any]) -> Callable[..., Any]:
+    """Runs a worker entry point with every connection it is given or opens limited."""
+
+    def call(*args: Any, **options: Any) -> Any:
+        given = [a for a in args if isinstance(a, psycopg.Connection)]
+        args = tuple(limited(a) if isinstance(a, str) and "search_path" in a else a for a in args)
+        for connection in given:
+            connection.execute("SET ROLE devflow_worker")
+        try:
+            return function(*args, **options)
+        finally:
+            for connection in given:
+                connection.execute("RESET ROLE")
+
+    return call
+
+
+run_once = as_worker(worker.run_once)
+run = as_worker(worker.run)
+serve = as_worker(worker.serve)
+sweep = as_worker(worker.sweep)
+remove_sandboxes = as_worker(worker.remove_sandboxes)
+
 
 MIGRATIONS = Path(__file__).resolve().parents[2] / "backend" / "migrations"
 PROMPT = "secret prompt text"
@@ -135,7 +161,7 @@ class Poison:
 
 
 def work(url: str, conn: psycopg.Connection, model: Any = None, **options: Any) -> bool:
-    with postgres_checkpointer(url) as saver:
+    with postgres_checkpointer(limited(url)) as saver:
         graph = build_graph(model or MockModel([Step("plan the change")]), saver)
         return run_once(url, conn, graph, "worker-1", **options)
 

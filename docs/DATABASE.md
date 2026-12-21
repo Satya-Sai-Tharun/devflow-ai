@@ -297,6 +297,7 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 - Artifacts and tool invocations have no tables.
 - Migration `0015_workspace_files.sql` adds `workspace_files` (workspace, uploader, name, size, digest) and `file_chunks` (whole lines up to about 2,000 characters, with a `simple` `tsvector` and a GIN index). The worker searches them, scoped by the task row's `workspace_id`. `prune` never deletes them by age (owner decision, 2026-12-21).
 - Migration `0016_erased_sandboxes.sql` adds `erased_sandboxes`: the ids of erased tasks, so the worker can remove their containers. It holds no content; a row goes once the container is removed, or after two days.
+- Migration `0017_database_roles.sql` creates the roles `devflow_api` and `devflow_worker` and grants each the table rights its process uses. Neither can change the schema or update or delete `audit_events`, and the worker cannot read users, sessions or tokens. A table added by a later migration must be granted there.
 
 ### 3.9 Proposed tables conditioned on unresolved decisions
 

@@ -17,6 +17,7 @@ services:
       retries: 10
       start_period: 5s
   backend:
+    image: ${COMPOSE_PROJECT_NAME}-backend
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -27,21 +28,14 @@ services:
       DEVFLOW_LOG_FORMAT: ${DEVFLOW_LOG_FORMAT:-text}
       DEVFLOW_API_HOST: 0.0.0.0
       DEVFLOW_API_PORT: 8000
-      DEVFLOW_DATABASE_URL: postgres://${POSTGRES_USER:?Set POSTGRES_USER in .env}@postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      # A limited role (SR-22): it cannot change the schema or rewrite the audit trail.
+      DEVFLOW_DATABASE_URL: postgres://devflow_api@postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env}
       # Outside the URL, so any character works.
-      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      PGPASSWORD: ${DEVFLOW_API_DB_PASSWORD:?Set DEVFLOW_API_DB_PASSWORD in .env}
       # No value: passed through only when set in the shell or .env.
       DEVFLOW_SUBMIT_LIMIT_PER_MINUTE:
       DEVFLOW_STREAM_LIFETIME_SECONDS:
       DEVFLOW_METRICS_TOKEN:
-      DEVFLOW_RETAIN_OUTBOX_DELIVERED_DAYS:
-      DEVFLOW_RETAIN_OUTBOX_DEAD_LETTER_DAYS:
-      DEVFLOW_RETAIN_OUTPUTS_DAYS:
-      DEVFLOW_RETAIN_EVENTS_DAYS:
-      DEVFLOW_RETAIN_STEPS_DAYS:
-      DEVFLOW_RETAIN_TASKS_DAYS:
-      DEVFLOW_RETAIN_AUDIT_DAYS:
-      DEVFLOW_RETAIN_CREDENTIALS_DAYS:
     ports:
       - "127.0.0.1:${DEVFLOW_API_PORT:-8000}:8000"
     depends_on:
@@ -59,8 +53,8 @@ services:
     # Longer than the 30 s the worker waits for running jobs.
     stop_grace_period: 40s
     environment:
-      DEVFLOW_DATABASE_URL: postgres://${POSTGRES_USER:?Set POSTGRES_USER in .env}@postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env}
-      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      DEVFLOW_DATABASE_URL: postgres://devflow_worker@postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      PGPASSWORD: ${DEVFLOW_WORKER_DB_PASSWORD:?Set DEVFLOW_WORKER_DB_PASSWORD in .env}
       DEVFLOW_TASK_DEADLINE_SECONDS:
       DEVFLOW_MODEL_PROVIDER:
       DEVFLOW_OLLAMA_MODEL:
@@ -71,6 +65,32 @@ services:
       DEVFLOW_RUNNER_TOKEN:
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+  # The owner of the database, for migrate, create-user, prune and erase. Started only on request,
+  # so that no long-running service holds the owner's password:
+  #   docker compose run --rm admin devflow-api migrate
+  admin:
+    image: ${COMPOSE_PROJECT_NAME}-backend
+    profiles: [admin]
+    environment:
+      DEVFLOW_ENV: ${DEVFLOW_ENV:-local}
+      DEVFLOW_LOG_LEVEL: ${DEVFLOW_LOG_LEVEL:-INFO}
+      DEVFLOW_LOG_FORMAT: ${DEVFLOW_LOG_FORMAT:-text}
+      DEVFLOW_DATABASE_URL: postgres://${POSTGRES_USER:?Set POSTGRES_USER in .env}@postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      # migrate lets the limited roles sign in with these.
+      DEVFLOW_API_DB_PASSWORD: ${DEVFLOW_API_DB_PASSWORD:?Set DEVFLOW_API_DB_PASSWORD in .env}
+      DEVFLOW_WORKER_DB_PASSWORD: ${DEVFLOW_WORKER_DB_PASSWORD:?Set DEVFLOW_WORKER_DB_PASSWORD in .env}
+      DEVFLOW_RETAIN_OUTBOX_DELIVERED_DAYS:
+      DEVFLOW_RETAIN_OUTBOX_DEAD_LETTER_DAYS:
+      DEVFLOW_RETAIN_OUTPUTS_DAYS:
+      DEVFLOW_RETAIN_EVENTS_DAYS:
+      DEVFLOW_RETAIN_STEPS_DAYS:
+      DEVFLOW_RETAIN_TASKS_DAYS:
+      DEVFLOW_RETAIN_AUDIT_DAYS:
+      DEVFLOW_RETAIN_CREDENTIALS_DAYS:
     depends_on:
       postgres:
         condition: service_healthy
