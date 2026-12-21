@@ -1,10 +1,21 @@
 # 0006. Data retention, privacy, and classification
 
-- **Status:** **Proposed** — required before production; no owner decision recorded
+- **Status:** **Accepted** — approved by the project owner on 2026-12-18, with the open items below
 - **Date:** 2026-10-12
 - **Deciders:** project owner (decision required); agent recommendation
 - **Related requirements:** PR-002, PR-012
 - **Related documents:** `docs/SECURITY.md` § Secrets and data handling, `docs/DATABASE.md` § Retention, `docs/THREAT_MODEL.md`
+
+> **Owner decision (2026-12-18):**
+> 1. The retention windows proposed in `docs/DATABASE.md` §9.2 and §9.5 are accepted: outputs and checkpoints 30 days, `task_events` 90, `task_steps` 180, `task_attempts`, tasks and history 365, `audit_events` 730, delivered outbox rows 7, dead-letter rows 90.
+> 2. Raw prompts and model replies are not retained; store references and digests.
+> 3. On erasure the approval fact survives, anonymised: the event, action, outcome and time stay; the person and the content are removed.
+>
+> **Added 2026-12-19 (owner):** expired or revoked sign-in sessions and access tokens are deleted 30 days after they ended.
+>
+> **Amended 2026-12-19 (owner):** the model's final answer is the task's deliverable, not a raw reply: at most 8000 characters are kept in `tasks.answer` for the outputs window (30 days). Prompts and raw replies are still not retained. Step results sit in checkpoints while a task runs or waits for approval; the worker deletes them once it has finished.
+>
+> **Still open:** regulatory or contractual obligations, operator access to task content, legal hold, and any per-task row cap on `task_events`. No retention or erasure job existed when this was decided; `devflow-api prune` enforces the windows since 2026-12-19 (`docs/DATABASE.md` § 9.6). Erasure is `devflow-api erase` since 2026-12-21 (`docs/DATABASE.md` § 9.3).
 
 ## Context
 

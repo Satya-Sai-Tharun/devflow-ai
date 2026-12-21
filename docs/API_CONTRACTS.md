@@ -2,12 +2,9 @@
 
 ## Status and scope
 
-**This document is a design specification. Nothing described here is implemented.**
+**This document specifies the product API and transport conventions; most contracts below remain planned.** The initial API foundation exists under `backend/`; `/healthz` and `/readyz` are implemented. Parts of the task, authentication and SSE contracts are implemented; each section says which (§ 4, § 4.3). The workflow contracts are not.
 
-It is not a claim that any endpoint exists, that any handler is wired, that any database table is
-migrated, or that any test passes. The repository is currently **documentation and specification
-only**: no application code, no dependency manifests, no test suites, and no CI. Every status code,
-header, schema, event type, and limit below is a contract *to be implemented and then verified*.
+The repository has a Rust (Axum, SQLx) service with an embedded `0001_initial` baseline migration ([ADR 0012](decisions/0012-rust-backend-and-tauri-clients.md)). `/healthz` is database-independent; `/readyz` checks database connectivity and migration state and returns a generic degraded 503 when readiness fails. Startup does not apply migrations. Evidence is local only; see [`REQUIREMENTS_TRACEABILITY.md`](REQUIREMENTS_TRACEABILITY.md).
 
 Where a choice is not owner-approved, it is labelled **Proposed** or **Unresolved decision**. A
 proposal recorded here is not a decision; it must not be quoted elsewhere as one.
@@ -83,10 +80,10 @@ Justification:
 1. **Consistency with the one already-published example.** Mixing `camelCase` and `snake_case`
    across endpoints forces every client to carry two naming rules, and guarantees at least one
    mapping bug.
-2. **Python-first server.** FastAPI/Pydantic models are `snake_case` by default. Using `snake_case`
+2. **Rust server.** Serde serializes Rust field names as `snake_case` by default. Using `snake_case`
    on the wire removes an alias/serialization layer that would otherwise be an easy place to
    silently drop or rename a field.
-3. **Two first-class clients.** The Python CLI maps directly; the TypeScript dashboard maps once,
+3. **Two first-class clients.** The Rust CLI maps directly; the TypeScript dashboard maps once,
    in one generated-contract boundary (see §8.4), rather than per-component.
 
 Consequences to accept explicitly:
@@ -158,6 +155,8 @@ array cannot carry a next-page cursor or total.
   cursor cannot loop.
 - SSE is not paginated. The event stream is bounded by replay-window and rate rules (§7), not by pages.
 
+**Machine-readable form (2026-12-19):** [`openapi.json`](openapi.json) describes the operations and bodies that exist today. It is generated from the handlers' types and a test fails when it is out of date; regenerate it with `DEVFLOW_WRITE_OPENAPI=1 cargo test --test openapi` in `backend/`. This document stays authoritative for behaviour the file cannot express. The API does not serve it.
+
 ### 1.7 Request and correlation IDs
 
 - Clients **may** send `X-Request-ID` on any request. Servers **must** send `X-Request-ID` on every
@@ -171,6 +170,9 @@ array cannot carry a next-page cursor or total.
   in traces, so a user-reported error can be located (supports `PR-012`).
 - `X-Request-ID` is **not** a correlation ID for asynchronous work. The durable correlation key for a
   task is the `task_id`; per-attempt work additionally carries an `attempt` number.
+- **Built (2026-12-19):** the submission's ID is stored on the task and logged by the worker, and
+  each submit, retry, cancel and approval audit row carries its request's ID. A client may choose
+  the value, so it locates records and decides nothing.
 
 ### 1.8 Idempotency for task submission
 
@@ -210,6 +212,8 @@ Values are **Unresolved decisions**; the *existence* of enforced limits is requi
 | Rate limit | Submission, cancellation, approval, and stream connect | `429 rate_limited` with `Retry-After` |
 | Result payload size | Task result metadata | Result truncated with an explicit marker, never silently |
 
+**Built (2026-12-19, owner decision):** 60 new tasks per user per minute, retries included, replays not counted (`429 rate_limited`, `Retry-After: 60`); an event stream ends after 30 minutes with `task.stream_error` code `stream_expired`, and the client reconnects with `Last-Event-ID`. Both are settings. Cancellation, approval and stream-connect rate limits are not built.
+
 Limits that exist but are undocumented are a support problem: every enforced limit must be reported
 in the error payload where it caused the rejection (§4.5).
 
@@ -217,9 +221,7 @@ in the error payload where it caused the rejection (§4.5).
 
 ## 2. Authentication and authorization model
 
-This section defines **what must be true**. It deliberately does **not** select a mechanism, because
-no authentication mechanism has been owner-approved (`PRD.md` "Constraints and open decisions";
-`ARCHITECTURE.md` §12).
+This section defines **what must be true**. The owner selected the mechanism (ADR 0003 and ADR 0016): server-side sessions for the dashboard, scoped personal access tokens for the CLI, and a workspace as the isolation boundary. The code has both; `backend/tests/tasks_api.rs` tests them. A request with an `Authorization` header is judged by it alone: a bad, expired or revoked token is `401` even beside a valid session cookie.
 
 ### 2.1 Authentication requirement
 
@@ -260,7 +262,7 @@ Operation-specific notes:
   (status, verification outcome, counts) while the result *content* requires a stronger grant or a
   separate policy decision.
 
-### 2.3 Candidate authentication mechanisms (Unresolved decision)
+### 2.3 Candidate authentication mechanisms (decided by ADR 0003)
 
 Presented as options with trade-offs. **None is approved.**
 
@@ -281,7 +283,7 @@ Additional requirements regardless of choice:
 - **Machine-to-machine**: any service identity must be separately scoped and auditable; it must not
   inherit a human's broad grants.
 
-### 2.4 Candidate tenancy models (Unresolved decision)
+### 2.4 Candidate tenancy models (decided by ADR 0003)
 
 | Option | Strengths | Trade-offs / risks |
 |---|---|---|
@@ -366,6 +368,7 @@ renaming or removing one is breaking.
 | `validation_failed` | 400 | Request body, query, or path failed schema validation | false | `details` lists field-level reasons |
 | `malformed_request` | 400 | Body is not valid JSON or is truncated | false | No field details available |
 | `unauthenticated` | 401 | Missing, malformed, or expired credentials | false | Sends `WWW-Authenticate` |
+| `forbidden` | 403 | Signed in and the workspace is visible, but the role does not allow the operation | false | A `viewer` submitting a task |
 | `not_found` | 404 | Task does not exist **or** caller is not permitted to see it | false | Deliberate anti-enumeration collapse (§4.6) |
 | `method_not_allowed` | 405 | Method not supported on this path | false | `Allow` header set |
 | `conflict_invalid_transition` | 409 | Requested operation is not legal from the current state | false | `meta.current_state` included |
@@ -379,7 +382,7 @@ renaming or removing one is breaking.
 | `upstream_model_error` | 502 | Model provider failed or returned an unusable response | true | Typically surfaces on the task, not a synchronous read |
 | `upstream_tool_error` | 502 | Tool/MCP invocation failed or violated its contract | true | Sanitized; no vendor payload |
 | `upstream_timeout` | 504 | Upstream dependency exceeded its deadline | true | Task outcome is governed by `SPEC.md` timeout rules |
-| `dispatch_unavailable` | 503 | Durable acceptance succeeded but the work could not be durably dispatched | true | Must never be reported as success (`SPEC.md`, `PR-001`) |
+| `dispatch_unavailable` | 503 | The task and its dispatch intent could not be committed; nothing was accepted | true | Must never be reported as success (`SPEC.md`, `PR-001`) |
 | `service_unavailable` | 503 | Temporary dependency outage (database, queue, stream backend) | true | `Retry-After` when known |
 | `internal_error` | 500 | Unclassified server fault | true | Correlation ID only; no internal detail |
 
@@ -435,6 +438,43 @@ Field-level validation errors populate `details` with a consistent item shape:
 ---
 
 ## 4. Endpoint specifications
+
+### Sign-in (implemented)
+
+| Method / path | Body | Success | Errors |
+|---|---|---|---|
+| `POST /api/v1/session` | `{"username": "...", "password": "..."}` | `204` and a `session` cookie (`HttpOnly; Secure; SameSite=Strict; Path=/`) | `401 unauthenticated`, identical for a wrong password, an unknown user and a locked account; `429 rate_limited` when no password check is free within 5 s (at most 4 run at once) |
+| `DELETE /api/v1/session` | none | `204`; the session is revoked | `401` |
+
+The web build and the API must share an origin, or the cookie is not sent.
+
+### Personal access tokens (implemented)
+
+A token is `dfp_` and 64 hex characters, sent as `Authorization: Bearer <token>`. It is shown once and stored only as a SHA-256 hash. Scopes (ADR 0016 amendment): `read` and `write`, and `write` may do anything its user's role allows. `read` may only `GET` and `HEAD`, anything else is `403`; a token can never create or list tokens or end a session (`403`) (both **Proposed**).
+
+| Method / path | Body | Success | Errors |
+|---|---|---|---|
+| `POST /api/v1/tokens` (session only) | `{"name": "...", "scope": "read" \| "write", "expires_in_days": 30}`; name 1 to 100 characters, days 1 to 90, default 30 | `201`, `Cache-Control: no-store`, `{"token_id": "token_<32 hex>", "token", "name", "scope", "expires_at"}` | `400`, `401`, `403` |
+| `POST /api/v1/native/codes` (session only) | `{"code_challenge": "<SHA-256 of the verifier, 64 hex>"}` | `201`, `no-store`, `{"code"}`; valid 60 seconds, once | `400`, `401`, `403` |
+| `POST /api/v1/native/token` (no credential) | `{"code", "code_verifier"}` | `201`, `no-store`, `{"token_id", "token", "expires_at"}`; a `write` token for 30 days | `401`, the same for every reason; a wrong verifier spends the code |
+| `GET /api/v1/tokens` (session only) | none | `200`, `{"items": [{"token_id", "name", "scope", "created_at", "expires_at", "last_used_at", "revoked_at"}]}`, newest 100, never the secret | `401`, `403` |
+| `DELETE /api/v1/tokens/{token_id}` | none | `204`; repeating it is `204` | `401`; `403` when a token names another token; `404` for another user's or an unknown token |
+
+A disabled user's tokens are `401`. Creating and revoking write `audit_events` rows (`token.created`, `token.revoked`). A `401` to a request with an `Authorization` header carries `WWW-Authenticate: Bearer`, otherwise `Cookie`. The 30-day default, the name length, the 100-item list without a cursor, `403` for a token naming another token, and a repeated revoke being `204` with one audit row are **Proposed**.
+
+**Implemented so far** of this section: sign-in, personal access tokens, `POST /api/v1/tasks`, `GET /api/v1/tasks`, `GET /api/v1/tasks/{task_id}`, `POST .../cancel` and `POST .../approval`. The create body accepts only `prompt` (1 to 10000 characters) and requires `Idempotency-Key`; other fields below are rejected. The list accepts `cursor` and `page_size` only; each item carries `prompt_preview` (the first 200 characters) and `result` (`{"verification": {"status"}}` for a completed task whose check is known, else `null`; never the summary); `prompt_preview`, like the snapshot's `prompt`, is `null` for a `viewer` on a task someone else submitted. Any request other than `GET`, `HEAD` or `OPTIONS` that a browser marks as cross-origin is `403 forbidden`. The list response is `Cache-Control: no-store`. The snapshot also carries `prompt` and `terminal_reason` (`null` until the task ends), for readers of the workspace. The snapshot omits `allowed_transitions`. Its `progress` is `{"stage": …}` for a `running` task with a known stage, otherwise `null`. A cancel or approval `reason` is limited to 500 characters, and cancel requires `Content-Type: application/json` even with an empty body so that a cross-origin browser must preflight it (both **Proposed**). No worker opens approval gates yet. The only request rate limit is on submissions (§ 1.9).
+
+### Workspace files (implemented)
+
+Text files that tasks of the workspace can search ([design](superpowers/specs/2026-12-21-retrieval-design.md)). The workspace is the one the caller's tasks go to.
+
+| Method / path | Body | Success | Errors |
+|---|---|---|---|
+| `GET /api/v1/files` | none | `200`, `{"items": [{"file_id": "file_<32 hex>", "name", "size_bytes", "created_at"}]}` by name, never the content | `401`, `403` |
+| `POST /api/v1/files` | `{"name", "content"}`; name 1 to 200 visible characters, content 1 byte to 1 MiB without NUL | `201` with the item; a name already there is replaced | `400` also past 100 files or 20 MiB; `401`; `403` for a viewer or a `read` token; `413`; `415` |
+| `DELETE /api/v1/files/{file_id}` | none | `204` | `401`; `403` as above; `404` for another workspace's or an unknown file |
+
+This route alone accepts a body over 64 KiB. Upload and delete write `audit_events` rows (`file.uploaded`, `file.deleted`) without content.
 
 All five `SPEC.md` endpoints plus one proposed list endpoint. Each entry states its `SPEC.md`
 lineage so an extension is never mistaken for existing agreement.
@@ -495,7 +535,7 @@ request schema, idempotency, and error table.
 | Request `Content-Type` | `application/json` |
 | Headers | `Idempotency-Key` (see §1.8), `X-Request-ID` (optional) |
 | Success | `202 Accepted` |
-| Side effects | Validate → authorize → persist task **and** durable dispatch intent in one transaction → return. **Must not** run the LangGraph workflow or wait for a model (see `ARCHITECTURE.md` §6, `PR-005`) |
+| Side effects | Validate → authorize → persist task **and** durable dispatch intent in one transaction → return. **Must not** run the agent workflow or wait for a model (see `ARCHITECTURE.md` §6, `PR-005`) |
 | Idem | `Idempotency-Key` required per §1.8 recommendation; replay returns the same `task_id` |
 
 Request body — **Proposed** fields; the implementation must publish the final schema before clients
@@ -552,7 +592,7 @@ only thing `202` asserts.
 | `413 payload_too_large` | Body over the maximum |
 | `415 unsupported_media_type` | Wrong or missing `Content-Type` |
 | `429 rate_limited` | Submission limit exceeded |
-| `503 dispatch_unavailable` | Task persisted but dispatch could not be durably recorded — **never** return `202` here |
+| `503 dispatch_unavailable` | The task and dispatch intent could not be committed (one transaction, so nothing persisted) — **never** return `202` here |
 | `503 service_unavailable` / `500 internal_error` | Dependency failure or unclassified fault |
 
 ### 4.2 `GET /api/v1/tasks/{task_id}` — authoritative snapshot
@@ -578,7 +618,7 @@ Response — the snapshot is the **authoritative record**; the SSE stream is not
   "started_at": "2026-01-31T14:05:11.900Z",
   "finished_at": null,
   "attempt": 1,
-  "allowed_transitions": ["running", "cancelled", "blocked"],
+  "allowed_transitions": ["running", "failed", "cancelled", "blocked"],
   "cancellation": {
     "requested": false,
     "requested_at": null,
@@ -588,7 +628,7 @@ Response — the snapshot is the **authoritative record**; the SSE stream is not
   "pending_approval": {
     "approval_id": "appr_01JQ8ZB3QK7Y2M6P4T9V1W5D8N",
     "requested_at": "2026-01-31T14:07:22.004Z",
-    "expires_at": "2026-01-31T14:37:22.004Z",
+    "expires_at": "2026-02-01T14:07:22.004Z",
     "scope": "tool:repository.write",
     "summary": "Apply patch to 3 files and run the test suite."
   },
@@ -635,6 +675,8 @@ Field rules:
 }
 ```
 
+**Built (2026-12-19):** `GET /api/v1/tasks/{task_id}` and `task.snapshot` return `summary`, `truncated` and `verification.status` for a `completed` task, to anyone who can read the task (owner decision). The other fields above are not produced. `result` is `null` for every other state, and once `prune` has deleted the task's events. The `GET` response carries `Cache-Control: no-store`. `summary` is untrusted model output: a client must show it as text, never as markup, and a terminal client must escape control and text-direction characters.
+
 `verification.status` must be honest (`PR-009`): a task is not reported as passed because of a
 timeout, a skipped test, or a missing adapter. `truncated: true` means the result exceeded a bound
 and was cut — clients must show that, never present a truncated result as complete.
@@ -668,6 +710,23 @@ authorization, and a replay/snapshot strategy. The full contract is §7.
 Errors **before** the stream is established are ordinary JSON errors (`401`, `404`, `409` for a
 terminal task if the client asked for live-only — see §11, `429`, `503`). Errors after the stream is
 established are delivered **as stream events**, not as a mid-stream HTTP status change (§7.6).
+
+**Implemented so far** (`backend/src/events.rs`): the first event on every connect is `task.snapshot`, the `GET /api/v1/tasks/{task_id}` body built by the same code, with the § 7.3 envelope. Stored events are then replayed in `seq` order from `Last-Event-ID + 1`, or from the first event without the header. The stream then polls PostgreSQL every second (**Proposed**), so it needs no in-memory fan-out, and it holds no database connection between polls. Once the task is terminal and no newer event is stored, the stream closes. `id` equals `seq`. `data` is the § 7.3 envelope merged with the stored payload; a `task.status_changed` event also carries `from_status`, `to_status`, `actor`, `attempt` and `reason`. The route uses the same read decision as `GET /api/v1/tasks/{task_id}`, so a read token may stream. Each poll re-checks the session or token and the workspace membership. If either check fails, the server sends `task.stream_error` with the error `code` and closes the stream. The re-check does not refresh a session's idle timer (**Proposed**).
+
+These choices are also **Proposed**:
+
+- `task.snapshot` is sent at connect only, never at close, so the last event before a clean close is the stored terminal event.
+- A `last_event_id` query parameter is read like the header. When both are sent, the header wins, even if it is malformed.
+- A malformed, negative or too-large `Last-Event-ID` gets `snapshot_required` with `reason` `unknown_event_id`. The stream then continues from the newest event.
+- `task.snapshot`, `snapshot_required` and `task.stream_error` are not stored, so they carry no `id`, `event_id` or `seq` (ADR 0015).
+- The heartbeat is a `: keepalive` comment, without a timestamp, after 15 s of idle time.
+- Each API process allows at most 100 open streams, and at most 10 per user, so one user at their cap does not block another. Another request gets `503 service_unavailable` and is not queued. A stream frees its slots when it ends or its client goes away.
+
+- Every connection has a write deadline of 30 s (**Proposed**): when one write waits that long for the client, the server closes the connection, which frees its stream slots. The kernel buffers small writes, so a client that stops reading a quiet stream is closed only once that buffer is full.
+
+**Progress (2026-12-19):** `task.progress` carries `stage`: `planning`, `executing` or `verifying`. It is sent when an open stream sees the stage of a `running` task change, at most once per poll (1 s), so a shorter stage can be missed. It is not stored and carries no `id` or `seq` (ADR 0015). `percent`, `message` and `coalesced_count` are not produced.
+
+Not implemented: stream rate limits.
 
 ### 4.4 `POST /api/v1/tasks/{task_id}/cancel` — request cancellation
 
@@ -751,7 +810,7 @@ classic race where a client holds an old page open while the worker pauses again
 | `429 rate_limited` | Decision spam |
 | `500 internal_error` / `503 service_unavailable` | Fault or persistence outage |
 
-### 4.6 Disclosure policy: `403` vs `404` — **Proposed, deliberate**
+### 4.6 Disclosure policy: `403` vs `404` — **Accepted (ADR 0003)**
 
 For all task-scoped routes, a caller who is authenticated but **not authorized** for a task receives
 **`404 not_found`**, byte-for-byte indistinguishable from a non-existent task. Rationale:
@@ -771,6 +830,31 @@ For all task-scoped routes, a caller who is authenticated but **not authorized**
   must be equivalent between "missing" and "forbidden". This is explicitly **not** a reason to weaken
   authorization — the denial still happens; only its *depiction* is collapsed.
 
+### 4.7 `POST /api/v1/tasks/{task_id}/retry` — run a failed task again (implemented)
+
+Owner decision 2026-12-19: a retry is a **new task**; `failed` stays terminal. Design:
+[`docs/superpowers/specs/2026-12-19-task-retry-design.md`](superpowers/specs/2026-12-19-task-retry-design.md).
+
+Request: body `{}` as `application/json`, with an `Idempotency-Key` header of 1 to 128 characters.
+
+The new task copies the prompt, starts `queued` in the source task's workspace with its own
+dispatch intent, and inherits no approval, checkpoint, step or result. Success is `202` with the
+body of §4.1 plus `retry_of`, the source task ID. The snapshot (§4.2) also carries `retry_of`,
+`null` for a task that is not a retry or whose source was pruned.
+
+The retrying user owns the new task, and a failed task may be retried more than once (both
+**Proposed**).
+
+| Error | When |
+|---|---|
+| `400 validation_failed` | `Idempotency-Key` missing or too long |
+| `401 unauthenticated` | No/invalid credentials |
+| `403 forbidden` | `viewer` role in the task's workspace, or a `read` token |
+| `404 not_found` | Absent **or** not permitted (§4.6) |
+| `409 conflict_invalid_transition` | The task is not `failed`; `meta.current_state` says what it is |
+| `409 conflict_idempotency_key_reuse` | The key already made a task from another source or a prompt |
+| `415 unsupported_media_type` | Body is not `application/json` |
+
 ---
 
 ## 5. Cancellation semantics
@@ -785,21 +869,22 @@ Cancellation is the contract most likely to be misread as instantaneous. `SPEC.m
   It says **nothing** about whether execution has stopped.
 - Representation: `cancellation.requested == true`, `cancellation.requested_at` set,
   `cancellation.confirmed == false`.
-- The task's `status` is **unchanged** by the request in most cases. It stays `running` (or
-  `queued`/`needs_approval`) until a legal transition occurs.
+- A `running` task keeps its `status` until the worker confirms. A `queued`, `blocked` or
+  `needs_approval` task has no worker, so the request transaction cancels it and the `202` already
+  shows it confirmed (ADR 0015). A gate open at that moment is closed as `superseded`.
 - The request must be persisted, not held only in a queue message or cache: an API restart must not
   lose cancellation intent. Signals to the worker are best-effort hints; the durable record is the
   contract, and the worker re-checks it at its cancellation checkpoints.
 
 ### 5.2 Cancellation confirmed by the worker
 
-- The worker has observed the request, stopped or abandoned execution, and persisted the transition
+- For a `running` task, the worker has observed the request, stopped or abandoned execution, and persisted the transition
   to `cancelled`.
 - Representation: `status == "cancelled"`, `cancellation.confirmed == true`,
   `cancellation.confirmed_at` set, `finished_at` set.
 - `cancelled` is terminal (`SPEC.md`). A confirmed cancellation is never reopened.
-- Only the worker (or a controlled domain operation acting for it) may set `confirmed`. The API
-  handler for `/cancel` must never fabricate confirmation.
+- `confirmed` is true exactly when `status == "cancelled"`. For a `running` task only the worker may
+  make that transition; the `/cancel` handler must never fabricate confirmation.
 - Progress must be honest in the window between request and confirmation: the UI shows "cancelling",
   not "cancelled" (`PR-015`).
 
@@ -858,7 +943,10 @@ documented and consistent with the CLI and dashboard.
   pending gate identified by `approval_id`; speculative approvals would let a client pre-authorize an
   operation it has not seen.
 - If the task is simultaneously terminal, `409 conflict_task_terminal` takes precedence, since it is
-  the more specific truth about the task.
+  the more specific truth about the task. The one exception is a replay, below.
+
+**Proposed:** a repeat of the decision already recorded for this `approval_id` is answered first: it returns `200`
+with the recorded decision and the task's current `status`, even if the task has since become terminal.
 
 ### 6.3 Approve and reject
 
@@ -959,7 +1047,7 @@ and `PR-008`; the rest are additive convenience.
 | `approval.expired` | `approval_id`, `expired_at`, `scope` | The gate expired without a decision (§6.4) |
 | `task.cancellation_requested` | `requested_at`, `requested_by` | A cancel request was durably recorded (§5.1) |
 | `task.cancelled` | `confirmed_at`, `actor` | Worker confirmed cancellation; `status == cancelled` (§5.2) |
-| `task.completed` | `finished_at`, `result_summary`, `verification_status` | Terminal success. Summary only — full results come from the snapshot |
+| `task.completed` | `finished_at`, `result_summary`, `verification_status`, `truncated` | Terminal success. Summary only — full results come from the snapshot |
 | `task.failed` | `finished_at`, `code`, `message`, `attempt` | Terminal failure, with a stable `code` from §3.3 where applicable |
 | `task.blocked` | `reason`, `requires` | Task cannot proceed pending a dependency or policy condition |
 | `task.stream_error` | `code`, `message`, `retryable` | Server cannot continue the stream but the task is unaffected (for example an internal stream fault). The client must reconnect and reconcile |
@@ -1046,6 +1134,7 @@ Rules:
 
 ### 7.8 Backpressure and noisy progress
 
+- Only stored events take a `seq` and an SSE `id:`. `task.progress` events have neither, are not stored and are not replayed (ADR 0015).
 - Task state transitions and approval events are **never** dropped or coalesced. Missing one is a
   correctness problem.
 - `task.progress` is advisory and **may** be coalesced, throttled, or dropped under load. **Proposed**:
@@ -1108,7 +1197,7 @@ data: {"schema_version":1,"event":"task.status_changed","task_id":"task_01JQ8Z2K
 
 id: 42
 event: approval.requested
-data: {"schema_version":1,"event":"approval.requested","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":42,"seq":42,"occurred_at":"2026-01-31T14:07:22.010Z","approval_id":"appr_01JQ8ZB3QK7Y2M6P4T9V1W5D8N","scope":"tool:repository.write","requested_at":"2026-01-31T14:07:22.004Z","expires_at":"2026-01-31T14:37:22.004Z","summary":"Apply patch to 3 files and run the test suite."}
+data: {"schema_version":1,"event":"approval.requested","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":42,"seq":42,"occurred_at":"2026-01-31T14:07:22.010Z","approval_id":"appr_01JQ8ZB3QK7Y2M6P4T9V1W5D8N","scope":"tool:repository.write","requested_at":"2026-01-31T14:07:22.004Z","expires_at":"2026-02-01T14:07:22.004Z","summary":"Apply patch to 3 files and run the test suite."}
                                   <- gate identity; the client must send this approval_id back
 
 : keepalive 2026-01-31T14:07:37Z
@@ -1121,19 +1210,18 @@ id: 44
 event: approval.granted
 data: {"schema_version":1,"event":"approval.granted","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":44,"seq":44,"occurred_at":"2026-01-31T14:10:44.010Z","approval_id":"appr_01JQ8ZB3QK7Y2M6P4T9V1W5D8N","decided_at":"2026-01-31T14:10:44.007Z","decided_by":"principal_01JQ8V2M4N6P8R0T2V4X6Z8B0D","scope":"tool:repository.write"}
 
-id: 45
 event: task.progress
-data: {"schema_version":1,"event":"task.progress","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":45,"seq":45,"occurred_at":"2026-01-31T14:10:51.220Z","stage":"verify","percent":85,"message":"Running verification checks.","coalesced_count":6}
+data: {"schema_version":1,"event":"task.progress","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","occurred_at":"2026-01-31T14:10:51.220Z","stage":"verify","percent":85,"message":"Running verification checks.","coalesced_count":6}
                                   <- 6 intermediate progress updates were summarized; advisory only
 
-id: 46
+id: 45
 event: task.log
-data: {"schema_version":1,"event":"task.log","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":46,"seq":46,"occurred_at":"2026-01-31T14:10:58.004Z","level":"info","message":"Verification suite finished."}
+data: {"schema_version":1,"event":"task.log","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":45,"seq":45,"occurred_at":"2026-01-31T14:10:58.004Z","level":"info","message":"Verification suite finished."}
                                   <- sanitized milestone; no raw tool output
 
-id: 47
+id: 46
 event: task.completed
-data: {"schema_version":1,"event":"task.completed","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":47,"seq":47,"occurred_at":"2026-01-31T14:11:02.900Z","finished_at":"2026-01-31T14:11:02.900Z","result_summary":"Password reset implemented.","verification_status":"passed"}
+data: {"schema_version":1,"event":"task.completed","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":46,"seq":46,"occurred_at":"2026-01-31T14:11:02.900Z","finished_at":"2026-01-31T14:11:02.900Z","result_summary":"Password reset implemented.","verification_status":"passed"}
                                   <- client MUST still fetch GET /api/v1/tasks/{task_id} before
                                      rendering the final result; the summary is not the record
 ```
@@ -1141,14 +1229,14 @@ data: {"schema_version":1,"event":"task.completed","task_id":"task_01JQ8Z2K7V9M4
 Failure-path fragment, showing the non-contiguous case:
 
 ```text
-id: 48
+id: 47
 event: snapshot_required
-data: {"schema_version":1,"event":"snapshot_required","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":48,"seq":48,"occurred_at":"2026-01-31T14:12:30.000Z","reason":"replay_window_exceeded"}
+data: {"schema_version":1,"event":"snapshot_required","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":47,"seq":47,"occurred_at":"2026-01-31T14:12:30.000Z","reason":"replay_window_exceeded"}
                                   <- replay cannot be guaranteed; fetch the snapshot now, then keep reading
 
-id: 49
+id: 48
 event: task.stream_error
-data: {"schema_version":1,"event":"task.stream_error","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":49,"seq":49,"occurred_at":"2026-01-31T14:12:31.400Z","code":"service_unavailable","message":"Stream backend unavailable.","retryable":true}
+data: {"schema_version":1,"event":"task.stream_error","task_id":"task_01JQ8Z2K7V9M4C3T6B0R5N8H2X","event_id":48,"seq":48,"occurred_at":"2026-01-31T14:12:31.400Z","code":"service_unavailable","message":"Stream backend unavailable.","retryable":true}
                                   <- server closes the connection after this; the task itself is unaffected
 ```
 
@@ -1192,14 +1280,14 @@ No deprecation timeline has been agreed; the above is a proposal, not policy.
 
 ### 8.4 How the CLI and dashboard consume contracts
 
-- **OpenAPI is the single machine-readable contract** — **Proposed**. FastAPI generates it from
-  Pydantic schemas; the generated document is the source for both generated clients and contract tests.
-- **Python must not be imported by TypeScript** (`ARCHITECTURE.md` §3): the dashboard must never reach
-  into the Python package. Contracts cross the boundary as schema, not as code.
+- **OpenAPI is the single machine-readable contract** — **Proposed**. The Rust service generates it from
+  its request and response types (`utoipa` is the candidate); the generated document is the source for both generated clients and contract tests.
+- **Server code is never shared into TypeScript** (`ARCHITECTURE.md` §3): the UI must never depend
+  on backend internals. Contracts cross the boundary as schema, not as code.
 - TypeScript types are **generated from the OpenAPI document** into `packages/shared-types/`
   (**Proposed layout**; the directory does not exist yet). Hand-written duplicate interfaces are
   prohibited because they drift silently.
-- The Python CLI consumes the same HTTP API and the same generated/shared schema; it must not
+- The Rust CLI consumes the same HTTP API and the same generated/shared schema; it must not
   re-implement business logic or maintain a private contract (`PR-004`, `PR-014`).
 - Generated artifacts must not be silently hand-edited. Either fix the schema or record the divergence.
 - Contract tests should assert the error envelope, status codes, and SSE framing
@@ -1269,6 +1357,8 @@ Rules:
 
 - **Readiness must report dependency failures honestly.** If the database is unreachable, `/readyz` returns `503` — it must not return `200` and let a load balancer route traffic to a process that cannot serve it. A readiness check that always returns `200` is worse than no check, because it hides outages.
 - **`SR-21` — no information disclosure.** The body carries no version, commit SHA, hostname, connection string, driver error text, or configuration detail. Return `{"status":"ok"}` or `{"status":"degraded"}`. Log the detail server-side; never return it. `/metrics` is protected precisely because metric names and labels can leak topology and traffic shape.
+
+**Built (2026-12-19), API only:** `/metrics` exists only when `DEVFLOW_METRICS_TOKEN` (32 or more characters) is set, and needs it as `Authorization: Bearer …`; otherwise the path is unknown. It returns Prometheus text: `devflow_tasks` by state, `devflow_outbox` by status, `devflow_outbox_oldest_due_seconds`, and, per process since it started, `devflow_http_requests_total` by status class and `devflow_http_request_duration_seconds` (a stream is timed to its headers). No label holds a path, user or ID. The worker has no endpoint; the outbox gauges show its backlog.
 - **Readiness must be cheap.** A pooled `SELECT 1` with a short timeout — not a deep diagnostic. It runs frequently and must not become load.
 - **Distinct API and worker readiness.** An operator must be able to distinguish "the API is up" from "work is actually progressing". A single shared endpoint cannot express that, and that distinction is exactly what `ARCHITECTURE.md` requires.
 - **Unauthenticated by design.** A load balancer or orchestrator cannot supply credentials, so health and readiness cannot sit behind the product auth. Their safety comes from leaking nothing (`SR-21`) and from being non-mutating.
@@ -1283,21 +1373,21 @@ before the affected endpoints are implemented. Nothing here is approved by being
 
 | # | Decision | Why it cannot be defaulted silently |
 |---|---|---|
-| 1 | **Authentication mechanism** (§2.3) | Determines the CLI credential store, the browser/SSE flow, CSRF obligations, and revocation. Security-relevant; `ARCHITECTURE.md` §12 lists it as open. |
-| 2 | **Tenancy model** (§2.4) | Determines every authorization query and whether cross-tenant leakage is structurally possible. A wrong default here is a data-disclosure defect. |
-| 3 | **Pagination strategy** (§1.6) | Cursor vs offset changes the list contract and what clients must persist; changing later is breaking. |
-| 4 | **Event-history retention** (§7.2) | Bounds replay, incident investigation, storage cost, and the privacy/retention policy for prompts, logs, and checkpoints. |
+| ~~1~~ | **Authentication mechanism — RESOLVED 2026-10-13** | Server-side sessions for the web; scoped personal access tokens for the CLI (ADR 0003). |
+| ~~2~~ | **Tenancy model — RESOLVED 2026-10-13** | A workspace with an owning user is the isolation boundary (ADR 0003). |
+| 3 | **Pagination strategy** (§1.6) | Cursor vs offset changes the list contract and what clients must persist; changing later is breaking. The task list implements a cursor; not approved (**Proposed**). |
+| 4 | **Event-history retention** (§7.2) | Bounds replay, incident investigation, storage cost, and the privacy/retention policy for prompts, logs, and checkpoints. **Partly decided:** 90 days (ADR 0006); a per-task row cap is open. |
 | 5 | **Long-poll / polling fallback for SSE** (§7.7) | Required if proxies block SSE. Changes client architecture and adds load; must be decided deliberately, not discovered in production. |
 | 6 | **`403` vs `404` disclosure policy** (§4.6) | A deliberate, documented anti-enumeration choice; changing it later changes observable API behaviour. |
-| 7 | **`Idempotency-Key` required or optional** (§1.8) | Optional idempotency fails silently on retry; required idempotency shifts work to clients. |
+| 7 | **`Idempotency-Key` required or optional** (§1.8) | Optional idempotency fails silently on retry; required idempotency shifts work to clients. Task submission implements it as required; not approved (**Proposed**). |
 | ~~8~~ | **Approval rejection and expiry outcomes — RESOLVED 2026-10-13** | **`needs_approval → failed`**, with `terminal_reason` of `approval_rejected` or `approval_expired`. Default expiry 24 h, configurable by task type. Expiry never authorizes execution. See §6.3, §6.4 and `docs/decisions/0010-approval-outcome-transitions.md`. |
-| 9 | **Self-approval policy** per scope (§6.1) | A separation-of-duties control with real audit consequences. |
+| 9 | **Self-approval policy** per scope (§6.1) | A separation-of-duties control with real audit consequences. **Partly decided:** `owner` and `member` may approve any task in the workspace (ADR 0016), including their own; per-scope rules are open. |
 | 10 | **Cancel-on-terminal response** (`409` vs `200` snapshot) (§5.3) | Changes client error handling and must match CLI/dashboard behaviour. |
 | 11 | **Concrete size, rate, and retention numbers** (§1.9, §7.8) | Bounds must be chosen with cost and abuse tolerance in mind; undocumented limits become support incidents. |
 | 12 | **`stream.keepalive` event vs comment-only heartbeat** (§7.5) | Affects client liveness detection and whether heartbeat traffic touches the task sequence. |
 | 13 | **`If-Match`/optimistic concurrency on writes** (§9.2) | Decides whether write races are resolved by state machine alone or additionally by precondition checks. |
 | ~~14~~ | **Project scoping — RESOLVED 2026-10-13** | **No project entity or project-scoped endpoint in the MVP.** `project_id` is removed from the create-task contract; **workspace tenancy** (`docs/decisions/0003`) is the isolation boundary and is derived from the authenticated principal, never supplied by the client. Adding a project concept later is an additive change, not a reason to carry the field now. |
-| 15 | **Terminal-state retry path** (`Design-system.md` describes `failed` as "retryable") | `SPEC.md` makes `failed` terminal and no retry endpoint exists, so a retry affordance in the UI is unusable and would return `conflict_task_terminal`. Either a retry endpoint/new-attempt flow is specified, or the UI must present `failed` as terminal. |
+| 15 | **Terminal-state retry path** | **RESOLVED** (owner, 2026-12-19): a retry creates a new task linked by `retry_of`; `failed` stays terminal (§4.7). |
 
 ## 11. Related documents
 

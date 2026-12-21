@@ -77,8 +77,8 @@ Resolved by the owner on 2026-10-13:
 2. **Add Redis notification in the first implementation?** → **Redis is deferred.** It must not be required for correctness; add it only when measurement justifies it.
 3. **Retry and dead-letter handling?** → **Bounded retries approved, with audited dead-letter re-drive.**
 
-Still open (does not block implementation; must be set before production tuning):
+Settled by the owner on 2026-12-21, approving the values as built. They replace the earlier proposals (120 s lease, 15 s heartbeat, exponential backoff with jitter), including the exponential schedule named under "Retry policy" above:
 
-- **Lease duration / recovery-time objective.** Must exceed the longest legitimate step and be renewed by heartbeat. Proposed starting value: **120 seconds**, with a 15-second heartbeat. A value that is too short causes duplicate concurrent execution of slow jobs; too long causes slow recovery.
-- **`max_attempts` default** for outbox rows before dead-lettering. Proposed: **5**.
-- **Backoff schedule** bounds. Proposed: 1 s base, ×2 growth, 30 s cap, with jitter.
+- **Lease:** 300 seconds, renewed every 100 seconds while a job runs. A job held by a dead worker is taken again within 300 seconds.
+- **`max_attempts`:** 5 before dead-lettering.
+- **Backoff:** a fixed 30 seconds. Poll interval 2 seconds; 4 job threads per worker process. Revisit when there is real load to tune against.

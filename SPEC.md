@@ -5,9 +5,10 @@ This specification records the agreed MVP direction. Detailed implementation cho
 
 ## Interfaces
 - Web: Next.js App Router, React, TypeScript, Tailwind CSS, shadcn/ui.
-- CLI: Python CLI over the shared HTTP API.
-- Backend: FastAPI + Pydantic.
-- Orchestration: LangGraph in a background worker.
+- CLI: Rust CLI over the shared HTTP API.
+- Native apps: Tauri 2 for Windows 11, macOS, Android, and iOS, using the same UI as the web.
+- Backend: Rust with Axum and SQLx.
+- Orchestration: a Python background worker running LangGraph with stored step checkpoints.
 - Persistence: PostgreSQL.
 - Redis: optional and purpose-driven, not the durable source of truth.
 
@@ -38,6 +39,9 @@ SSE stream of task lifecycle and progress events. Define event IDs, heartbeat be
 ### `POST /api/v1/tasks/{task_id}/cancel`
 Requests cancellation. The API must distinguish accepted cancellation request from worker-confirmed cancellation.
 
+### `POST /api/v1/tasks/{task_id}/retry`
+Creates a new queued task from a `failed` one, linked by `retry_of`; the failed task does not change. Requires `Idempotency-Key` (owner decision, 2026-12-19; contract in [`docs/API_CONTRACTS.md`](docs/API_CONTRACTS.md) § 4.7).
+
 ### `POST /api/v1/tasks/{task_id}/approval`
 Records an authorized approval/rejection decision for a task paused in `needs_approval`. Validate that the task is actually awaiting that decision.
 
@@ -45,7 +49,8 @@ Records an authorized approval/rejection decision for a task paused in `needs_ap
 States: `queued`, `running`, `needs_approval`, `completed`, `failed`, `cancelled`, `blocked`.
 
 Allowed transitions:
-- `queued` → `running`, `cancelled`, `blocked`
+- `queued` → `running`, `failed`, `cancelled`, `blocked`
+  (`failed` only with `retries_exhausted`: the dispatch dead-lettered before the work started; ADR 0010 amendment, 2026-12-19)
 - `running` → `needs_approval`, `completed`, `failed`, `cancelled`, `blocked`
 - `needs_approval` → `running`, `failed`, `cancelled`, `blocked`
 - `blocked` → `queued`, `cancelled`
@@ -84,7 +89,7 @@ Use consistent structured errors with a stable machine-readable code, human-read
 - Plan for duplicate job delivery and idempotent processing.
 - Persist enough state to recover from worker restarts.
 - Define queue/database consistency strategy before production.
-- LangGraph checkpoints support graph recovery but do not by themselves guarantee reliable queue delivery.
+- Step checkpoints support workflow recovery but do not by themselves guarantee reliable queue delivery.
 
 ## Performance measurement
 Record server-side API duration separately from queue wait, LLM latency, tool latency, graph duration, and total task duration. Use p50/p95/p99 and representative concurrency. UI budgets are specified in `PRD.md` and `ARCHITECTURE.md`.

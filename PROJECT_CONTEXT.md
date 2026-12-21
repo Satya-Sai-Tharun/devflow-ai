@@ -1,15 +1,15 @@
 # DevFlow AI — Master Project Context
 
-**Version:** 1.2
-**Status:** Repository-reconciled, with owner decisions recorded. Supersedes v1.1 and the v1.0 briefing, which assumed files that do not exist in this checkout.
-**Last reconciled:** against commit `e8a4d71` (`main`), with the owner decisions of 2026-10-13 applied.
+**Version:** 1.5
+**Status:** Repository-reconciled, with owner decisions recorded and the backend/frontend boundaries reflected. Supersedes v1.2 and earlier briefings.
+**Last reconciled:** 2026-12-21, `dev` at `40c8409` (repository state in §2 and §12).
 **Purpose:** A single portable briefing and navigation hub for any coding agent or human developer working on DevFlow AI.
 
 > **Read order for agents:** this file, then `AGENTS.md`, then the subject documents listed in [§4 Source of truth](#4-source-of-truth-model).
 > This file is an **index and orientation document**. It summarizes and links; it does not replace the detailed specifications.
 > If documents conflict, follow the [conflict-resolution order](#9-conflict-resolution) instead of guessing.
 >
-> **Decision status (2026-10-13):** ADRs `0001`, `0002`, `0003`, `0004`, `0007`, `0008`, `0010`, and `0011` are **Accepted** and binding. ADRs `0005`, `0006`, and `0009` remain **Proposed** and are **not** binding. See [`docs/decisions/README.md`](docs/decisions/README.md).
+> **Decision status (2026-12-18):** ADRs `0001`–`0016` are **Accepted** and binding (`0012` moved the stack to Rust and Tauri; `0005` and `0009` were accepted on 2026-12-20). See [`docs/decisions/README.md`](docs/decisions/README.md).
 
 ---
 
@@ -37,22 +37,18 @@ The problem it addresses is not simply "how to generate code." Developers using 
 
 ## 2. Verified repository state
 
-**Verified facts as of commit `e8a4d71`.** This section is the antidote to stale assumptions; re-verify with the commands shown before trusting it.
+**Verified implementation base:** `dev` at `40c8409`. Verify Git status before relying on later changes.
 
 | Fact | Verified value |
 |---|---|
-| Branch | `main` |
-| HEAD | `e8a4d71`, in sync with `origin/main` (pushed) |
-| Working tree | **Clean** at that commit; the 2026-10-13 owner-decision reconciliation is applied on top and **uncommitted** |
-| Tracked files | 38 (documentation, plus `LICENSE`, `.gitignore`, `.gitattributes`, `tools/validate-docs.ps1`) |
-| Application source code | **None.** No Python, no TypeScript, no app entry points |
-| Dependency manifests / lockfiles | **None.** No `pyproject.toml`, `package.json` (project-owned), lockfiles |
-| Test suites / test config | **None** |
-| CI/CD workflows | **None.** `.github/` contains only `copilot-instructions.md` |
-| Docker / deployment files | **None** (`compose.yaml` is a Milestone 1 deliverable) |
-| Type of repository | **Documentation and specification only**, plus documentation tooling |
-| Executable scripts | **One:** `tools/validate-docs.ps1`, a documentation validator — not application code |
-| Gitignored tooling | `.agents/`, `.claude/`, `.codex/`, `.opencode/` (installed skill libraries), `graphify-out/`, `.gemini/`, `.antigravity/` |
+| Branch | `dev` for integration; `main` holds release 0.1.0 |
+| Application source code | Rust API in `backend/`; Rust CLI in `cli/`; Next.js web app in `frontend/` with a Tauri shell in `frontend/src-tauri/`; LangGraph worker, sandbox runner and model adapters (mock, Ollama) in `agent/`. The worker writes PostgreSQL directly |
+| Dependency manifests / lockfiles | `backend/`, `cli/` and `frontend/src-tauri/` (`Cargo.toml`, `Cargo.lock`); `agent/pyproject.toml`, `agent/uv.lock`; `frontend/package.json`, `frontend/package-lock.json` |
+| Test suites | `backend/tests/`, `cli/tests/`, `agent/tests/`, web unit tests in `frontend/` and browser tests in `frontend/e2e/`; several need PostgreSQL or Docker |
+| CI/CD workflows | `.github/workflows/ci.yml` passed on GitHub on 2026-12-21 at `40c8409` |
+| Docker / deployment files | Root `compose.yaml` starts PostgreSQL, backend and worker; migration is explicit; the sandbox runner runs outside Compose. No production deployment is configured |
+| Executables | `devflow-api` (`serve`, `migrate`, `create-user`, `prune`, `erase`, `healthcheck`), `devflow`, the worker and runner in `agent/`, and the documentation validator |
+| Gitignored tooling | `.agents/`, `.claude/`, `.codex/`, `.opencode/`, `graphify-out/`, `.gemini/`, `.antigravity/` |
 
 **Ignored agent directories are anticipatory, not present.** `.gemini/` and `.antigravity/` are listed in `.gitignore` (lines 60–61) but **do not exist** in this checkout. Both rules are on the machine-local tooling list for consistency with the other agent directories; if either is created and holds project-owned instructions, it must be added to the cross-agent matrix in `AGENTS.md` and evaluated on its merits rather than remaining ignored by default.
 
@@ -66,7 +62,7 @@ git ls-files
 
 ### Environment configuration
 
-**`.env.example` does not exist yet.** It is a **Milestone 1 deliverable** (plan item T2) and is intentionally not created by documentation work. `.gitignore` already excludes `.env` and permits `!.env.example` — verified.
+**`.env.example` is present** with local placeholder values. `.gitignore` excludes `.env` and permits `!.env.example`; no real credentials are tracked.
 
 **Prefix convention:** application configuration uses `DEVFLOW_`. Genuinely conventional infrastructure keeps its ecosystem-standard names (`POSTGRES_*`) rather than being forced into the prefix.
 
@@ -76,20 +72,20 @@ git ls-files
 |---|---|---|
 | Environment | `DEVFLOW_ENV`, `DEVFLOW_LOG_LEVEL`, `DEVFLOW_LOG_FORMAT` | `local` \| `ci` \| `production`; JSON logs in deployed environments |
 | API | `DEVFLOW_API_HOST`, `DEVFLOW_API_PORT`, `DEVFLOW_CORS_ORIGINS`, `DEVFLOW_REQUEST_ID_HEADER` | |
-| Database | `DEVFLOW_DATABASE_URL`, `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | `DEVFLOW_DATABASE_URL` is the composed DSN the app reads (`postgresql+asyncpg://…`) |
+| Database | `DEVFLOW_DATABASE_URL`, `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `PGPASSWORD` | `DEVFLOW_DATABASE_URL` is the composed DSN the app reads (`postgres://…`). Compose sets `PGPASSWORD` from `POSTGRES_PASSWORD` to keep the password out of the URL |
 | Redis | `DEVFLOW_REDIS_URL` | **Optional and empty by default.** Redis must never be required for correctness (ADR 0002) |
-| Auth | `DEVFLOW_SESSION_SECRET`, `DEVFLOW_SESSION_TTL_SECONDS`, `DEVFLOW_SESSION_IDLE_TTL_SECONDS`, `DEVFLOW_PASSWORD_HASH`, `DEVFLOW_CSRF_ENABLED` | `DEVFLOW_PASSWORD_HASH=argon2id`; the secret is generated locally, never committed |
+| Auth | `DEVFLOW_SESSION_SECRET`, `DEVFLOW_SESSION_TTL_SECONDS`, `DEVFLOW_SESSION_IDLE_TTL_SECONDS` | Not read by the code: sessions are opaque random tokens with the ADR 0016 lifetimes |
 | Approvals | `DEVFLOW_APPROVAL_TTL_SECONDS` | Default 86400 (24 h), per ADR 0010 |
 | Adapters | `DEVFLOW_AGENT_ADAPTER`, `DEVFLOW_ADAPTER_DEFAULT_ID`, `DEVFLOW_MOCK_SEED`, `DEVFLOW_MOCK_SCENARIO`, `DEVFLOW_LOCAL_ENDPOINT`, `DEVFLOW_LOCAL_MODEL_TAG`, `DEVFLOW_HOSTED_ENABLED`, `DEVFLOW_HOSTED_CREDENTIAL_REF`, `DEVFLOW_MAX_OUTPUT_TOKENS`, `DEVFLOW_REQUEST_TIMEOUT_SECONDS` | **`DEVFLOW_AGENT_ADAPTER=mock`** and **`DEVFLOW_HOSTED_ENABLED=false`** are the defaults; `DEVFLOW_HOSTED_CREDENTIAL_REF` holds a secret-manager **reference**, never an inline key |
-| Limits | `DEVFLOW_TASK_WALL_CLOCK_SECONDS`, `DEVFLOW_MAX_STEPS_PER_TASK`, `DEVFLOW_MAX_TOOL_CALLS_PER_TASK`, `DEVFLOW_MAX_CONCURRENT_JOBS`, `DEVFLOW_MAX_CONCURRENT_MODEL_CALLS`, `DEVFLOW_TASK_COST_CAP_USD` | Values are **Proposed** defaults pending ADRs 0005/0009 |
+| Limits | `DEVFLOW_TASK_WALL_CLOCK_SECONDS`, `DEVFLOW_MAX_STEPS_PER_TASK`, `DEVFLOW_MAX_TOOL_CALLS_PER_TASK`, `DEVFLOW_MAX_CONCURRENT_JOBS`, `DEVFLOW_MAX_CONCURRENT_MODEL_CALLS`, `DEVFLOW_TASK_COST_CAP_USD` | Placeholder names; the built limits are in ADRs 0005 and 0009 |
 
 **Rules:** placeholders only in `.env.example` — never a real value; production secrets come from a secret manager, not a file; secrets are never logged (`SR-15`); and no agent may invent a variable name outside this table without updating it in the same change set.
 
 ### Consequences you must not ignore
-- **Every capability in `PRD.md`, `SPEC.md`, and `ARCHITECTURE.md` is planned, not implemented.** No task lifecycle, API, worker, dashboard, or CLI exists yet.
-- The roadmap starts at **Milestone 0/1**: documentation reconciliation, then developer foundation. Do not describe Milestone 3+ work as "existing."
-- **No performance number has ever been measured.** All budgets are unverified targets. Never report one as achieved without recorded evidence (environment, load, percentiles, command).
-- `graphify-out/` is present but **stale and low-value for this repository** (see [§8](#8-known-caveats-and-traps)).
+- **Built for local use:** sign-in, access tokens, workspace roles, tasks with approval, cancel and an event stream, the CLI and web app, a mock or local Ollama model, sandboxed tools, operator-listed MCP tools, search over uploaded files, retention and erasure. **Not built:** hosted model providers, a production deployment, signed installers, and macOS, Android or iOS builds.
+- Milestone status and owner sign-offs are recorded in [`PLAN.md`](PLAN.md). Do not describe unbuilt work as existing.
+- **Measurements are local only** (API load and tool latency, `docs/PERFORMANCE.md`). Every other budget is an unverified target. Never report one as achieved without recorded evidence (environment, load, percentiles, command).
+- `graphify-out/` is local to one machine and can fall behind the code (see [§8](#8-known-caveats-and-traps)).
 
 ### Documentation inventory (tracked)
 
@@ -104,11 +100,12 @@ git ls-files
 | `AGENTS.md` | Universal coding-agent rules and single-agent development workflow |
 | `CLAUDE.md` | Claude Code-specific instructions (delegates to `AGENTS.md`) |
 | `GEMINI.md` | Gemini CLI-specific instructions (delegates to `AGENTS.md`) |
-| `CODE_STYLE.md` | Engineering conventions (Python, TypeScript, API, Git) |
+| `CODE_STYLE.md` | Engineering conventions (Rust, TypeScript, API, Git) |
 | `docs/SECURITY.md` | Security baseline and review checklist |
 | `docs/THREAT_MODEL.md` | Assets, trust boundaries, STRIDE analysis, mitigations, residual risk |
 | `docs/TESTING.md` | Test levels, quality gates, performance measurement |
 | `docs/PERFORMANCE.md` | Performance budgets and benchmark protocol |
+| `docs/DEPLOYMENT.md` | Future server deployment requirements and current limitations |
 | `docs/API_CONTRACTS.md` | API conventions, error model, versioning, SSE contract |
 | `docs/AGENT_RUNTIME.md` | Adapter interfaces, workflow state, execution bounds, failure handling |
 | `docs/DATABASE.md` | Entities, migrations, indexing, retention, ownership |
@@ -128,7 +125,7 @@ Run the validator before handing off a documentation change:
 powershell -File tools/validate-docs.ps1
 ```
 
-It currently **passes** against the full documentation set. See [`docs/DOCUMENTATION_INDEX.md`](docs/DOCUMENTATION_INDEX.md) § 7 for what it does and does not prove.
+Its line-splitting defect was fixed on 2026-12-18. See [`docs/DOCUMENTATION_INDEX.md`](docs/DOCUMENTATION_INDEX.md) § 7 for what it does and does not prove.
 
 ---
 
@@ -136,10 +133,10 @@ It currently **passes** against the full documentation set. See [`docs/DOCUMENTA
 
 These are **selected architecture directions**, not proof that dependencies are installed or features implemented.
 
-- **Web dashboard:** Next.js App Router, React, TypeScript, Tailwind CSS, shadcn/ui.
-- **Backend API:** Python, FastAPI, Pydantic.
-- **Workflow orchestration:** LangGraph.
-- **CLI:** Python CLI using the same HTTP API as the dashboard.
+- **Apps:** one Next.js (static export), React, TypeScript, Tailwind CSS, and shadcn/ui interface for the web and, through Tauri 2, Windows 11, macOS, Android, and iOS.
+- **Backend API:** Rust with Axum, Tokio, and SQLx.
+- **Workflow orchestration:** a checkpointed LangGraph graph in a Python worker (ADR 0013).
+- **CLI:** Rust CLI using the same HTTP API.
 - **Durable persistence:** PostgreSQL.
 - **Redis:** optional and purpose-driven — queue coordination, caching, rate limiting, or ephemeral coordination where justified. Never the only durable store.
 - **Long-running work:** separate background worker. Do not hold task-submission HTTP requests open while agents or LLMs work.
@@ -153,7 +150,7 @@ These are **selected architecture directions**, not proof that dependencies are 
 2. Add a **local model provider** such as Ollama behind a provider/agent adapter. Local inference avoids per-request hosted charges but consumes local compute and may be slower or less capable depending on hardware.
 3. Consider **hosted free tiers only as optional adapters**. Do not make core architecture depend on any provider's free tier, limits, or continued availability.
 
-Keep workflow orchestration separate from the model provider so switching providers does not require rewriting the task domain or LangGraph workflow.
+Keep workflow orchestration separate from the model provider so switching providers does not require rewriting the task domain or workflow.
 
 ---
 
@@ -172,6 +169,7 @@ Each subject has exactly one authoritative document. Summaries elsewhere must li
 | Security requirements and threat analysis | `docs/SECURITY.md`, `docs/THREAT_MODEL.md` |
 | Test levels, quality gates, performance measurement protocol | `docs/TESTING.md` |
 | Performance budgets and benchmark protocol | `docs/PERFORMANCE.md` |
+| Future deployment operations and current deployment limits | `docs/DEPLOYMENT.md` (planning guidance; ADR 0004 remains the topology decision) |
 | Visual tokens, components, accessibility, motion | `Design-system.md` |
 | Engineering conventions | `CODE_STYLE.md` |
 | Universal agent rules and single-agent development workflow | `AGENTS.md` |
@@ -192,9 +190,9 @@ Ownership, staleness rules, and the full index are maintained in `docs/DOCUMENTA
 A user submits: "Add password reset to this repository and test it."
 
 1. The user submits the task through the web dashboard or CLI.
-2. FastAPI authenticates and validates the request.
+2. The API authenticates and validates the request.
 3. The API persists the task and reliable dispatch intent, then responds promptly with `202 Accepted` and a task ID.
-4. A background worker claims the task and runs the LangGraph workflow.
+4. A background worker claims the task and runs the agent workflow.
 5. The workflow uses permitted agent/model/tool adapters and project context.
 6. The workflow may pause in `needs_approval` before a consequential action.
 7. Progress is persisted and made available to the dashboard/CLI.
@@ -211,7 +209,7 @@ A user submits: "Add password reset to this repository and test it."
 - `blocked`: a dependency or policy condition prevents progress.
 
 Allowed transitions (**owner-approved 2026-10-13**):
-- `queued` → `running`, `cancelled`, `blocked`
+- `queued` → `running`, `failed` (only `retries_exhausted`, amended 2026-12-19), `cancelled`, `blocked`
 - `running` → `needs_approval`, `completed`, `failed`, `cancelled`, `blocked`
 - `needs_approval` → `running`, `failed`, `cancelled`, `blocked`
 - `blocked` → `queued`, `cancelled`
@@ -234,7 +232,7 @@ Authoritative detail: `SPEC.md` and `docs/API_CONTRACTS.md`.
 
 ## 6. Architecture and responsibilities
 
-### Next.js + shadcn/ui dashboard
+### Next.js + shadcn/ui application (web and Tauri)
 - Task creation, list/detail, progress, approvals, results, errors, and history.
 - Prefer Server Components for static/initial content; Client Components where interactivity is required.
 - Lazy-load heavy editors and graph visualizations.
@@ -242,18 +240,18 @@ Authoritative detail: `SPEC.md` and `docs/API_CONTRACTS.md`.
 - Provide loading, empty, error, reconnecting, approval-needed, blocked, success, and cancelled states.
 - Respect keyboard navigation, visible focus, semantic markup, reduced motion, and responsive layouts.
 
-### FastAPI
+### Axum API
 - Authentication, authorization, input validation, task API, event streaming, consistent errors.
-- Correct async I/O; never block async handlers with long-running synchronous work.
+- Correct async I/O; never block the Tokio runtime with long-running synchronous work.
 - Task submission performs only bounded work: validate, persist task/dispatch intent, enqueue or record durable dispatch, return.
-- Never runs the entire LangGraph workflow inside the submission request.
+- Never runs the entire agent workflow inside the submission request.
 
-### LangGraph worker
+### Orchestrator worker
 - Runs separately from API request handlers.
 - Explicit typed state and bounded stages: plan, execute, verify, report.
 - Supports bounded retries, deadlines, cancellation checks, approval pause/resume, failure handling, checkpoint/recovery.
 - Bounded concurrency.
-- LangGraph checkpointing alone does not guarantee durable queue delivery; queue/database dispatch recovery must be designed separately.
+- Step checkpoints alone do not guarantee durable queue delivery; queue/database dispatch recovery must be designed separately.
 - Worker delivery may be at-least-once. Handlers must be idempotent; do not claim exactly-once execution without evidence.
 
 ### PostgreSQL
@@ -266,9 +264,9 @@ Authoritative detail: `SPEC.md` and `docs/API_CONTRACTS.md`.
 - Add only where justified. Not the only durable store for task/audit history.
 - Pick and document a queue strategy, retry policy, and crash-recovery guarantee before implementing production worker dispatch.
 
-### Python CLI
+### Rust CLI
 - Uses the same authenticated HTTP API and task contracts as the dashboard.
-- Covers submit, status, follow progress, cancellation, and approval where authorized.
+- Covers submit, status, follow progress, cancellation, and approval where authorized. Implemented in `cli/`; `devflow watch` follows the stored task events.
 - Does not duplicate backend business logic.
 
 ### Agent adapters, tool gateway, MCP, and RAG
@@ -323,10 +321,10 @@ Authoritative detail: `docs/TESTING.md`, `docs/REQUIREMENTS_TRACEABILITY.md`.
 
 ## 8. Known caveats and traps
 
-1. **`graphify-out/` is stale and noisy.** The graph was built from commit `92b26715`, which is far behind `HEAD` (`e8a4d71`). Its 3,369 nodes are dominated by third-party skill libraries under `.agents/`, `.claude/`, `.codex/`, and `.opencode/`, with essentially no first-party application code (there is none). `graphify-out/wiki/index.md` referenced by `CLAUDE.md` **does not exist**. Do not rely on the graph for DevFlow AI architecture questions until it is regenerated against first-party sources.
+1. **`graphify-out/` is machine-local.** It is gitignored, so a fresh clone has no graph, and it can fall behind the code. [`CLAUDE.md`](CLAUDE.md) records how it was built.
 2. **The v1.0 briefing was inaccurate.** It listed files that do not exist in this checkout. Do not re-introduce them as if present.
 3. **`docs/PERFORMANCE.md`, `PRD.md`, `ARCHITECTURE.md`, and `docs/TESTING.md` all restate the same budgets.** `docs/PERFORMANCE.md` is authoritative; the others should link to it rather than diverge.
-4. **No CI exists.** Any "quality gate" language describes intent, not enforcement.
+4. **CI is not a required check.** It passed on GitHub on 2026-12-19 at `9ef5f7d` (all four jobs); nothing yet blocks a merge when it fails.
 5. **Do not commit or push** without explicit owner authorization.
 
 ---
@@ -386,15 +384,15 @@ Record durable decisions as ADRs in `docs/decisions/NNNN-short-title.md` contain
 
 ## 12. Current status and next step
 
-- The owner has approved the high-level MVP direction in [§3](#3-owner-approved-mvp-direction).
-- The repository is **documentation-only**; no application code, manifests, tests, or CI exist.
+- The owner has approved the MVP direction in [§3](#3-owner-approved-mvp-direction), including the 2026-12-18 move to Rust and Tauri.
+- The product in [§2](#2-verified-repository-state) is version 0.1.0, merged from `dev` into `main` and tagged `v0.1.0` on 2026-12-21. An unsigned Windows desktop app builds; signing and the other native targets are open.
 - Implementation status, Git state, package managers, dependencies, and measurements must always be verified locally.
 - **No production-readiness, security-audit, or performance claim is implied by this document.**
 
-**Next step:** Milestone 1 in `PLAN.md` — developer foundation (runtime/package-manager decisions, layout, quality gates), then the Milestone 2 task domain. See `.agent-state/CURRENT.md`.
+**Next step:** still open: native builds and signing, branch protection for `main`, and an independent review.
 
 ---
 
 ## 13. Quick-start prompt for any coding agent
 
-> You are working on DevFlow AI. Read `PROJECT_CONTEXT.md` first, then `AGENTS.md`, `PRD.md`, `SPEC.md`, `ARCHITECTURE.md`, `CODE_STYLE.md`, `docs/SECURITY.md`, `docs/THREAT_MODEL.md`, `docs/TESTING.md`, `docs/API_CONTRACTS.md`, `PLAN.md`, `.agent-state/CURRENT.md`, and `.agent-state/ACTIVE-TASK.md`, plus relevant tool-specific instructions and skills before editing. Inspect Git status and the actual repository tree. The repository currently contains **documentation only** — no application code exists. The owner-approved MVP is a Next.js + shadcn/ui dashboard, FastAPI + LangGraph backend, Python CLI using the same API, PostgreSQL durable state, optional Redis, a separate background worker, and SSE progress. Keep task submission fast; never run the whole graph in the submission request. Start with a tested task lifecycle and a mock worker before real model/tool integrations. Preserve existing work and agent configs. Propose material improvements with trade-offs and update all affected docs after approval. Do not claim tests or performance results without evidence. Do not commit or push unless explicitly requested. At the start, summarize your understanding, report conflicts/open decisions, and propose the smallest testable next step.
+> You are working on DevFlow AI. Read `PROJECT_CONTEXT.md`, then `AGENTS.md` and subject documents before editing. Verify Git status and `.agent-state/CURRENT.md`. The owner-approved MVP is a Next.js + shadcn/ui interface for web and Tauri (Windows 11, macOS, Android, iOS), a Rust API and CLI, a Python LangGraph worker, PostgreSQL durable state, optional Redis, and SSE progress. Keep task submission fast; preserve existing work and agent configuration. Do not claim tests or performance results without evidence. Do not commit or push unless explicitly requested.

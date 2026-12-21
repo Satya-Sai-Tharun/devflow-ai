@@ -16,9 +16,10 @@ Before making changes, inspect Git status and read:
 12. `.agent-state/CURRENT.md` and `.agent-state/ACTIVE-TASK.md`
 
 Read the subject documents relevant to your change; you are not expected to read all of them for every task. Use `docs/DOCUMENTATION_INDEX.md` § 9 to find the right one quickly.
+For deployment work, also read `docs/DEPLOYMENT.md`; it records current limits and future operational requirements, not a production deployment specification.
 
 ## Verified starting conditions
-This repository is currently **documentation and specification only**. There is no application code, no dependency manifest, no test suite, no migration, and no CI. Every capability described in the documents is **planned, not implemented**. Do not describe planned work as existing, and do not report a requirement as met without linked evidence (see `docs/REQUIREMENTS_TRACEABILITY.md`).
+At baseline commit `e82ba8f`, this repository contained documentation and specifications only. The initial Python API foundation was merged into `dev` by PR #2 at `f373ebc`; The backend was ported to Rust on 2026-12-18 (ADR 0012). `.agent-state/CURRENT.md` records verified current facts. Product requirements remain planned unless evidence is linked (see `docs/REQUIREMENTS_TRACEABILITY.md`).
 
 Also follow existing tool-specific instructions (`CLAUDE.md`, `.github/copilot-instructions.md`, `.codex`, `.opencode`, `.agents`, and other agent configs). If instructions conflict, stop and report the conflict rather than silently deleting or weakening a rule.
 
@@ -50,11 +51,11 @@ Rules for adapter files:
 
 - **Tracked and portable:** `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`. These describe *how to work* and are shared with every contributor and agent.
 - **Gitignored and machine-local:** `.agents/`, `.claude/`, `.codex/`, `.opencode/`. These hold *installed skills, plugins, and hooks* — they are environment, not project policy.
-- **Consequence:** because the second group is gitignored, no agent may assume a skill, plugin, or hook is present for anyone else. In particular, `graphify-out/` and the graphify hook configuration are machine-local and currently **stale** (see [`CLAUDE.md`](CLAUDE.md)); do not make a build step depend on them.
+- **Consequence:** because the second group is gitignored, no agent may assume a skill, plugin, or hook is present for anyone else. In particular, `graphify-out/` and the graphify hook configuration are machine-local and can fall behind the code (see [`CLAUDE.md`](CLAUDE.md)); do not make a build step depend on them.
 - **Portability rule:** tracked files must never contain a machine-specific absolute path. In particular, gitignored `.codex/hooks.json` and `.claude/settings.json` in this checkout reference `C:/Users/<user>/.local/bin/...`. That is acceptable *only* because they are untracked and machine-local; never copy such a path into a tracked file. `tools/validate-docs.ps1` fails the build if one appears in documentation.
 
 ## Product direction
-MVP: Next.js App Router + shadcn/ui dashboard; Python FastAPI API; LangGraph worker; Python CLI using the same API; PostgreSQL for durable state; Redis only when justified. Task submission must remain independent of full agent execution.
+MVP: Next.js (static export) + shadcn/ui UI for web and, through Tauri 2, Windows 11, macOS, Android, and iOS; Rust (Axum, SQLx) API; Python LangGraph agent worker (`agent/`, ADR 0013); Rust CLI using the same API; PostgreSQL for durable state; Redis only when justified. Task submission must remain independent of full agent execution.
 
 ## Working protocol
 - Use one coding agent at a time by default. Codex is the primary coding agent unless the user explicitly selects another.

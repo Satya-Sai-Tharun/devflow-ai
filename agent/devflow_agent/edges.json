@@ -1,0 +1,19 @@
+[
+  {"from": "queued", "to": "running", "reasons": [null]},
+  {"from": "queued", "to": "failed", "reasons": ["retries_exhausted"]},
+  {"from": "running", "to": "needs_approval", "reasons": [null]},
+  {"from": "running", "to": "completed", "reasons": ["completed_verified", "completed_partial"]},
+  {
+    "from": "running",
+    "to": "failed",
+    "reasons": [
+      "verification_failed",
+      "retries_exhausted",
+      "budget_exhausted",
+      "policy_denied",
+      "internal_error"
+    ]
+  },
+  {"from": "running", "to": "cancelled", "reasons": ["cancelled_by_request"]},
+  {"from": "needs_approval", "to": "failed", "reasons": ["approval_expired"]}
+]

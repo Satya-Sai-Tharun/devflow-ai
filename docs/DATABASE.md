@@ -2,11 +2,9 @@
 
 ## 1. Status and scope
 
-**Status:** Design specification. **Nothing described here exists.**
+**Status:** The product data model below is a design specification, partly built. SQLx migrations `0001` to `0005` under `backend/migrations/` create the core, sign-in and agent checkpoint tables; `0013` adds `native_codes` (hashed one-time codes of the desktop sign-in) ([ADR 0012](decisions/0012-rust-backend-and-tauri-clients.md)). The local development database is not a production deployment.
 
-Verified against `git ls-files`: 18 tracked files, essentially all Markdown, **no application code, no dependency manifest, no lockfile, no ORM dependency, no migration tooling, no migration files, no tests, no CI**. There is **no provisioned database, no schema, no table, no index, and no migration has been written or run**.
-
-Every table, column, constraint, index, trigger, policy, and window below is a **Proposed design to be implemented**. No SQL block is a migration; each is an **illustrative DDL sketch**. Nothing here is a claim about deployed state or measured behavior.
+Every table, column, constraint, index, trigger, policy, and window below is a **Proposed design to be implemented**, except what the migrations create (see the two "(implemented)" subsections of §3) and what an Accepted ADR decides. No SQL block is a migration; each is an **illustrative DDL sketch**. Nothing here is a claim about deployed state or measured behavior.
 
 **Scope of ownership.** This document is authoritative for the data model, migrations, indexing rationale, connection pooling, retention/deletion, backup/restore requirements, and data ownership. It is not authoritative for task states and transitions ([`../SPEC.md`](../SPEC.md)), persistence architecture ([`../ARCHITECTURE.md`](../ARCHITECTURE.md)), product scope ([`../PRD.md`](../PRD.md)), security ([`SECURITY.md`](SECURITY.md)), or verified repository state ([`../PROJECT_CONTEXT.md`](../PROJECT_CONTEXT.md)).
 
@@ -45,7 +43,7 @@ Redis may hold **ephemeral coordination only**: rate-limit counters, bounded-TTL
 
 ## 3. Entity model
 
-All tables are **Proposed**. Primary-key strategy is an **Unresolved decision** (§12); sketches use `uuid` for illustration only.
+The designs below are **Proposed** except where migration 0003 implements them (see Core tables below). Keys follow ADR 0008: internal `bigint` identity primary and foreign keys; a UUIDv7 `public_id` wherever an identifier leaves the server.
 
 ### 3.1 `tasks` — identity and current lifecycle position
 
@@ -55,8 +53,8 @@ All tables are **Proposed**. Primary-key strategy is an **Unresolved decision** 
 |---|---|---|---|
 | `id` | `bigint` | no | Primary key, `GENERATED ALWAYS AS IDENTITY`. **Internal only — never exposed.** Owner-approved 2026-10-13 (`docs/decisions/0008`) |
 | `public_id` | `uuid` | no | **UUIDv7.** UNIQUE. The only identifier exposed in API responses, event payloads, and URLs. A test must assert `id` never appears in a response body |
-| `workspace_id` | `uuid` | no | FK → `workspaces.id`. **The isolation boundary** — owner-approved 2026-10-13 (`docs/decisions/0003`). Every query is scoped by it; a client never supplies it |
-| `owner_id` | `uuid` | no | FK → `users.id`. The user who submitted the task |
+| `workspace_id` | `bigint` | no | FK → `workspaces.id`. **The isolation boundary** — owner-approved 2026-10-13 (`docs/decisions/0003`). Every query is scoped by it; a client never supplies it |
+| `owner_id` | `bigint` | no | FK → `users.id`. The user who submitted the task |
 | `title` | `text` | yes | Bounded length (**Proposed**). Optional; may be derived from the prompt |
 | `description` | `text` | yes | User-facing description, not the full agent payload |
 | `request_payload_ref` | `text` | yes | Reference to the stored request; **Unresolved decision:** inline `jsonb` vs object storage |
@@ -69,10 +67,15 @@ All tables are **Proposed**. Primary-key strategy is an **Unresolved decision** 
 | `started_at` | `timestamptz` | yes | First transition into `running` |
 | `finished_at` | `timestamptz` | yes | Set exactly once on entering a terminal state |
 | `attempt_count` | `integer` | no | Default `0`; monotonic; never decremented |
-| `current_attempt_id` | `uuid` | yes | FK → `task_attempts.id`, added after both tables exist (cycle) |
+| `current_attempt_id` | `bigint` | yes | FK → `task_attempts.id`, added after both tables exist (cycle) |
 | `version` | `bigint` | no | Default `0`; optimistic-locking token, incremented on every write |
 | `cancel_requested_at` | `timestamptz` | yes | Cancellation **requested**, not confirmed |
-| `cancel_requested_by` | `uuid` | yes | FK → `users.id` |
+| `cancel_requested_by` | `bigint` | yes | FK → `users.id` |
+| `retry_of` | `bigint` | yes | FK → `tasks.id`, `ON DELETE SET NULL`; the failed task this one retries |
+| `stage` | `text` | yes | `planning`, `executing` or `verifying`; advisory, written by the worker while `running`, shown only then (migration `0010`) |
+| `is_terminal` | `boolean` | no | Default `false`; denormalized for fast non-terminal filtering |
+| `correlation_id` | `text` | yes | `X-Request-ID` of the submission; the worker logs it. Client-chosen, so never used for a decision |
+| `last_error_code` | `text` | yes | Stable machine-readable code; no stack traces or secrets |
 
 #### `terminal_reason` code set
 
@@ -89,16 +92,13 @@ All tables are **Proposed**. Primary-key strategy is an **Unresolved decision** 
 | `budget_exhausted` | `failed` | Step, time, token, or cost ceiling reached |
 | `policy_denied` | `failed` | A tool or action was denied by policy and the task could not continue |
 | `internal_error` | `failed` | Unrecoverable internal failure |
-| `cancelled_by_request` | `cancelled` | Worker confirmed cancellation requested by an authorized principal |
+| `cancelled_by_request` | `cancelled` | Cancellation requested by an authorized principal took effect: confirmed by the worker, or at once when no worker held the task (ADR 0015) |
 
 Enforce with a `CHECK` constraint over the allowed code set, and a paired constraint that a terminal `state` requires a non-null `terminal_reason`. Expiry and rejection use **distinct** codes so that timeout is observable as its own outcome rather than hidden inside a generic failure.
-| `is_terminal` | `boolean` | no | Default `false`; denormalized for fast non-terminal filtering |
-| `correlation_id` | `text` | yes | Request/trace correlation from the API layer |
-| `last_error_code` | `text` | yes | Stable machine-readable code; no stack traces or secrets |
 
 **Relationships:** belongs to a user (and tenant, Proposed); has many attempts, transitions, steps, approvals, audit events, outbox rows, and artifacts (Proposed).
 
-**Invariants:** `is_terminal` ⟺ `state IN ('completed','failed','cancelled')`, and `finished_at` is set once and never cleared. `cancel_requested_at` is independent of `state`: an accepted request while `running` does not change state until the worker confirms it (`SPEC.md`). Retry is explicit — it increments `attempt_count` and creates a new attempt; a terminal task is never reopened by a retry.
+**Invariants:** `is_terminal` ⟺ `state IN ('completed','failed','cancelled')`, and `finished_at` is set once and never cleared. `cancel_requested_at` is independent of `state`: an accepted request while `running` does not change state until the worker confirms it (`SPEC.md`). Retry is explicit: a user retry of a `failed` task inserts a new task whose `retry_of` names it (owner decision, 2026-12-19); a terminal task is never reopened.
 
 ### 3.2 `task_transitions` — append-only lifecycle history
 
@@ -106,13 +106,13 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 
 | Column | Type | Null | Constraints / notes |
 |---|---|---|---|
-| `id` | `uuid` | no | Primary key |
-| `task_id` | `uuid` | no | FK → `tasks.id`, `ON DELETE CASCADE` |
-| `attempt_id` | `uuid` | yes | FK → `task_attempts.id`; null when not attempt-scoped |
+| `id` | `bigint` | no | Primary key |
+| `task_id` | `bigint` | no | FK → `tasks.id`, `ON DELETE CASCADE` |
+| `attempt_id` | `bigint` | yes | FK → `task_attempts.id`; null when not attempt-scoped |
 | `from_state` | `text` | yes | Null only for the initial creation row (`NULL → queued`) |
 | `to_state` | `text` | no | CHECK against the seven states |
 | `actor_type` | `text` | no | CHECK in (`user`,`system`,`worker`) |
-| `actor_id` | `uuid` | yes | FK → `users.id` for `user`; worker identity otherwise |
+| `actor_id` | `bigint` | yes | FK → `users.id` for `user`; worker identity otherwise |
 | `actor_label` | `text` | yes | Display-only description of the actor |
 | `reason` | `text` | yes | Required by policy for cancellation, block, failure, approval-gated transitions |
 | `occurred_at` | `timestamptz` | no | Default `now()`; logical transition time |
@@ -129,8 +129,8 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 
 | Column | Type | Null | Constraints / notes |
 |---|---|---|---|
-| `id` | `uuid` | no | Primary key |
-| `task_id` | `uuid` | no | FK → `tasks.id` |
+| `id` | `bigint` | no | Primary key |
+| `task_id` | `bigint` | no | FK → `tasks.id` |
 | `attempt_number` | `integer` | no | 1-based; unique per task |
 | `started_at` | `timestamptz` | no | Default `now()` |
 | `ended_at` | `timestamptz` | yes | Null while in flight |
@@ -138,7 +138,7 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 | `error_class` | `text` | yes | **Proposed** taxonomy: `transient`,`permanent`,`policy`,`timeout`,`budget`,`cancelled` |
 | `error_code` | `text` | yes | Stable machine-readable code |
 | `worker_id` | `text` | yes | Worker/lease identity holding the attempt |
-| `checkpoint_ref` | `text` | yes | LangGraph checkpoint reference; checkpointing supports graph recovery but does not guarantee queue delivery (`SPEC.md`) |
+| `checkpoint_ref` | `text` | yes | Workflow checkpoint reference; checkpointing supports workflow recovery but does not guarantee queue delivery (`SPEC.md`) |
 | `created_at` | `timestamptz` | no | Default `now()` |
 
 **Constraints:** `UNIQUE (task_id, attempt_number)`; at most one in-flight attempt per task via a partial unique index on `(task_id) WHERE ended_at IS NULL` (**Proposed**, §6).
@@ -149,9 +149,9 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 
 | Column | Type | Null | Constraints / notes |
 |---|---|---|---|
-| `id` | `uuid` | no | Primary key |
-| `task_id` | `uuid` | no | FK → `tasks.id`; denormalized so step lookup need not join attempts |
-| `attempt_id` | `uuid` | no | FK → `task_attempts.id` |
+| `id` | `bigint` | no | Primary key |
+| `task_id` | `bigint` | no | FK → `tasks.id`; denormalized so step lookup need not join attempts |
+| `attempt_id` | `bigint` | no | FK → `task_attempts.id` |
 | `step_key` | `text` | no | Stable stage identity, e.g. `plan`/`execute`/`verify`/`report` — **Proposed** naming |
 | `idempotency_key` | `text` | no | Unique; derived from task, step, and inputs digest |
 | `status` | `text` | no | CHECK in (`pending`,`running`,`succeeded`,`failed`,`skipped`) |
@@ -172,17 +172,17 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 
 | Column | Type | Null | Constraints / notes |
 |---|---|---|---|
-| `id` | `uuid` | no | Primary key |
-| `task_id` | `uuid` | no | FK → `tasks.id` |
-| `attempt_id` | `uuid` | yes | FK → `task_attempts.id`; the attempt that paused |
+| `id` | `bigint` | no | Primary key |
+| `task_id` | `bigint` | no | FK → `tasks.id` |
+| `attempt_id` | `bigint` | yes | FK → `task_attempts.id`; the attempt that paused |
 | `requested_action` | `text` | no | The consequential action awaiting approval |
 | `requested_scope` | `jsonb` | no | Bounded, validated description of exactly what is approved |
 | `requested_by_type` | `text` | no | CHECK in (`user`,`system`,`worker`) |
-| `requested_by` | `uuid` | yes | FK → `users.id` when a user requested it |
+| `requested_by` | `bigint` | yes | FK → `users.id` when a user requested it |
 | `requested_at` | `timestamptz` | no | Default `now()` |
 | `expires_at` | `timestamptz` | yes | An expired request cannot be approved |
-| `decision` | `text` | yes | CHECK in (`approved`,`rejected`); null while pending |
-| `decided_by` | `uuid` | yes | FK → `users.id`; **must** be a human-authorized user |
+| `decision` | `text` | yes | CHECK in (`approved`,`rejected`,`superseded`); null while pending |
+| `decided_by` | `bigint` | yes | FK → `users.id`; **must** be a human-authorized user |
 | `decided_at` | `timestamptz` | yes | |
 | `decision_reason` | `text` | yes | Human-supplied reason; the machine-readable outcome code lives on the task/transition (`approval_rejected`, `approval_expired`) |
 | `expired_at` | `timestamptz` | yes | Set when the request expires with no decision; a **system** outcome, never a human one |
@@ -190,7 +190,7 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 
 **Invariants:** `decision IS NULL` ⟺ `decided_by IS NULL AND decided_at IS NULL`; `expired_at IS NOT NULL` ⟹ `decision IS NULL`. Authorization cannot be expressed as a CHECK, so "only a human-authorized actor may decide" is enforced in domain logic and reinforced by a trigger rejecting `decided_by` values outside the authorized set (**Proposed**) — a service account or worker must never decide. A decision is accepted only when the task is actually in `needs_approval` for that scope (`SPEC.md`, [`TESTING.md`](TESTING.md)). Decisions are immutable; a reversal is a new approval request.
 
-**Approval outcomes and task state.** `SPEC.md`'s current table allows only `needs_approval → running | cancelled | blocked`, so a **rejected** or **expired** approval has no clearly correct destination. [`decisions/0010`](decisions/0010-approval-outcome-transitions.md) **Proposes** `needs_approval → failed` with distinct reason codes for rejection and expiry. That record is **Proposed and not binding**, so this document does not depend on it: `approvals` stores the decision, the decider, the expiry, and the reason, and whichever state the owner approves is written to `tasks` plus its `task_transitions` row with the matching reason code. **Unresolved decision:** the destination state for rejection and expiry. Approval records are retained independently of the task outcome (subject to §9).
+**Approval outcomes and task state.** Per [`decisions/0010`](decisions/0010-approval-outcome-transitions.md) (Accepted), rejection and expiry both move the task `needs_approval → failed`, with `terminal_reason` `approval_rejected` or `approval_expired`. `approvals` stores the decision, decider, expiry and reason; the task change and its `task_transitions` row are written in the same transaction. The worker expires overdue approvals with a periodic query (ADR 0015). Approval records are retained independently of the task outcome (subject to §9).
 
 ### 3.6 `audit_events` — security- and lifecycle-relevant trail
 
@@ -198,14 +198,14 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 
 | Column | Type | Null | Constraints / notes |
 |---|---|---|---|
-| `id` | `uuid` | no | Primary key |
+| `id` | `bigint` | no | Primary key |
 | `occurred_at` | `timestamptz` | no | Default `now()` |
 | `actor_type` | `text` | no | CHECK in (`user`,`system`,`worker`,`tool`) |
-| `actor_id` | `uuid` | yes | FK → `users.id` where applicable |
+| `actor_id` | `bigint` | yes | FK → `users.id` where applicable |
 | `action` | `text` | no | Stable name, e.g. `task.created`, `transition.rejected`, `tool.invoked`, `approval.decided` |
 | `target_type` | `text` | no | e.g. `task`, `approval`, `tool_invocation` |
-| `target_id` | `uuid` | yes | Not an FK: targets vary by type |
-| `task_id` | `uuid` | yes | FK → `tasks.id`; denormalized for task-scoped audit reads |
+| `target_id` | `bigint` | yes | Not an FK: targets vary by type |
+| `task_id` | `bigint` | yes | FK → `tasks.id`; denormalized for task-scoped audit reads |
 | `correlation_id` | `text` | yes | Primary trace join key |
 | `outcome` | `text` | no | CHECK in (`success`,`denied`,`error`) |
 | `payload` | `jsonb` | yes | Redaction-aware structured detail |
@@ -219,8 +219,8 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 
 | Column | Type | Null | Constraints / notes |
 |---|---|---|---|
-| `id` | `uuid` | no | Primary key |
-| `task_id` | `uuid` | no | FK → `tasks.id`, `ON DELETE CASCADE` |
+| `id` | `bigint` | no | Primary key |
+| `task_id` | `bigint` | no | FK → `tasks.id`, `ON DELETE CASCADE` |
 | `seq` | `bigint` | no | **Per-task, strictly increasing, gapless from 1.** UNIQUE (`task_id`, `seq`). This is the SSE `id:` value and the `Last-Event-ID` replay cursor |
 | `event_type` | `text` | no | The event name from `docs/API_CONTRACTS.md` §7.3 (for example `task.status_changed`, `approval.requested`, `stage.progress`) |
 | `schema_version` | `smallint` | no | Default `1`; lets the payload contract evolve without breaking replay of old rows |
@@ -238,11 +238,12 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 
 - **Append-only.** No `UPDATE`/`DELETE` except by the documented retention/erasure procedure (§9); enforced by trigger (§4.3).
 - **`seq` is allocated per task inside the same transaction as the state change it describes.** A state transition and its `task.status_changed` event commit together, so the log can never disagree with `tasks.state`. Do not allocate `seq` from a global sequence: replay and `Last-Event-ID` are task-scoped, and a global sequence would leak cross-tenant event volume through the ordering gap.
+- **Accepted (ADR 0015):** only durable events take a `seq`; progress updates are sent without one, are not stored, and may be dropped.
 - **Gaps are a defect, not a compression opportunity.** A client reconnecting with a stale `Last-Event-ID` must be able to determine whether its view is complete. The `docs/API_CONTRACTS.md` §7.6 `snapshot_required` path is what covers a genuinely unrecoverable case.
 - **This is not the audit trail.** `audit_events` (§3.6) records security-relevant decisions; `task_events` records client-visible progress. They overlap deliberately for lifecycle changes and are correlated by `correlation_id`, but they have different retention and different access rules (see §9).
 - **Do not use this table as a work queue.** Dispatch intent lives in `outbox` (§3.8).
 
-**Retention note:** this is the most write-heavy table in the schema — one or more rows per stage and per progress update. See §9 for its distinct, shorter retention window and the coalescing guidance in `docs/API_CONTRACTS.md` §7.8.
+**Retention note:** this is the most write-heavy table in the schema — one or more rows per stage. See §9 for its distinct, shorter retention window and the coalescing guidance in `docs/API_CONTRACTS.md` §7.8.
 
 ### 3.8 `outbox` — transactional outbox for dispatch
 
@@ -254,8 +255,8 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 
 | Column | Type | Null | Constraints / notes |
 |---|---|---|---|
-| `id` | `uuid` | no | Primary key; the deduplication handle |
-| `task_id` | `uuid` | no | FK → `tasks.id` |
+| `id` | `bigint` | no | Primary key; the deduplication handle |
+| `task_id` | `bigint` | no | FK → `tasks.id` |
 | `intent_type` | `text` | no | CHECK in (`dispatch`,`cancel`,`resume`) — **Proposed** value set |
 | `status` | `text` | no | CHECK in (`pending`,`claimed`,`delivered`,`dead_letter`) |
 | `created_at` | `timestamptz` | no | Default `now()`; set in the task-creation transaction |
@@ -272,24 +273,48 @@ Enforce with a `CHECK` constraint over the allowed code set, and a paired constr
 
 **Invariants:** `status = 'claimed'` ⟹ `lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL`; `status = 'dead_letter'` ⟹ `dead_lettered_at IS NOT NULL`. Dead-letter rows are **not** retried automatically: re-drive is a deliberate, audited operation that inserts a **new** outbox row and creates a new explicit attempt — consistent with `SPEC.md`'s rule that retries are explicit and terminal tasks are never silently reopened.
 
-**Reconciliation with [`decisions/0002`](decisions/0002-durable-job-dispatch.md).** That record (**Proposed**, not binding) recommends the same transactional-outbox mechanism and describes the claim step as `pending → dispatched`. This document splits that single name into `claimed` (a lease is held) and `delivered` (the intent is finished), because a claim that is never delivered must be distinguishable from a completed one in order to reclaim expired leases. The two vocabularies must be reconciled in one place when ADR 0002 is accepted; this document owns the column names. ADR 0002 also permits the worker to poll `outbox` directly and treats Redis and `LISTEN`/`NOTIFY` as optional accelerators only, which matches §2.2.
+**Event cap (2026-12-19).** Migration `0009` refuses a task event numbered above 1000, except status changes and terminal events, so a capped task can still finish. Today's lifecycle events stay far below it.
+
+**Wake-up (2026-12-19).** Migration `0008` sends `NOTIFY outbox` when rows are inserted; an idle worker listens and claims at once. The notification is only a hint and carries no data (`decisions/0002`): the worker still polls every 2 s, which covers a lost notification, a retry falling due and an expired lease.
+
+**Reconciliation with [`decisions/0002`](decisions/0002-durable-job-dispatch.md).** That record (Accepted) chooses this transactional outbox with the statuses `pending`, `claimed`, `delivered` and `dead_letter`. `claimed` means a lease is held and `delivered` means the intent is finished, so expired leases can be reclaimed. The worker may poll `outbox` directly; Redis and `LISTEN`/`NOTIFY` are optional accelerators only (§2.2).
+
+### Agent checkpoint tables (implemented)
+
+`checkpoints`, `checkpoint_blobs`, `checkpoint_writes` and `checkpoint_migrations` hold the LangGraph agent's paused and completed state. Their definition is [`../backend/migrations/0002_langgraph_checkpoints.sql`](../backend/migrations/0002_langgraph_checkpoints.sql) and their ownership rules are in [ADR 0014](decisions/0014-agent-checkpoint-storage.md). 
+
+### Core tables (implemented)
+
+[`../backend/migrations/0003_core_tasks.sql`](../backend/migrations/0003_core_tasks.sql) creates `users`, `workspaces`, `workspace_members`, `tasks`, `task_attempts`, `task_transitions`, `task_steps`, `approvals`, `audit_events`, `task_events` and `outbox`. Task submission, reads, cancel and approval use them, and so does the worker in `agent/devflow_agent/worker.py` (ADR 0013 amendment of 2026-12-19). Where the migration differs from the sketches in this section, the migration is what exists:
+
+- `public_id` has no database default, because PostgreSQL 17 cannot generate UUIDv7; the application supplies it.
+- Deleting a task cascades to its rows. `audit_events.task_id` is not a foreign key, so the audit fact survives.
+- History tables refuse `UPDATE`. They do not refuse `DELETE`, which waits for a least-privilege database role; anonymising an audit row will need the trigger lifted by that procedure.
+- Migration `0004_auth.sql` adds `sessions`, `idempotency_keys` and sign-in columns on `users`. The personal data is `users.username` (to sign in) and `display_name` (to show who acted); passwords and session tokens are stored only as hashes.
+- Idempotency keys live as long as their task.
+- Migration `0005_decisions.sql` adds `approvals.public_id` (external form `appr_<hex>`) and the decision value `superseded`, set when a paused task is cancelled. A cancelled task's open outbox rows are deleted, because `dead_letter` means a failure needing recovery. Cancel and approval lock the task row before writing its events, and the worker does the same.
+- Migration `0006_access_tokens.sql` adds `personal_access_tokens`: a SHA-256 `token_hash`, `scope` `read` or `write`, and `expires_at` after `created_at` and at most 90 days later (CHECK constraints). Revocation sets `revoked_at`; rows are not deleted.
+- Artifacts and tool invocations have no tables.
+- Migration `0015_workspace_files.sql` adds `workspace_files` (workspace, uploader, name, size, digest) and `file_chunks` (whole lines up to about 2,000 characters, with a `simple` `tsvector` and a GIN index). The worker searches them, scoped by the task row's `workspace_id`. `prune` never deletes them by age (owner decision, 2026-12-21).
+- Migration `0016_erased_sandboxes.sql` adds `erased_sandboxes`: the ids of erased tasks, so the worker can remove their containers. It holds no content; a row goes once the container is removed, or after two days.
 
 ### 3.9 Proposed tables conditioned on unresolved decisions
 
 | Table | Purpose | Key columns (sketch) | Blocking decision |
 |---|---|---|---|
-| `tenants` | Tenant boundary for ownership and authorization | `id`, `slug`, `name`, `created_at` | Tenancy model; whether row-level security is used |
-| `users` | Authenticated actor identity referenced by `owner_id`, `actor_id`, `decided_by` | `id`, `tenant_id`, `external_subject`, `display_name`, `is_active`, `last_seen_at` | Authentication provider; whether users are stored locally at all |
+| `tenants` | Superseded: the `workspaces` table is the boundary (ADR 0003) | `id`, `slug`, `name`, `created_at` | None; row-level security is open (§12) |
 | `tool_invocations` | Per-tool-call governance record: allowlist decision, duration, output size, outcome | `id`, `task_id`, `attempt_id`, `step_id`, `tool_name`, `args_digest`, `decision`, `started_at`, `finished_at`, `output_bytes`, `outcome`, `correlation_id` | Tool-gateway contract; whether this folds into `audit_events` |
 | `artifacts` | Result payloads, diffs, test evidence, and their storage references | `id`, `task_id`, `step_id`, `kind`, `content_ref`, `content_digest`, `bytes`, `media_type`, `created_at`, `expires_at` | Whether large outputs live in PostgreSQL, object storage, or both |
 
-These four are **Proposed** and must not be implemented before the corresponding owner decision.
+`tool_invocations` and `artifacts` are **Proposed** and must not be implemented before the corresponding owner decision. `users` exists (migrations `0003` and `0004`).
+
+**Tables required by accepted decisions:** `users`, `sessions`, `workspaces`, `workspace_members` (roles `owner`, `member`, `viewer`; ADR 0015, ADR 0016), `idempotency_keys` and `personal_access_tokens` exist (see Core tables above).
 
 ### 3.10 Entity relationship diagram
 
 Entity names are the exact table names above. The attribute lists on the core entities are **key columns only**; every column is specified in the tables above, and columns for the **Proposed** entities appear in §3.9.
 
-**Accepted tenancy change (2026-10-13):** `tenants` is replaced by **`workspaces`** as the isolation boundary, with an owning user. A workspace membership table and its roles are **required before workspace access control is implemented** and are documented as an open item in `docs/decisions/0003-auth-and-tenancy.md`; `workspace_members` is shown below as the anticipated shape.
+**Accepted tenancy change (2026-10-13):** `tenants` is replaced by **`workspaces`** as the isolation boundary, with an owning user. A workspace membership table and its roles are **required before workspace access control is implemented** and are decided in [`decisions/0015`](decisions/0015-roles-cancellation-expiry-events.md): `owner`, `member`, `viewer`.
 
 ```mermaid
 erDiagram
@@ -315,23 +340,23 @@ erDiagram
     task_steps ||--o{ artifacts : "produces"
 
     workspaces {
-        uuid id PK
+        bigint id PK
         uuid public_id
-        uuid owner_id FK
+        bigint owner_id FK
         text name
         timestamptz created_at
     }
 
     workspace_members {
-        uuid workspace_id FK
-        uuid user_id FK
+        bigint workspace_id FK
+        bigint user_id FK
         text role
         timestamptz joined_at
     }
 
     task_events {
-        uuid id PK
-        uuid task_id FK
+        bigint id PK
+        bigint task_id FK
         bigint seq
         text event_type
         smallint schema_version
@@ -349,36 +374,37 @@ erDiagram
     tasks {
         bigint id PK
         uuid public_id
-        uuid workspace_id FK
-        uuid owner_id FK
+        bigint workspace_id FK
+        bigint owner_id FK
         text state
         text terminal_reason
         timestamptz updated_at
         timestamptz started_at
         timestamptz finished_at
         integer attempt_count
-        uuid current_attempt_id FK
+        bigint current_attempt_id FK
         bigint version
         timestamptz cancel_requested_at
+        bigint retry_of FK
         boolean is_terminal
     }
 
     task_transitions {
-        uuid id PK
-        uuid task_id FK
-        uuid attempt_id FK
+        bigint id PK
+        bigint task_id FK
+        bigint attempt_id FK
         text from_state
         text to_state
         text actor_type
-        uuid actor_id FK
+        bigint actor_id FK
         text reason
         timestamptz occurred_at
         text correlation_id
     }
 
     task_attempts {
-        uuid id PK
-        uuid task_id FK
+        bigint id PK
+        bigint task_id FK
         integer attempt_number
         timestamptz started_at
         timestamptz ended_at
@@ -389,9 +415,9 @@ erDiagram
     }
 
     task_steps {
-        uuid id PK
-        uuid task_id FK
-        uuid attempt_id FK
+        bigint id PK
+        bigint task_id FK
+        bigint attempt_id FK
         text step_key
         text idempotency_key
         text status
@@ -402,34 +428,34 @@ erDiagram
     }
 
     approvals {
-        uuid id PK
-        uuid task_id FK
-        uuid attempt_id FK
+        bigint id PK
+        bigint task_id FK
+        bigint attempt_id FK
         text requested_action
         jsonb requested_scope
         timestamptz requested_at
         timestamptz expires_at
         text decision
-        uuid decided_by FK
+        bigint decided_by FK
         timestamptz decided_at
     }
 
     audit_events {
-        uuid id PK
+        bigint id PK
         timestamptz occurred_at
         text actor_type
-        uuid actor_id FK
+        bigint actor_id FK
         text action
         text target_type
-        uuid target_id
-        uuid task_id FK
+        bigint target_id
+        bigint task_id FK
         text correlation_id
         text outcome
     }
 
     outbox {
-        uuid id PK
-        uuid task_id FK
+        bigint id PK
+        bigint task_id FK
         text intent_type
         text status
         timestamptz created_at
@@ -531,8 +557,10 @@ The `state = $4` predicate stops a stale reader applying a transition computed f
 | Lifecycle change | `UPDATE tasks ... WHERE id AND version` + `INSERT task_transitions` + `INSERT task_events` (`task.status_changed`, allocating `seq`) + `INSERT audit_events` when security-relevant | History must never disagree with current state; a state change without its history row is unauditable and unrecoverable, and a state change without its event row makes SSE replay lie |
 | Approval decision | `UPDATE approvals` (guarded on `decision IS NULL` and `expires_at`) + `UPDATE tasks` out of `needs_approval` + `INSERT task_transitions` + `INSERT task_events` + `INSERT audit_events` + `INSERT outbox` (`resume`) | A decision that does not resume, or a resume with no recorded decision, violates `SPEC.md` and `SECURITY.md` |
 | Worker lease claim | `SELECT ... FOR UPDATE SKIP LOCKED` + `UPDATE outbox` (claim/lease) + `UPDATE tasks` (`queued → running`, version check) + `INSERT task_attempts` + `INSERT task_transitions` + `INSERT task_events` + `INSERT audit_events` | A crash must not leave a `running` task with no attempt or an attempt with no state change |
-| Cancellation request | `UPDATE tasks SET cancel_requested_at, cancel_requested_by, version` + `INSERT task_events` + `INSERT audit_events` | Records the *request* without changing state, per `SPEC.md` |
-| Progress event | `INSERT task_events` (`seq` allocation) with no `tasks` write | Progress must be durable for replay but must **not** bump `tasks.version`, or every progress tick would invalidate a client's optimistic state |
+| Cancellation request (`running`) | `UPDATE tasks SET cancel_requested_at, cancel_requested_by, version` + `INSERT task_events` + `INSERT audit_events` | Records the *request* without changing state, per `SPEC.md`; the worker confirms |
+| Cancellation with no worker (`queued`, `blocked`, `needs_approval`) (ADR 0015) | `UPDATE tasks` (`cancelled`) + `INSERT task_transitions` + `INSERT task_events` + `INSERT audit_events` + close any pending outbox row or approval | No worker holds the task, so nothing else would ever confirm it |
+| Approval expiry (ADR 0015: the worker's sweep) | `UPDATE approvals SET expired_at` + `UPDATE tasks` (`failed`, `approval_expired`) + `INSERT task_transitions` + `INSERT task_events` + `INSERT audit_events` | Something must own expiry; expiry never authorizes the action |
+| Progress event | None: not stored (ADR 0015) | Progress is advisory and may be dropped; it never bumps `tasks.version` |
 | Step completion | `INSERT task_steps ... ON CONFLICT (idempotency_key) DO NOTHING` + `INSERT task_events` + audit where required | The idempotency key must be durably claimed exactly once before its side effect counts as done |
 | Attempt completion | `UPDATE task_attempts` (outcome) + `UPDATE tasks` (terminal) + `INSERT task_transitions` + final `task_steps` + `INSERT task_events` + `INSERT audit_events` + `UPDATE outbox SET status='delivered'` | A half-applied completion leaves a task stuck in `running` forever |
 
@@ -625,7 +653,7 @@ RETURNING o.id, o.task_id, o.attempt_count;
 
 ## 7. Connection pooling and query bounds
 
-**Proposed** guidance. Concrete numbers must come from measurement, and no driver, pool configuration, or ORM dependency exists in this repository today.
+**Proposed** guidance. The initial API uses a bounded SQLx pool (10 connections, 5 s acquire timeout) and a 2 s readiness deadline. Role-specific pool sizing and capacity numbers have not been measured and must be based on workload evidence.
 
 ### 7.1 Sizing and lifetime
 
@@ -651,14 +679,14 @@ RETURNING o.id, o.task_id, o.attempt_count;
 
 The API role and the worker role are **separate database roles with separate credentials and separate pools** (`ARCHITECTURE.md`, `SECURITY.md`).
 
-- API role: `SELECT`/`INSERT` on `tasks`, `task_transitions`, `approvals`, `audit_events`, `outbox`; `SELECT` on `task_attempts`/`task_steps`; `UPDATE` limited to the columns it legitimately writes (cancellation request, approvals).
+- API role: `SELECT`/`INSERT` on `tasks`, `task_transitions`, `task_events`, `approvals`, `audit_events`, `outbox`; `SELECT` on `task_attempts`/`task_steps`; `UPDATE` limited to the columns it legitimately writes (cancellation request, approvals).
 - Worker role: `UPDATE` on `tasks` state/attempt columns; `INSERT` on `task_attempts`, `task_steps`, `task_transitions`, `audit_events`; `UPDATE` on `outbox` claim/lease columns.
 - Neither role owns tables, may `DROP`/`ALTER`, or may disable triggers. Migrations run under a separate migration role, and a dedicated retention role owns the deletion procedure (§9).
 - Credentials come from a secret manager in deployed environments and environment variables locally — **never** from source control (`SECURITY.md`).
 
 ## 8. Migrations
 
-**No migration tooling, directory, or file exists in this repository, and this documentation task does not create or run any.**
+**SQLx migrations live under `backend/migrations/` and are embedded in the binary. Migration `0001_initial` is empty; `0002` to `0005` create the tables listed under "(implemented)" in §3. Apply migrations explicitly with `docker compose run --rm backend devflow-api migrate`; application startup does not run them.**
 
 ### 8.1 Requirements
 
@@ -691,26 +719,17 @@ The recommended **Proposed** pattern:
 - Destructive migrations require a tested restore path (§10), not a down-migration.
 - Structural changes are made in an expand phase the previous application version tolerates, so "roll back the code, leave the schema" is viable without a down-migration.
 
-### 8.5 Migration tool — **Accepted: Alembic**
+### 8.5 Migration tool — **Accepted: SQLx migrations**
 
-**Owner-approved 2026-10-13** ([`decisions/0008`](decisions/0008-database-identity-and-migrations.md)). **Alembic**, with SQLAlchemy 2.x asynchronous models as the schema source ([`decisions/0011`](decisions/0011-data-access-layer.md)). Alternatives considered and not selected:
-
-| Candidate | Strength | Why not selected |
-|---|---|---|
-| **Alembic (chosen)** | Standard for Python + FastAPI; autogenerate from models; ordered revisions; hand-written SQL allowed | — Adds a SQLAlchemy dependency, which `0011` accepts; **autogenerated diffs must always be reviewed, never trusted** |
-| Plain versioned SQL files + a small runner | No ORM coupling; explicit SQL; easy review | Reimplements ordering, tracking, and drift detection; homegrown-tool risk |
-| Sqitch / Atlas and similar | Mature change-management semantics; drift detection | Extra toolchain and language dependency |
-| Framework-bundled migration system | Fewer moving parts | Couples migration safety to a larger decision |
-
-**The coupled ORM/driver decision is now owned** by [`decisions/0011`](decisions/0011-data-access-layer.md): SQLAlchemy 2.x asynchronous with `asyncpg`. There is no ORM dependency in this repository yet — `pyproject.toml` and `uv.lock` are **Milestone 1** deliverables (plan item T2) and are not created by documentation work.
+Changed on 2026-12-18 by [`decisions/0012`](decisions/0012-rust-backend-and-tauri-clients.md), which amends [`decisions/0008`](decisions/0008-database-identity-and-migrations.md). Plain versioned SQL files under `backend/migrations/`, applied by `sqlx::migrate!`, tracked in `_sqlx_migrations` with a checksum per file. SQL is written and reviewed by hand; an applied migration is never edited. Data access is SQLx with bound parameters. The session and transaction rules of [`decisions/0011`](decisions/0011-data-access-layer.md) still apply: one transaction per unit of work, explicit loading, bounded pools.
 
 ## 9. Retention, deletion and privacy
 
-**Every number here is a Proposed starting point — not an approved policy and not legal advice.** `SECURITY.md` requires retention and deletion behavior for prompts, repository content, checkpoints, results, and audit events to be defined **before production**; `ARCHITECTURE.md` lists the retention/privacy policy among decisions to record before production. **Retention is an Unresolved decision requiring the owner.**
+**The windows below were accepted by the owner on 2026-12-18** ([`decisions/0006`](decisions/0006-data-retention-and-privacy.md)). This is not legal advice. Raw prompts and model replies are not retained, and erasure keeps the anonymised decision fact. `devflow-api prune` (§9.6) enforces the windows and `devflow-api erase` (§9.3) erases on request, each when an operator runs it. Legal hold, operator access and regulatory obligations remain open.
 
 ### 9.1 Data classification
 
-Classification uses the vocabulary from [`decisions/0006`](decisions/0006-data-retention-and-privacy.md) (**Proposed**): Secret, Highly sensitive, Sensitive, Operational. That record defines the classes and the minimization rules; the **per-class window values below are owned by this document**.
+Classification uses the vocabulary from [`decisions/0006`](decisions/0006-data-retention-and-privacy.md) (Accepted): Secret, Highly sensitive, Sensitive, Operational. That record defines the classes and the minimization rules; the **per-class window values below are owned by this document**.
 
 | Table / data | Classification | Default handling |
 |---|---|---|
@@ -726,35 +745,37 @@ Classification uses the vocabulary from [`decisions/0006`](decisions/0006-data-r
 | `audit_events.payload` | Operational, content-free by default | Redacted by construction; retained longest; append-only by default |
 | Credentials, provider keys, tokens | Secret | Prohibited in any table (`SECURITY.md`) |
 
-### 9.2 Proposed retention windows
+### 9.2 Accepted retention windows
 
-| Data | Proposed window (from terminal state) | Rationale |
+| Data | Window (from terminal state) | Rationale |
 |---|---|---|
 | `outbox` rows, `delivered` | 7 days | Operational record; the task row is authoritative |
 | `outbox` rows, `dead_letter` | 90 days or until an operator re-drives/rejects | Needs investigation time; still bounded |
 | `task_steps.outputs_ref` / `artifacts` content | 30 days | Highest volume, most sensitive; pruned first |
-| `task_events` rows | **90 days**, or a per-task row cap, whichever is reached first | The highest-write table in the schema. `Last-Event-ID` replay and incident reconstruction need recent history, not indefinite history; clients recover full state from the snapshot endpoint regardless, so a shorter window does **not** break reconnect correctness — it only narrows replay. Both the window and the cap are **Proposed** |
+| `task_events` rows | **90 days**, or a per-task row cap, whichever is reached first | The highest-write table in the schema. `Last-Event-ID` replay and incident reconstruction need recent history, not indefinite history; clients recover full state from the snapshot endpoint regardless, so a shorter window does **not** break reconnect correctness — it only narrows replay. The window is accepted (ADR 0006); the cap is **Proposed** |
 | `task_steps` rows | 180 days | Supports resume and post-hoc verification |
 | `task_attempts` | 365 days | Retry and incident analysis |
 | `tasks`, `task_transitions` | 365 days after terminal | Enough history to investigate outcomes and approvals |
-| `audit_events` | 730 days (**Proposed**) | Longest, for security investigation; may conflict with erasure rights (§9.4) |
+| `audit_events` | 730 days | Longest, for security investigation; may conflict with erasure rights (§9.4) |
+| `sessions`, `personal_access_tokens` | 30 days after expiry or revocation | Ended credentials authorize nothing; `audit_events` keeps the record (owner decision, 2026-12-19) |
 | Redis counters and caches | Minutes to hours, TTL-based | Ephemeral by definition |
 
 **Pruning `task_events` must never break replay correctness.** A client whose `Last-Event-ID` has been pruned must receive the `snapshot_required` signal (`docs/API_CONTRACTS.md` §7.6) and re-fetch `GET /api/v1/tasks/{task_id}` rather than silently receiving a stream with a gap. Test this path explicitly.
 
-**No retention job exists.** These windows describe a job to be implemented, not a running process; it requires an owner decision, a documented procedure, and tests.
+These windows are enforced by `devflow-api prune` (§9.6), which nothing runs on a schedule. The per-task `task_events` cap is not built.
 
-### 9.3 Deletion and erasure procedure (Proposed)
+Added by migration `0011` (ADR 0005, ADR 0006): `tasks.answer` (the final answer, cleared after the outputs window) and `model_calls` (counts and timing per model call, no text, pruned after the steps window and with its task).
 
-1. **Identify** the subject and scope (a task, a user, or a tenant).
-2. **Authorize** through an owner-approved, audited operator path — never an ad hoc application endpoint.
-3. **Preserve the minimum** required by audit or legal obligation, as described in §9.4.
-4. **Delete dependents in dependency order** (verify the final FK order before running anything): `artifacts` → `tool_invocations` → `task_steps` → `approvals` → `task_attempts` → `task_transitions` → `outbox` → `audit_events` → `tasks`, with the append-only triggers deliberately lifted for the retention role only.
-5. **Delete external content** referenced by `request_payload_ref`, `outputs_ref`, `content_ref`, and `checkpoint_ref`. A row deletion that leaves the object behind is not an erasure.
-6. **Invalidate derived copies:** Redis caches, read models, materialized views, and SSE buffers keyed by the deleted identifiers — every derived copy in §2.3.
-7. **Record the deletion** as a minimal, content-free audit event (subject reference or pseudonym, timestamp, operator, scope) so the erasure is provable without retaining what was erased.
-8. **Verify** by re-querying for the identifiers and reporting counts; an unverified deletion is untrustworthy.
-9. **Chunk the work** into bounded batches with commits between them — never one unbounded delete transaction.
+### 9.3 Deletion and erasure procedure
+
+`devflow-api erase user NAME` and `devflow-api erase task ID` are the only erasure path; there is no HTTP endpoint. Each is a dry run unless `--apply`, and runs in one transaction. Design and limits: [`superpowers/specs/2026-12-21-erasure-design.md`](superpowers/specs/2026-12-21-erasure-design.md).
+
+- **Task:** its whole retry chain goes: checkpoint rows, then the `tasks` rows and everything that cascades from them.
+- **User:** their tasks (and others' retries of them) go; the reasons they typed on other people's tasks are cleared; sessions, tokens, sign-in codes, idempotency keys and memberships are deleted; the files they uploaded are deleted, in shared workspaces too; a workspace nobody else uses is deleted with its files and a shared one is renamed; the `users` row is overwritten and deactivated.
+- `audit_events` rows stay. One `erasure.applied` row records the scope, public ID and counts.
+- It refuses while a task in scope is `running`.
+- Migration `0014` lets the `task_events` append-only trigger pass while `devflow.erasure` is set.
+- Not covered: database backups and logs already written.
 
 ### 9.4 Audit immutability versus deletion rights
 
@@ -766,10 +787,26 @@ Classification uses the vocabulary from [`decisions/0006`](decisions/0006-data-r
 
 ### 9.5 Pruning checkpoints and step outputs
 
-- LangGraph checkpoints and large step outputs dominate storage growth and carry the most sensitive content; prune them **aggressively and first** (Proposed: 30 days from terminal).
+- Workflow checkpoints and large step outputs dominate storage growth and carry the most sensitive content; prune them **aggressively and first** (30 days from terminal, ADR 0006).
 - Prune only for **terminal** tasks, or attempts that have ended and cannot resume. Never prune the checkpoint of a task still `running`, `needs_approval`, or `blocked`.
 - Pruning writes an audit event and nulls the reference rather than deleting the step row, preserving that the step ran, its duration, and its outcome.
 - Checkpoint pruning is not queue delivery: `SPEC.md` states that checkpoints support graph recovery but do not by themselves guarantee reliable queue delivery.
+
+### 9.6 The prune command
+
+`devflow-api prune` is a dry run that prints a count per step and table; `devflow-api prune --apply` deletes. Nothing runs it automatically. Each window is a `DEVFLOW_RETAIN_*_DAYS` setting (`.env.example`) defaulting to §9.2; a value under 1 day, or an outputs window longer than the task window, is refused. Under Compose, `compose.yaml` passes each through to the backend when it is set in the shell or `.env`; otherwise the default applies. A task ages from `finished_at`, which only a terminal task has, so a `queued`, `running`, `needs_approval` or `blocked` task loses nothing however old it is. In order, each step in batches of 500 with a commit and a 60-second statement timeout per batch:
+
+| Step | Deleted when | What happens |
+|---|---|---|
+| `outbox_delivered`, `outbox_dead_letter` | `delivered_at` or `dead_lettered_at` older than 7 or 90 days, and the task is terminal | Rows deleted |
+| `outputs` | Task finished more than 30 days ago | `checkpoints`, `checkpoint_blobs` and `checkpoint_writes` rows whose `thread_id` is the task's hyphenated `public_id` are deleted; `task_steps.outputs_ref` and `outputs_summary` are set to null and the step row is kept |
+| `events` | 90 days | All of a task's `task_events` in one statement, so a resume with a pruned `Last-Event-ID` gets `snapshot_required`, never a stream with a gap |
+| `steps` | 180 days | `task_steps` rows |
+| `tasks` | 365 days | `DELETE FROM tasks`: its attempts, transitions, approvals, `idempotency_keys` and anything left cascade in that one statement, which is the only way attempts go. `audit_events` rows that name the task stay |
+| `audit` | `occurred_at` older than 730 days | `audit_events` rows |
+| `credentials` | Expired or revoked, whichever came first, more than 30 days ago | `sessions` and `personal_access_tokens` rows, one statement per table |
+
+With `--apply`, one `audit_events` row (`retention.pruned`, actor `system`) records the counts and windows and nothing else. A dry run counts each step against the current rows, so its `tasks` counts include rows an earlier step would delete first. `tasks.request_payload_ref` content is not handled. A run that fails part-way keeps the batches already committed and writes no audit row.
 
 ## 10. Backup, restore and recovery
 
@@ -797,7 +834,7 @@ A restore rewinds time, so everything that depends on "now" must be re-derived r
 
 ## 11. Performance considerations
 
-No latency target is met until it is **measured**; [`PERFORMANCE.md`](PERFORMANCE.md) is authoritative for budgets and the benchmark protocol, and `PROJECT_CONTEXT.md` records that no performance number has ever been measured for this project.
+No latency target is met until it is **measured**; [`PERFORMANCE.md`](PERFORMANCE.md) is authoritative for budgets and the benchmark protocol, where the only measurement so far is a local load test of API reads and submission.
 
 ### 11.1 Expected hot paths
 
@@ -840,24 +877,24 @@ No latency target is met until it is **measured**; [`PERFORMANCE.md`](PERFORMANC
 
 ## 12. Open decisions requiring the owner
 
-None may be resolved implicitly in code, and none is resolved by this document. **Decisions 1–4 and 7 were accepted on 2026-10-13** and are recorded here for traceability; the rest remain open.
+None may be resolved implicitly in code, and none is resolved by this document. **Decisions 1–3, 5, 7 and 10 are accepted** and are recorded here for traceability; 6 is partly open, 9 is deferred, and the rest remain open.
 
 | # | Decision | Status | Resolution or consequence of deferral |
 |---|---|---|---|
-| 1 | **ORM / database driver** | **ACCEPTED 2026-10-13** | **SQLAlchemy 2.x asynchronous with `asyncpg`.** Session and transaction conventions are owned by [`decisions/0011`](decisions/0011-data-access-layer.md). See §11.2 for the no-lazy-loading rule |
-| 2 | **Migration tool** | **ACCEPTED 2026-10-13** | **Alembic**, with autogenerated revisions always reviewed. See §8 and [`decisions/0008`](decisions/0008-database-identity-and-migrations.md) |
-| 3 | **Tenancy model** | **ACCEPTED 2026-10-13** | **A workspace is the isolation boundary, with an owning user.** `tasks.workspace_id` is non-null and every query is scoped by it; a client never supplies it. See [`decisions/0003`](decisions/0003-auth-and-tenancy.md). **Membership roles remain to be documented** before workspace access control is implemented |
+| 1 | **Database driver** | **ACCEPTED 2026-12-18** | **SQLx**, replacing SQLAlchemy and `asyncpg` (ADR 0012). Transaction conventions are owned by [`decisions/0011`](decisions/0011-data-access-layer.md) |
+| 2 | **Migration tool** | **ACCEPTED 2026-12-18** | **SQLx migrations** (§8.5) |
+| 3 | **Tenancy model** | **ACCEPTED 2026-10-13** | **A workspace is the isolation boundary, with an owning user.** `tasks.workspace_id` is non-null and every query is scoped by it; a client never supplies it. See [`decisions/0003`](decisions/0003-auth-and-tenancy.md). Roles are `owner`, `member`, `viewer` (ADR 0015). |
 | 4 | **Row-level security** | **Open** | Whether RLS is adopted in addition to application-level scoping. If used, every table needs policies and every pooled connection needs correct workspace context — a misconfiguration leaks across workspaces. Not required for the MVP; application-level scoping is the accepted mechanism |
-| 5 | **Retention windows** | **Open** — [`decisions/0006`](decisions/0006-data-retention-and-privacy.md) Proposed | `SECURITY.md` requires retention before production; otherwise data accumulates indefinitely and erasure requests cannot be satisfied defensibly |
-| 6 | **Audit append-only, with or without legal hold** | **Open** — [`decisions/0006`](decisions/0006-data-retention-and-privacy.md) Proposed | Determines whether erasure requests can be satisfied at all; a compliance question, not an engineering preference |
+| 5 | **Retention windows** | **ACCEPTED 2026-12-18** | §9.2 ([`decisions/0006`](decisions/0006-data-retention-and-privacy.md)), enforced by the manual `devflow-api prune` (§9.6) |
+| 6 | **Audit append-only, with or without legal hold** | **Partly open** | Erasure anonymises the decision fact (ADR 0006); legal hold is undecided |
 | 7 | **Primary-key strategy** | **ACCEPTED 2026-10-13** | **Internal `bigint` identity primary key plus a separate public UUIDv7 `public_id`.** The internal key is never exposed. See §3.1 and [`decisions/0008`](decisions/0008-database-identity-and-migrations.md) |
 | 8 | **Request/result payload storage** | **Open** | Inline `jsonb` vs object storage by reference vs hybrid by size threshold. Affects backup size, restore time, deletion completeness (§9.3), and retention scope |
 | 9 | **Redis usage** | **DEFERRED 2026-10-13** | **Redis is not required for correctness** and is not used in the first implementation. Anything later placed in Redis must stay reconstructible from PostgreSQL (§2.2). See [`decisions/0002`](decisions/0002-durable-job-dispatch.md) |
-| 10 | **Checkpoint storage** | **Open** | LangGraph checkpoints in PostgreSQL vs a dedicated store. Affects pruning (§9.5), backup scope, and restore behavior |
+| 10 | **Checkpoint storage** | **ACCEPTED 2026-12-18** | PostgreSQL, with tables owned by SQLx migrations ([`decisions/0014`](decisions/0014-agent-checkpoint-storage.md)). Pruned by `devflow-api prune` (§9.6) |
 | 11 | **Read replica for reporting** | **Open** | Determines whether long analytical queries can be isolated from the task API |
 | 12 | **Backup RPO/RTO and drill cadence** | **Open** | The §10 values, or owner-specified. An untested restore is not a recovery plan |
 
-Each remaining decision, once made, should be recorded as an ADR in `docs/decisions/` and the affected sections of this document updated in the same change set. See [`decisions/README.md`](decisions/README.md) for the status vocabulary and the current index: **`0002`, `0003`, `0004`, `0007`, `0008`, `0010`, `0011` are Accepted; `0005`, `0006`, `0009` remain Proposed and are not cited here as settled.**
+Each remaining decision, once made, should be recorded as an ADR in `docs/decisions/` and the affected sections of this document updated in the same change set. See [`decisions/README.md`](decisions/README.md) for the status vocabulary and the current index: **`0001`–`0016` are Accepted.**
 
 ## 13. Related documents
 

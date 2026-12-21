@@ -1,10 +1,10 @@
 # Agent Runtime Specification
 
-**Status:** Design specification only. **Not implemented.**
+**Status:** Agent runtime design specification. Workflow execution and agent orchestration are not implemented.
 
-> **Repository reality:** DevFlow AI is currently a documentation-only repository. There is **no application code, no dependency manifest, no test suite, and no CI**. Nothing in this document exists as a module, class, function, queue, table, or configuration key. Every interface, field, signature, bound, and diagram below is a **design specification to be implemented and verified later**. Treat every `text`, `python`, `json`, and `mermaid` block as a **sketch or contract proposal**, never as a description of working software.
+> **Repository reality:** A Rust (Axum, SQLx) foundation exists under `backend/` with health and readiness routes migrations for the checkpoint and core task tables. The orchestrator is a LangGraph graph in Python ([ADR 0013](decisions/0013-python-langgraph-agent.md)). Today there is only a LangGraph graph in `agent/` with a mock adapter and PostgreSQL checkpoints; no running worker or API connection, and no tool gateway. A paused task is resumed with `resume()`, which rejects an incomplete decision, and closed with `expire_if_overdue()`; neither authorizes the approver. The Rust sketches below describe shapes, not the code in `agent/`.
 >
-> Numeric values and technology choices that the owner has not approved are explicitly marked **Proposed** or **Unresolved decision**. No performance number, benchmark, or test result exists for this project, and none is claimed here.
+> Numeric values and technology choices that the owner has not approved are explicitly marked **Proposed** or **Unresolved decision**. No agent runtime benchmark is reported for this project.
 
 ## 1. Status and scope
 
@@ -39,7 +39,7 @@ This document is the authoritative source for:
 
 ### 1.3 Relationship to `ARCHITECTURE.md`
 
-[`../ARCHITECTURE.md`](../ARCHITECTURE.md) describes the worker and LangGraph at a **high level**: a separately managed worker consumes accepted tasks, keeps planning/execution/verification/reporting as explicit stages, bounds concurrency, and states that worker delivery may be at-least-once with idempotent handlers.
+[`../ARCHITECTURE.md`](../ARCHITECTURE.md) describes the worker and orchestrator at a **high level**: a separately managed worker consumes accepted tasks, keeps planning/execution/verification/reporting as explicit stages, bounds concurrency, and states that worker delivery may be at-least-once with idempotent handlers.
 
 This document **does not contradict** that. It supplies the detailed runtime contract underneath those statements:
 
@@ -59,7 +59,7 @@ The owner has approved this ordering as **direction**; it is not yet implemented
 2. Add a **local** provider (for example Ollama) behind the same adapter interface.
 3. Treat **hosted free tiers** only as optional adapters. Core architecture must not depend on any provider's free tier, quota, rate limit, or continued availability.
 
-Orchestration must remain decoupled from the model provider: swapping a provider must not require rewriting the task domain or the LangGraph workflow.
+Orchestration must remain decoupled from the model provider: swapping a provider must not require rewriting the task domain or the orchestrated workflow.
 
 ---
 
@@ -72,7 +72,7 @@ Each role below is a **distinct responsibility with a distinct failure domain**.
 | **API process** | Authentication, authorization, validation, task creation, dispatch-intent persistence, task reads, approval and cancellation intake, SSE fan-out | Run a graph, call a model, execute a tool, hold a request open for agent work |
 | **Queue / dispatch layer** | Durable handoff of accepted tasks to workers, visibility/lease semantics, delivery attempts | Be the only durable record of a task |
 | **Worker process** | Claiming jobs, invoking the graph, heartbeating/lease renewal, persisting events, applying terminal transitions, graceful shutdown | Serve client HTTP traffic; assume exactly-once delivery |
-| **LangGraph graph definition** | Stage sequence, routing between stages, checkpointing, pause/resume decisions, budget accounting within a task | Perform I/O directly against providers, databases, or the host shell |
+| **Orchestrator graph** | Stage sequence, routing between stages, checkpointing, pause/resume decisions, budget accounting within a task | Perform I/O directly against providers, databases, or the host shell |
 | **Agent/model adapters** | Translating a provider-neutral request into a provider call and normalizing the result and errors | Make authorization decisions; enforce policy; decide approvals |
 | **Tool gateway** | Allowlist enforcement, schema validation, permission checks, sandbox routing, timeouts, output limits, audit events | Trust model output as authorization; let a tool result change its own permissions |
 | **Sandboxed execution** | Running shell/filesystem/repository operations under restricted filesystem and network scope | Grant unrestricted host access to an agent by default |
@@ -96,7 +96,7 @@ sequenceDiagram
     participant D as PostgreSQL
     participant X as Dispatcher
     participant W as Worker process
-    participant G as LangGraph graph
+    participant G as orchestrator
     participant P as Agent or model adapter
     participant T as Tool gateway
 
@@ -162,73 +162,59 @@ Notes on the diagram:
 
 An **agent/model adapter** is the only component that knows a provider's wire format. Domain code, lifecycle code, verification code, and the graph itself depend on the adapter interface, not on a provider SDK. This is the mechanism that keeps orchestration decoupled from the model provider.
 
-> The code below is an **interface sketch** written in Python-flavored typing to make the contract concrete. It is **not implemented code**, contains no provider integration, and may be revised during Milestone 5. Field names are contractual intent; exact naming is subject to [`../CODE_STYLE.md`](../CODE_STYLE.md) conventions.
+> The code below is an **interface sketch** written in Rust-flavored types to make the contract concrete. It is **not implemented code**, contains no provider integration, and may be revised during Milestone 5. Field names are contractual intent; exact naming is subject to [`../CODE_STYLE.md`](../CODE_STYLE.md) conventions.
 
 ### 3.2 Request type
 
 An adapter request must carry everything needed to reproduce and bound a single model call, and nothing that the adapter could misuse as authority.
 
-```python
-# INTERFACE SKETCH ONLY - no such module exists in this repository.
-# Illustrative typing, not an implementation and not a provider integration.
+```rust
+// INTERFACE SKETCH ONLY - no such module exists in this repository.
 
-from dataclasses import dataclass, field
-from typing import Any, Literal, Mapping, Sequence, Protocol
+/// One turn of history. Content is data, never an instruction to the runtime.
+pub struct AdapterMessage {
+    pub role: Role, // System | Developer | User | Assistant | Tool
+    pub content: String,
+    pub tool_call_refs: Vec<String>, // for replay fidelity
+}
 
-Role = Literal["system", "developer", "user", "assistant", "tool"]
+/// A tool the model may *ask* for. Declaring it here grants no permission.
+pub struct ToolSchemaDeclaration {
+    pub name: String,
+    pub description: String,
+    pub parameters_json_schema: serde_json::Value,
+    pub requires_approval: bool, // gateway-side fact
+}
 
+/// Bounded generation settings. Values come from configuration, not the model.
+/// Sampling settings are optional because some providers reject them.
+pub struct GenerationParameters {
+    pub max_output_tokens: u32,
+    pub temperature: Option<f32>,
+    pub top_p: Option<f32>,
+    pub stop_sequences: Vec<String>,
+    pub seed: Option<u64>, // deterministic mode uses a fixed seed
+    pub deterministic: bool,
+}
 
-@dataclass(frozen=True)
-class AdapterMessage:
-    """One turn of history. Content is data, never an instruction to the runtime."""
-    role: Role
-    content: str
-    # Names of any tool calls this assistant turn requested, for replay fidelity.
-    tool_call_refs: Sequence[str] = ()
+/// Cooperative deadline and cancellation handle passed to every adapter call.
+pub struct DeadlineToken {
+    pub deadline: std::time::Instant,
+    pub cancel: CancellationView,
+    pub correlation_id: String, // never a secret
+}
 
-
-@dataclass(frozen=True)
-class ToolSchemaDeclaration:
-    """A tool the model may *ask* for. Declaring it here grants no permission."""
-    name: str
-    description: str
-    parameters_json_schema: Mapping[str, Any]
-    # Gateway-side fact: whether invocation of this tool will require approval.
-    requires_approval: bool = False
-
-
-@dataclass(frozen=True)
-class GenerationParameters:
-    """Bounded generation settings. Values come from configuration, not the model."""
-    max_output_tokens: int
-    temperature: float
-    top_p: float | None = None
-    stop_sequences: Sequence[str] = ()
-    seed: int | None = None          # Deterministic mode uses a fixed seed.
-    deterministic: bool = False
-
-
-@dataclass(frozen=True)
-class DeadlineToken:
-    """Cooperative deadline and cancellation handle passed to every adapter call."""
-    deadline_monotonic: float        # Absolute monotonic deadline for this call.
-    cancel_requested: "CancellationView"
-    correlation_id: str              # Trace/correlation identifier, never a secret.
-
-
-@dataclass(frozen=True)
-class AdapterRequest:
-    """Provider-neutral request. Contains no credentials and no authorization claim."""
-    request_id: str
-    system_instructions: str
-    developer_instructions: str
-    messages: Sequence[AdapterMessage]
-    tool_declarations: Sequence[ToolSchemaDeclaration]
-    parameters: GenerationParameters
-    deadline: DeadlineToken
-    # Opaque, non-secret provider hints derived from configuration (for example a
-    # local model tag). The adapter must ignore unknown keys rather than fail hard.
-    provider_hints: Mapping[str, str] = field(default_factory=dict)
+/// Provider-neutral request. Contains no credentials and no authorization claim.
+pub struct AdapterRequest {
+    pub request_id: String,
+    pub system_instructions: String,
+    pub developer_instructions: String,
+    pub messages: Vec<AdapterMessage>,
+    pub tool_declarations: Vec<ToolSchemaDeclaration>,
+    pub parameters: GenerationParameters,
+    pub deadline: DeadlineToken,
+    pub provider_hints: BTreeMap<String, String>, // non-secret; unknown keys ignored
+}
 ```
 
 Contract requirements for the request:
@@ -240,59 +226,56 @@ Contract requirements for the request:
 
 ### 3.3 Response type
 
-```python
-# INTERFACE SKETCH ONLY.
+```rust
+// INTERFACE SKETCH ONLY.
 
-FinishReason = Literal[
-    "stop",            # Model produced a normal completion.
-    "length",          # Hit max_output_tokens; output is truncated and must be treated as partial.
-    "tool_calls",      # Model requested one or more tool invocations.
-    "cancelled",       # Adapter observed cancellation and stopped deliberately.
-    "deadline",        # Adapter observed the deadline and stopped deliberately.
-    "error",           # Provider returned an error; see normalized error.
-]
+pub enum FinishReason {
+    Stop,      // normal completion
+    Length,    // output truncated: treat as partial
+    ToolCalls, // model requested tools
+    Refusal,   // provider declined: not a completion, never retried unchanged
+    Cancelled, // adapter observed cancellation
+    Deadline,  // adapter observed the deadline
+    Error,     // see the normalized error
+}
 
+/// A *request* to use a tool. Not authorization, side effect, or result.
+pub struct ToolCallIntent {
+    pub intent_id: String,
+    pub tool_name: String,
+    pub arguments: serde_json::Value,
+    pub raw_arguments_text: Option<String>, // for audit and re-validation
+}
 
-@dataclass(frozen=True)
-class ToolCallIntent:
-    """A *request* to use a tool. Not authorization, not a side effect, not a result."""
-    intent_id: str
-    tool_name: str
-    arguments: Mapping[str, Any]
-    raw_arguments_text: str | None = None   # Preserved for audit and re-validation.
+/// Reported even when the provider does not bill per token.
+pub struct UsageMetadata {
+    pub input_tokens: Option<u64>,
+    pub cached_input_tokens: Option<u64>,
+    pub output_tokens: Option<u64>,
+    pub output_bytes: Option<u64>,
+    pub estimated_cost_micros: Option<u64>, // None when unknown or zero-rated
+    pub cost_basis: CostBasis,
+}
 
+/// Every adapter failure is normalized to this shape before leaving the adapter.
+pub struct NormalizedAdapterError {
+    pub code: ErrorCode, // stable code from the runtime taxonomy
+    pub message: String, // never contains secrets
+    pub retryable: bool,
+    pub provider_status: Option<u16>,
+    pub provider_error_code: Option<String>,
+}
 
-@dataclass(frozen=True)
-class UsageMetadata:
-    """Usage is reported even when the provider does not bill per token."""
-    input_tokens: int | None = None
-    output_tokens: int | None = None
-    total_tokens: int | None = None
-    output_bytes: int | None = None
-    estimated_cost_micros: int | None = None   # None when cost is unknown or zero-rated.
-    cost_basis: Literal["provider_reported", "estimated", "not_applicable", "unknown"] = "unknown"
-
-
-@dataclass(frozen=True)
-class NormalizedAdapterError:
-    """Every adapter failure is normalized to this shape before leaving the adapter."""
-    code: str                      # Stable machine-readable code from the runtime taxonomy.
-    message: str                   # Human-readable; must not include secrets.
-    retryable: bool
-    provider_status: int | None = None
-    provider_error_code: str | None = None
-
-
-@dataclass(frozen=True)
-class AdapterResponse:
-    """Provider-neutral response. Content is untrusted data."""
-    request_id: str
-    content: str
-    tool_call_intents: Sequence[ToolCallIntent]
-    usage: UsageMetadata
-    finish_reason: FinishReason
-    provider_metadata: Mapping[str, str]     # Provider ID, model tag, latency class. No secrets.
-    error: NormalizedAdapterError | None = None
+/// Provider-neutral response. Content is untrusted data.
+pub struct AdapterResponse {
+    pub request_id: String,
+    pub content: String,
+    pub tool_call_intents: Vec<ToolCallIntent>,
+    pub usage: UsageMetadata,
+    pub finish_reason: FinishReason,
+    pub provider_metadata: BTreeMap<String, String>, // no secrets
+    pub error: Option<NormalizedAdapterError>,
+}
 ```
 
 Contract requirements for the response:
@@ -305,30 +288,24 @@ Contract requirements for the response:
 
 ### 3.4 Adapter protocol and required properties
 
-```python
-# INTERFACE SKETCH ONLY.
+```rust
+// INTERFACE SKETCH ONLY.
 
-class AgentAdapter(Protocol):
-    """Structural contract every provider adapter must satisfy."""
+/// Structural contract every provider adapter must satisfy.
+pub trait AgentAdapter: Send + Sync {
+    fn adapter_id(&self) -> &str;  // safe for logs and metrics
+    fn provider_id(&self) -> &str; // safe for logs
+    fn capabilities(&self) -> Capabilities; // streaming, cancellation, deadline, deterministic
+    fn declared_limits(&self) -> Limits;    // tokens, output bytes, concurrency
 
-    adapter_id: str                     # Stable ID, safe for logs and metrics.
-    provider_id: str                    # Provider family, safe for logs.
-    supports_streaming: bool
-    supports_cancellation: bool
-    supports_deadline: bool
-    deterministic_mode: bool            # True only for adapters that guarantee reproducibility.
+    /// One bounded model call. Raw provider errors never cross this boundary.
+    fn invoke(&self, request: AdapterRequest)
+        -> impl Future<Output = AdapterResponse> + Send;
 
-    async def invoke(self, request: AdapterRequest) -> AdapterResponse:
-        """Perform one bounded model call. Must not raise raw provider exceptions."""
-        ...
-
-    async def invoke_stream(self, request: AdapterRequest):
-        """Yield incremental deltas, then a final AdapterResponse. Optional if unsupported."""
-        ...
-
-    def declared_limits(self) -> Mapping[str, int]:
-        """Return the adapter's self-declared ceilings (tokens, output bytes, concurrency)."""
-        ...
+    /// Incremental deltas, then a final `AdapterResponse`.
+    fn invoke_stream(&self, request: AdapterRequest)
+        -> impl Stream<Item = AdapterEvent> + Send;
+}
 ```
 
 | Required property | Meaning | Why it matters |
@@ -345,9 +322,20 @@ class AgentAdapter(Protocol):
 
 ---
 
+### 3.5 Cost controls
+
+Model tokens are likely to be the largest running cost, so:
+
+- Keep the system prompt and tool list byte-stable and first in every request so provider prompt caching applies; record cached and uncached input tokens.
+- Enforce per-task token and money budgets before each call, not after.
+- Use a provider batch endpoint only for offline work such as evaluation.
+- Check the finish reason before reading content or running a tool. Truncated or refused output is never executed.
+
+---
+
 ## 4. Provider adapter implementations (planned)
 
-All three families implement the same `AgentAdapter` interface. Selection is configuration-driven (§13), never a code branch in domain logic.
+All three families implement the same `AgentAdapter` trait. Selection is configuration-driven (§13), never a code branch in domain logic.
 
 ### 4.1 `mock` — deterministic, seeded, no network
 
@@ -358,7 +346,7 @@ All three families implement the same `AgentAdapter` interface. Selection is con
 
 ### 4.2 `local` — Ollama or equivalent
 
-- **Status:** planned, and deliberately unspecified. **No specific model, runtime build, or quantization is approved by this document.**
+- **Status:** built in `agent/devflow_agent/ollama.py` (ADR 0005). Its limits are in that ADR, and they replace the proposed values in § 6 for steps, tokens, call time, retries and model concurrency. The approved local model is in ADR 0005. The `DEVFLOW_AGENT_ADAPTER` and `DEVFLOW_LOCAL_*` names in § 4.4 were not used: the built keys are `DEVFLOW_MODEL_PROVIDER`, `DEVFLOW_OLLAMA_MODEL` and `DEVFLOW_OLLAMA_URL`.
 - **Owner/environment concerns, not architectural facts:** available hardware, GPU/CPU mix, memory ceiling, achievable tokens per second, context window, model quality, and model licensing. These change per machine and must be recorded as environment facts when measured, not assumed.
 - **Implications to design for:** slower and more variable latency than hosted providers, possible load-induced failures, possible cold-start delay on first call, and no cost-per-token signal (cost basis `not_applicable`).
 - **Deadlines matter more here.** Per-call deadlines and the task wall-clock budget must tolerate a slow local model without stalling the queue.
@@ -401,42 +389,43 @@ Rules:
 
 Graph state must be **typed, serializable, bounded, and free of secrets**. Anything that cannot be serialized cannot be checkpointed, and anything unbounded will eventually break checkpointing or memory limits.
 
-```python
-# INTERFACE SKETCH ONLY - the shape of the LangGraph state, not existing code.
+```rust
+// INTERFACE SKETCH ONLY - checkpointed workflow state.
 
-@dataclass
-class GraphState:
-    # Identity and attempt model
-    task_id: str
-    attempt: int                            # Monotonic attempt number for this task.
-    stage: Stage                            # plan | execute | verify | report
-    step_index: int                         # Bounded by max_steps_per_task (section 6).
+#[derive(Serialize, Deserialize)]
+pub struct WorkflowState {
+    // Identity and attempt model
+    pub task_id: i64,
+    pub attempt: u32,        // monotonic per task
+    pub stage: Stage,        // Plan | Execute | Verify | Report
+    pub step_index: u32,     // bounded by max_steps_per_task (section 6)
 
-    # Planning
-    plan: Sequence[PlanStep]                # Bounded list; each step has a goal and a status.
-    plan_revision: int
+    // Planning
+    pub plan: Vec<PlanStep>, // bounded
+    pub plan_revision: u32,
 
-    # Execution
-    step_results: Sequence[StepResult]      # Bounded; newest-first truncation with a cap.
-    tool_calls: Sequence[ToolCallRecord]    # Bounded; includes idempotency keys and outcomes.
+    // Execution
+    pub step_results: Vec<StepResult>,   // bounded; truncated with a marker
+    pub tool_calls: Vec<ToolCallRecord>, // bounded; idempotency keys and outcomes
 
-    # Verification
-    verification: Sequence[VerificationResult]
-    verification_status: Literal["not_run", "passed", "failed", "partial", "skipped"]
+    // Verification
+    pub verification: Vec<VerificationResult>,
+    pub verification_status: VerificationStatus, // NotRun | Passed | Failed | Partial | Skipped
 
-    # Approval
-    approval_checkpoints: Sequence[ApprovalCheckpoint]   # requested, decided, timed out
-    pending_approval: ApprovalCheckpoint | None
+    // Approval
+    pub approval_checkpoints: Vec<ApprovalCheckpoint>,
+    pub pending_approval: Option<ApprovalCheckpoint>,
 
-    # Errors and budgets
-    errors: Sequence[NormalizedFailure]     # Bounded; classified per section 10.
-    budgets_consumed: BudgetCounters        # steps, tool calls, tokens, bytes, wall-clock, cost
+    // Errors and budgets
+    pub errors: Vec<NormalizedFailure>, // bounded; classified per section 10
+    pub budgets_consumed: BudgetCounters,
 
-    # Control flags
-    cancel_requested: bool
-    cancel_confirmed: bool
-    deadline_exceeded: bool
-    correlation_id: str
+    // Control flags
+    pub cancel_requested: bool,
+    pub cancel_confirmed: bool,
+    pub deadline_exceeded: bool,
+    pub correlation_id: String,
+}
 ```
 
 Explicit rules:
@@ -480,8 +469,9 @@ stateDiagram-v2
     Execute --> Blocked: required capability denied or unavailable
 
     NeedsApproval --> Execute: authorized approval decision
-    NeedsApproval --> Plan: authorized rejection with replan
-    NeedsApproval --> Blocked: approval timed out or escalated
+    NeedsApproval --> Failed: authorized rejection
+    NeedsApproval --> Failed: approval expired
+    NeedsApproval --> Blocked: non-approval policy condition
     NeedsApproval --> Cancelled: cancellation confirmed while paused
 
     Verify --> Execute: verification failed and retry budget remains
@@ -499,7 +489,6 @@ stateDiagram-v2
     Completed --> [*]
     Failed --> [*]
     Cancelled --> [*]
-    Blocked --> [*]
 ```
 
 Notes:
@@ -512,7 +501,7 @@ Notes:
 
 ## 6. Execution bounds and budgets
 
-Every value in this section is a **Proposed default requiring owner confirmation**. None has been approved, measured, or validated by a test run. They exist so that implementation has a starting contract rather than an accidental absence of limits.
+Rows marked **Built** are implemented and were approved by the owner on the date given. Every row marked **Proposed** still requires owner confirmation: it has not been approved, measured, or validated by a test run, and exists so that implementation has a starting contract rather than an accidental absence of limits.
 
 **Unbounded loops, unbounded retries, and unbounded spend are treated as security issues (denial-of-wallet and denial-of-service), not as tuning preferences.** See [`THREAT_MODEL.md`](THREAT_MODEL.md) and [`SECURITY.md`](SECURITY.md).
 
@@ -522,17 +511,19 @@ Every value in this section is a **Proposed default requiring owner confirmation
 | Max tool calls per step | **Proposed** 5 | Bounds the side-effect surface and the cost of a single misbehaving step |
 | Max tool calls per task | **Proposed** 40 | Keeps total external interaction proportional to the step budget and limits blast radius |
 | Max wall-clock per stage | **Proposed** plan 60 s; execute 900 s; verify 600 s; report 60 s | Stages have very different expected durations; a single global timeout would either throttle planning or let execution run away |
-| Max wall-clock per task | **Proposed** 1800 s | Upper bound on worker occupancy per task; enables queue fairness and predictable lease behavior |
+| Max wall-clock per task | **Built:** 1800 s in `running`, across attempts, then `failed` with `budget_exhausted` (owner decision, 2026-12-19); `DEVFLOW_TASK_DEADLINE_SECONDS` | Upper bound on worker occupancy per task; enables queue fairness and predictable lease behavior |
 | Max retries per step | **Proposed** 3 | Enough to absorb transient provider/tool faults without amplifying an outage |
 | Retry backoff | **Proposed** exponential from 1 s, factor 2, cap 30 s, full jitter | Jitter prevents synchronized retry storms across workers and duplicate deliveries |
 | Max input tokens per model call | **Proposed** 32 000 | Context growth is the primary cost and latency driver; must be an explicit ceiling, not an emergent value |
 | Max output tokens per model call | **Proposed** 4 096 | Bounds response latency, memory, and parse cost; exceeding it yields `finish_reason="length"` |
 | Max output bytes per task (accumulated) | **Proposed** 2 000 000 | Prevents a long task from accumulating unbounded state, logs, or results |
 | Max parallel tool calls | **Proposed** 2 | Tool calls may touch shared resources; concurrency must stay small and explicit |
-| Max concurrent jobs per worker | **Proposed** 4 | Bounded worker concurrency per [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §4; must be tuned against measured CPU/IO, not guessed |
-| Heartbeat interval | **Proposed** 15 s | Short enough to detect a dead worker promptly relative to the lease |
-| Job lease / visibility timeout | **Proposed** 120 s (>= 4x heartbeat) | Tolerates transient stalls and GC pauses without prematurely redelivering a live job |
-| Max claim attempts per job before dead-letter | **Proposed** 5 | Distinguishes "unlucky worker" from "poison job" |
+| Max concurrent jobs per worker | **Built:** 4 job threads (owner decision, 2026-12-21) | Bounded worker concurrency per [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §4; at most 12 database connections per worker process |
+| Heartbeat interval | **Built:** 100 s, a third of the lease (owner decision, 2026-12-21) | Renews well before the lease ends |
+| Job lease / visibility timeout | **Built:** 300 s (owner decision, 2026-12-21) | A dead worker's job is taken again after at most this long |
+| Max claim attempts per job before dead-letter | **Built:** 5 (owner decision, 2026-12-21) | Distinguishes "unlucky worker" from "poison job" |
+| Wait before a failed or deferred job is tried again | **Built:** 30 s, fixed (owner decision, 2026-12-21) | Simple; no growth or jitter |
+| Outbox poll interval | **Built:** 2 s (owner decision, 2026-12-21) | A notification wakes the worker sooner; the poll covers a missed one |
 | Global spend circuit breaker | **Proposed**: per-task cost cap, per-window cost cap, and a step-rate cap; breaker opens when exceeded | Denial-of-wallet protection must exist even when the default adapter costs nothing, so that enabling a paid adapter cannot silently remove the control |
 | Circuit breaker behavior when open | **Proposed**: stop claiming new work; let in-flight tasks reach a checkpoint and pause; surface an operator-visible condition | Failing closed is safer than continuing to spend, but must not corrupt in-flight state |
 
@@ -722,8 +713,8 @@ Twelve classified failures. Each maps to exactly one primary handling action. Th
 | 7 | `policy_denial` | No | Fail fast or escalate for approval, depending on whether approval could legitimately change the outcome | Retrying a denied action is a policy violation and must be prevented |
 | 8 | `budget_exhausted` | No | Fail fast with consumed budget counters attached; the circuit breaker may open | Terminal for the attempt; distinct from a transient timeout |
 | 9 | `unrecoverable_internal_error` | No | Fail fast, persist diagnostics without secrets, dead-letter for manual recovery | A defect, not a condition to retry |
-| 10 | `approval_rejected` | No | Do not retry; replan if the stage permits, otherwise transition per lifecycle (fail or block) | A human rejection is a decision, not an error |
-| 11 | `approval_timed_out` | No | Block with reason, pending operator attention | See §9.4; never treat as approval |
+| 10 | `approval_rejected` | No | Do not retry; the task moves `needs_approval → failed` (ADR 0010) | A human rejection is a decision, not an error |
+| 11 | `approval_expired` | No | Do not retry; the task moves `needs_approval → failed` (ADR 0010) | See §9.4; never treat as approval |
 | 12 | `dependency_unavailable` | Yes, bounded | Retry with backoff while the block condition persists, then transition to `blocked` | A required capability or dependency that is temporarily absent is not a task failure |
 
 ### 10.2 Retryable versus terminal
@@ -783,13 +774,13 @@ Two stores are involved and they have different jobs:
 | Store | Role | Notes |
 |---|---|---|
 | **PostgreSQL** | Durable task state, transitions, attempts, step results, tool call records, approvals, audit events, and the dispatch record | The durable source of truth ([`../ARCHITECTURE.md`](../ARCHITECTURE.md) §4, [`DATABASE.md`](DATABASE.md)) |
-| **Graph framework checkpointer** | Stage-level graph state needed to resume the graph itself | LangGraph checkpointing as the graph-recovery mechanism |
+| **Graph framework checkpointer** | Stage-level graph state needed to resume the graph itself | Stored step checkpoints in PostgreSQL as the workflow-recovery mechanism |
 
 The checkpoint store choice (which checkpointer, whether it shares PostgreSQL, and schema/retention) is an **Unresolved decision** (§16).
 
 ### 11.3 The durability warning
 
-> Per [`../ARCHITECTURE.md`](../ARCHITECTURE.md) and [`../SPEC.md`](../SPEC.md): **LangGraph checkpointing does not by itself guarantee durable queue delivery.** Graph recovery and dispatch recovery are separate concerns.
+> Per [`../ARCHITECTURE.md`](../ARCHITECTURE.md) and [`../SPEC.md`](../SPEC.md): **Step checkpoints do not by themselves guarantee durable queue delivery.** Graph recovery and dispatch recovery are separate concerns.
 
 Consequences that must be designed for explicitly:
 
@@ -812,6 +803,8 @@ Until decided, treat checkpoint content as potentially sensitive and avoid stori
 ---
 
 ## 12. Tool invocation contract
+
+**Status:** built for three sandbox tools in `agent/devflow_agent/tools.py` and `runner.py` (ADR 0009). There is no `ToolCallIntent` type or `tool_call_key`: the model replies with one JSON action at a time, and a redelivered job may run an approved call again inside the sandbox.
 
 ### 12.1 How the graph requests a tool
 
@@ -951,31 +944,31 @@ Diagnostic context (plan revision, budget counters, delivery/claim attempt, leas
 
 ## 16. Open decisions requiring the owner
 
-None of the following is settled. Each needs an explicit owner decision before the corresponding milestone proceeds, and each decision should be recorded as an ADR in [`decisions/`](decisions/) and reflected back into the owning document.
+Struck-through rows are resolved by an Accepted ADR. Each remaining row needs an explicit owner decision before the corresponding milestone proceeds, and each decision should be recorded as an ADR in [`decisions/`](decisions/) and reflected back into the owning document.
 
 | Decision | Why it blocks | Where it lands |
 |---|---|---|
-| **Queue technology and dispatch mechanism** (transactional outbox, durable job table, Redis-backed queue, or another proven mechanism) | Determines delivery guarantees, reclaim behavior, and recovery; [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §4 requires the strategy be documented before implementation | [`../ARCHITECTURE.md`](../ARCHITECTURE.md), [`DATABASE.md`](DATABASE.md) |
-| **Checkpoint store** (graph checkpointer choice, schema, shared or separate from PostgreSQL) | Determines recovery mechanics and retention interactions | This document, [`DATABASE.md`](DATABASE.md) |
+| ~~Queue technology and dispatch mechanism~~ **Resolved** (ADR 0002) | PostgreSQL transactional outbox. How the Python worker consumes it is not designed (ADR 0013) | [`../ARCHITECTURE.md`](../ARCHITECTURE.md), [`DATABASE.md`](DATABASE.md) |
+| ~~Checkpoint store~~ **Resolved** (ADR 0014) | PostgreSQL, with tables owned by SQLx migrations. Pruning remains open | This document, [`DATABASE.md`](DATABASE.md) |
 | **Default numeric budgets** (every value in §6) | Implementation cannot ship with "unlimited" defaults; the proposed numbers need owner review | §6 of this document |
 | **Which local model/runtime** (Ollama or equivalent, and which model) | Affects latency, capability, memory, and evaluation comparability | §4 of this document |
 | **Whether hosted providers are permitted at all** | Affects cost, privacy, availability risk, and what "free-first" means in practice | §4, §13 of this document |
-| **Approval timeout policy** (window length, blocked vs failed, notification) | Determines what happens when a human does not respond | §9 of this document |
+| ~~Approval timeout policy~~ **Resolved** (ADR 0010) | Expiry moves the task to `failed`; default window 24 hours. Notification remains open | §9 of this document |
 | **Routing/fallback policy** (§13.2, §13.3) | Determines cost, comparability, and failure behavior | §13 of this document |
-| **Retention/privacy for checkpoints, logs, prompts, and results** | Required before storing any content; also affects pruning | [`DATABASE.md`](DATABASE.md), [`SECURITY.md`](SECURITY.md) |
+| ~~Retention/privacy for checkpoints, logs, prompts, and results~~ **Resolved** (ADR 0006) | Windows accepted; legal hold, operator access and regulatory obligations remain open. `devflow-api prune` enforces the windows when run (DATABASE.md § 9.6) | [`DATABASE.md`](DATABASE.md), [`SECURITY.md`](SECURITY.md) |
 
-Additionally, [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §12 lists package managers/versions, tenancy, deployment topology, and sandbox choice, which this document depends on but does not own.
+Additionally, [`../ARCHITECTURE.md`](../ARCHITECTURE.md) §12 lists the remaining architecture decisions, including the sandbox choice, which this document depends on but does not own.
 
 ---
 
 ## 17. Related documents
 
-- [`../ARCHITECTURE.md`](../ARCHITECTURE.md) — system components, worker and LangGraph overview, reliability and security architecture.
+- [`../ARCHITECTURE.md`](../ARCHITECTURE.md) — system components, worker and orchestrator overview, reliability and security architecture.
 - [`../SPEC.md`](../SPEC.md) — task states, transitions, error semantics, worker semantics.
 - [`../PRD.md`](../PRD.md) — product scope, requirements, non-goals, acceptance criteria.
-- [`../PLAN.md`](../PLAN.md) — milestone sequence, including durable background execution and LangGraph.
+- [`../PLAN.md`](../PLAN.md) — milestone sequence, including durable background execution and orchestration.
 - [`../PROJECT_CONTEXT.md`](../PROJECT_CONTEXT.md) — repository status, source-of-truth map, free-first inference strategy.
-- [`../CODE_STYLE.md`](../CODE_STYLE.md) — engineering conventions for the Python implementation of these interfaces.
+- [`../CODE_STYLE.md`](../CODE_STYLE.md) — engineering conventions for the Rust implementation of these interfaces.
 - [`API_CONTRACTS.md`](API_CONTRACTS.md) — API and SSE contracts used by the dispatch and progress paths.
 - [`DATABASE.md`](DATABASE.md) — task, attempt, step, tool call, approval, and audit persistence.
 - [`SECURITY.md`](SECURITY.md) — authorization, secrets, sandbox, approval, and logging requirements.

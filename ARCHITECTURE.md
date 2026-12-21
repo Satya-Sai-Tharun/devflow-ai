@@ -7,10 +7,12 @@
 DevFlow AI coordinates AI coding agents through controlled workflows, shared task context, tool integrations, human approval, and automated verification.
 
 The MVP includes:
-- A web dashboard built with Next.js App Router, React, TypeScript, Tailwind CSS, and shadcn/ui.
-- A Python API built with FastAPI and Pydantic.
-- LangGraph for agent workflow orchestration.
-- A Python CLI that uses the same HTTP API as the dashboard.
+- One UI built with Next.js (static export), React, TypeScript, Tailwind CSS, and shadcn/ui, shipped to the web and, through Tauri 2, to Windows 11, macOS, Android, and iOS.
+- A Rust API built with Axum, Tokio, and SQLx.
+- A Python worker that orchestrates agent workflows as an explicit, checkpointed LangGraph graph.
+- A Rust CLI that uses the same HTTP API as the UI.
+
+The API and CLI were changed from Python to Rust on 2026-12-18 ([`docs/decisions/0012-rust-backend-and-tauri-clients.md`](docs/decisions/0012-rust-backend-and-tauri-clients.md)); orchestration stays in Python with LangGraph ([`docs/decisions/0013-python-langgraph-agent.md`](docs/decisions/0013-python-langgraph-agent.md)). Today `agent/` holds the graph with a mock adapter and PostgreSQL checkpoints, and a worker that claims outbox rows and writes task state to PostgreSQL directly, without calling the API (ADR 0013 amendment of 2026-12-19).
 - PostgreSQL for durable task, workflow, and audit data.
 - Redis only where justified for queue coordination, caching, rate limiting, or ephemeral coordination.
 - A background worker for long-running workflow execution.
@@ -29,37 +31,32 @@ Primary quality attributes: low request latency, responsive UI, recoverability, 
 7. **Measure before optimizing:** Establish latency, rendering, and load-test baselines before claiming performance.
 8. **Incremental delivery:** Implement and test task lifecycle before adding broad agent integrations, RAG, or multi-agent collaboration.
 
-## 3. Proposed repository layout
+## 3. Repository layout
 
-Reconcile this proposal with the actual tree before moving existing files. Do not delete or bulk-rewrite current agent configuration, skills, or project-specific instructions.
+Reconcile this layout with the actual tree before moving existing files. Do not delete or bulk-rewrite current agent configuration, skills, or project-specific instructions.
 
 ```text
 devflow-ai/
-├── apps/
-│   ├── web/                 # Next.js dashboard and shadcn/ui
-│   └── cli/                 # Python CLI; HTTP client for the API
-├── services/
-│   ├── api/                 # FastAPI application and API schemas
-│   └── worker/              # Background job runner and LangGraph entrypoint
-├── libs/
-│   └── core/                # Task domain, lifecycle, policy interfaces
-├── packages/
-│   └── shared-types/        # OpenAPI-generated or language-neutral contracts
-├── tests/
-│   ├── unit/
-│   ├── integration/
-│   └── performance/
-├── docs/
-├── .agent-state/
+├── backend/                 # Cargo package: src/, tests/, migrations/, Dockerfile
+├── cli/                     # Cargo package for the `devflow` command; HTTP only
+├── agent/                   # Python LangGraph graph and tests
+├── frontend/                # Next.js static export served by the API; src-tauri/ is the Windows app
+├── tools/                   # Documentation validator
+├── docs/                    # Shared specifications and deployment guidance
+├── .agent-state/            # Verified status and active task handoff
+├── compose.yaml             # Local PostgreSQL, backend and worker services
+├── .env.example             # Development-only configuration placeholders
 └── project source-of-truth documents
 ```
 
-This is a target layout, not a claim that these directories already exist. Avoid creating empty abstractions without a concrete use. Python code should not be imported directly by the TypeScript application; generate TypeScript contracts from OpenAPI or maintain a language-neutral schema.
+`backend/` contains the API as one Cargo package, with the task domain as modules in it; they become separate crates only when a second binary needs them. `cli/` is a separate Cargo package that only speaks HTTP to the API and uses the backend only in its tests. `agent/` holds the Python graph and the worker that runs it (`python -m devflow_agent.worker`). `frontend/` is only a reserved directory with a README; no frontend app or server exists. Compose and shared documentation remain at the repository root. A shared-types directory remains future work. Avoid creating empty abstractions without a concrete use. Generate TypeScript contracts from the API's OpenAPI document rather than copying types by hand.
 
 ## 4. Logical components
 
-### Web dashboard
-- Next.js App Router and TypeScript.
+### Web and native application
+- Next.js App Router and TypeScript, built with `output: 'export'` (no server-side rendering, middleware, or server actions).
+- Tauri 2 wraps the same build for Windows 11, macOS, Android, and iOS; the capability allowlist grants only what a screen needs.
+- The Windows app calls the API from the Rust side and keeps its token in Windows Credential Manager; it signs in through the browser with a one-time code (ADR 0012).
 - shadcn/ui components styled through the existing design tokens.
 - Server Components for static/initial content where appropriate; Client Components for interactive state.
 - TanStack Query or an equivalent query/cache layer if it materially simplifies server-state synchronization.
@@ -67,17 +64,21 @@ This is a target layout, not a claim that these directories already exist. Avoid
 - Avoid polling at high frequency when a stream is available.
 
 ### CLI
-- Python CLI (Typer is the default candidate) using an HTTP client such as HTTPX.
-- Uses the same authentication, API contracts, task lifecycle, and error semantics as the dashboard.
+- Rust CLI in `cli/` (`ureq`, arguments parsed with `std::env::args`). The token comes only from `DEVFLOW_TOKEN`; the CLI reads and writes no file.
+- Uses the same authentication, API contracts, task lifecycle, and error semantics as the UI.
 - Does not independently execute business workflows or bypass server policy.
 
-### FastAPI service
-- Pydantic request/response schemas and explicit versioned API contracts.
-- Async endpoints for asynchronous I/O; do not call blocking operations directly from async handlers.
+### Axum service
+- Typed request/response schemas and explicit versioned API contracts.
+- Do not block the Tokio runtime; move blocking work to a blocking thread.
 - Task submission creates a durable task and reliably dispatches it to the worker.
 - Returns `202 Accepted` with a task identifier after successful acceptance.
 - Exposes task reads, cancellation where supported, approval decisions, and an SSE event stream.
 - Enforces authentication, authorization, validation, rate limits, and request-size limits.
+
+### Authentication and workspaces
+- Sign-in uses server-side sessions, and a workspace is the isolation boundary ([ADR 0003](docs/decisions/0003-auth-and-tenancy.md)).
+- Roles and account rules: [ADR 0015](docs/decisions/0015-roles-cancellation-expiry-events.md), [ADR 0016](docs/decisions/0016-accounts-sessions-and-roles.md).
 
 ### Task domain and persistence
 - PostgreSQL is the durable source of truth for tasks, status transitions, user/tenant ownership where applicable, approvals, and audit events.
@@ -86,13 +87,16 @@ This is a target layout, not a claim that these directories already exist. Avoid
 - Add indexes based on measured query patterns.
 - Use connection pooling and bounded query timeouts.
 
-### Worker and LangGraph
-- A separately managed worker consumes accepted tasks and invokes LangGraph.
-- LangGraph state is typed, bounded, and explicit; checkpoints enable supported pause/resume and recovery behavior.
+### Worker and orchestrator
+- A separately managed worker claims jobs from the PostgreSQL outbox (ADR 0002). While a job runs, a thread with its own connection renews the lease every third of its length, so a long step keeps it; if renewal fails, the job writes nothing further. Compose runs it as the `worker` service.
+- The worker runs a fixed number of job threads (**Proposed:** 4), each with its own connection, checkpointer and worker ID; each holds up to 3 connections, so 12 per worker process, shared under PostgreSQL's `max_connections` (default 100) with the API's pool and any other worker process. Shutdown waits for running jobs at most 30 s (**Proposed**); a job still running is abandoned and its lease runs out.
+- A `cancel` job confirms `cancelled` only when no other job of that task holds an unexpired lease; otherwise it hands its row back without counting the claim, and the running job confirms at its next step boundary. A task whose worker died is therefore confirmed cancelled only after that worker's lease expires (**Proposed:** 300 s).
+- Workflow state is a typed, bounded LangGraph state; the PostgreSQL checkpointer (ADR 0014) stores each step so a paused task survives a restart.
 - Keep planning, execution, verification, and reporting as explicit stages.
 - Add bounded retries, deadlines, cancellation checks, idempotency, and failure handling.
 - Limit concurrent jobs and tool calls; do not create unbounded parallelism.
 - Worker delivery may be at-least-once. Handlers must be idempotent; do not promise exactly-once execution without a proven mechanism.
+- Open design gaps and recommendations: [`docs/reviews/2026-12-18-architecture-gaps.md`](docs/reviews/2026-12-18-architecture-gaps.md).
 
 ### Redis
 Use only for a demonstrated need: ephemeral coordination, cache, rate limiting, or queue technology. Do not store the only copy of durable task/audit state in Redis. Choose one durable job-dispatch strategy and document its recovery guarantees before implementation.
@@ -109,7 +113,7 @@ RAG/vector search is a later milestone. First define source provenance, access f
 
 ## 5. Task lifecycle
 
-Initial proposed states:
+Approved states:
 
 - `queued`: accepted and awaiting worker execution.
 - `running`: worker is executing the task.
@@ -122,7 +126,7 @@ Initial proposed states:
 Transition model (**owner-approved 2026-10-13**; enforce centrally in domain logic, not only in UI):
 
 ```text
-queued          -> running | cancelled | blocked
+queued          -> running | failed | cancelled | blocked   (failed: retries_exhausted only)
 running         -> needs_approval | completed | failed | cancelled | blocked
 needs_approval  -> running | failed | cancelled | blocked
 blocked         -> queued | cancelled
@@ -140,7 +144,7 @@ A retry should be represented deliberately: either create a new task/attempt or 
 3. Worker claims the job and changes `queued` to `running`.
 4. Worker emits persisted task events as stages change.
 5. Client consumes `GET /api/v1/tasks/{task_id}/events` via SSE and can fetch `GET /api/v1/tasks/{task_id}` for the authoritative snapshot.
-6. Approval-required tasks pause in `needs_approval`; a user decision resumes or cancels according to policy.
+6. Approval-required tasks pause in `needs_approval`; an approval resumes execution; a rejection or expiry ends the task as `failed` (ADR 0010).
 7. Worker records final result, verification outcome, and audit events.
 
 SSE is server-to-client only. Use ordinary authenticated API requests for task creation, cancellation, and approval decisions. Define event IDs and reconnect behavior; do not rely on an in-memory event stream as the only record of important state changes.
@@ -162,7 +166,7 @@ Measure API server time separately from LLM/tool time and end-to-end task comple
 
 ### Backend
 - Keep request handlers short and use async I/O correctly.
-- Do not run LLM calls or agent graphs inline during submission.
+- Do not run LLM calls or agent workflows inline during submission.
 - Use bounded worker concurrency, timeouts, connection pools, and query limits.
 - Avoid N+1 queries and repeated serialization of large payloads.
 - Cache only data with a clear invalidation policy.
@@ -181,7 +185,7 @@ Measure API server time separately from LLM/tool time and end-to-end task comple
 ## 8. Reliability and observability
 - Structured logs with request ID, task ID, worker attempt, and stage.
 - Metrics for API latency, queue wait, job duration, failures, retries, DB pool saturation, SSE disconnects, and tool latency.
-- Trace each task across API, queue, worker, graph, tools, and verification.
+- Trace each task across API, queue, worker, stages, tools, and verification.
 - Explicit timeouts, cancellation, retry limits, dead-letter/recovery policy, and shutdown handling.
 - Health/readiness checks should distinguish API health from worker/queue readiness.
 - Never log secrets, credentials, raw sensitive prompts, or unrestricted tool output by default.
@@ -207,17 +211,15 @@ Measure API server time separately from LLM/tool time and end-to-end task comple
 ## 11. Delivery sequence
 1. Repository audit and source-of-truth reconciliation.
 2. Developer foundation and task-domain lifecycle with tests.
-3. FastAPI task API, CLI, and dashboard against the same contract.
-4. Durable background execution and minimal LangGraph workflow.
+3. Task API, CLI, and web and native app against the same contract.
+4. Durable background execution and a minimal orchestrated workflow.
 5. SSE progress, checkpointing, approval pause/resume, cancellation, recovery.
 6. Tool gateway and MCP with policy enforcement.
 7. Retrieval/context and evaluation.
 8. Performance hardening and deployment.
 
 ## 12. Decisions to record before production
-- Python and Node package managers/versions.
-- Durable job-dispatch implementation and outbox/recovery strategy.
-- Authentication and tenancy model.
-- Deployment topology and supported sandbox.
+- Sign-in on macOS, Android and iOS (Windows is built).
+- Supported tool sandbox.
 - LLM providers, budgets, and model-routing policy.
-- Retention/privacy policy for prompts, logs, checkpoints, and repository contents.
+- Legal hold, operator access to task content, and regulatory obligations (retention windows are set by ADR 0006).

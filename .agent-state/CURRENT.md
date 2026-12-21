@@ -1,9 +1,11 @@
 # Current Project State
 
-**Last verified:** 2026-10-13, at `b7b6fe9da27575e8c0b3261d57affd4626ccbcc4` on `dev` (also `origin/dev`). Task 1 governance is committed in that HEAD. The current documentation cleanup is uncommitted; see `.agent-state/ACTIVE-TASK.md`.
-**Product direction:** Confirmed MVP direction (owner-approved).
-**Active milestone:** Milestone 0 — documentation reconciliation — **complete and committed**. Milestone 1 (developer foundation) is in progress; Task 1 (Git and development workflow governance) is committed. No further active implementation task is established; see `PLAN.md`.
-**Implementation status:** **No application code exists.** This is a verified fact, not an assumption.
+**Last verified base:** 2026-12-19, `dev` at `9640bd7` (equal to `origin/dev`; CI passed there, run 50448050030). Everything merged into `dev` since then, through the Windows desktop app, was on `origin/dev` by 2026-12-21; CI passed there.
+**Product direction:** Owner-approved, including the 2026-12-18 move to Rust and Tauri (ADR 0012) and Python LangGraph orchestration (ADR 0013).
+**Active milestone:** see `PLAN.md`; CI passed on `dev` at `40c8409` on 2026-12-21.
+**Implementation status:** summarized in `PROJECT_CONTEXT.md` §2.
+
+**Commit hashes:** `dev` was rewritten on 2026-12-21 to remove co-author trailers from commit messages (file contents unchanged), and hashes in the documents were updated to match. CI runs from before that date show the earlier hashes on GitHub.
 
 ### How the verification commit is checked
 
@@ -15,75 +17,29 @@ When more than one commit has landed since the recorded commit, re-run `git rev-
 
 ## Verified repository facts
 
-Verified with `git rev-parse HEAD`, `git status --short`, and `git ls-files`:
-
 | Fact | Verified value |
 |---|---|
-| Branch | `dev` (local; created for Milestone 1 Task 1) |
-| Verification commit | `170a1c8` — the verified `main` starting commit and an ancestor of `HEAD`; checked by the validator |
-| HEAD at M1-T2 start | `b7b6fe9da27575e8c0b3261d57affd4626ccbcc4`, in sync with `origin/dev` |
-| Working tree | Clean at M1-T2 start; this task's proposal documents and state updates are uncommitted |
-| Tracked files | 39 at M1-T2 start — documentation and one validator script; no application source |
-| Application source | None (no Python, no TypeScript/React, no entry points) |
-| Dependency manifests / lockfiles | None (no project-owned `pyproject.toml`, `requirements.txt`, or `package.json`) |
-| Tests / test configuration | None |
-| Migrations / schema | None |
-| CI/CD workflows | None — `.github/` contains only `copilot-instructions.md` |
-| Container / deployment files | None (`compose.yaml` is a Milestone 1 deliverable) |
-| Environment examples | None. `.gitignore` permits `!.env.example`; the file does not exist yet — `docs/SECURITY.md` requires it and `PLAN.md` Milestone 1 produces it |
-| Documentation validator | `tools/validate-docs.ps1` — documentation checks only, not application tests |
-| Gitignored tooling | `.agents/`, `.claude/`, `.codex/`, `.opencode/` (third-party skill libraries), `graphify-out/`, `.gemini/`, `.antigravity/` |
+| Branch | `dev` |
+| Verification commit | `40c8409` (ancestor of current HEAD; checked by the documentation validator) |
+| Application source | `backend/src/`, `agent/devflow_agent/` |
+| Migrations | `backend/migrations/0001` to `0016` |
+| Dependency manifests | `backend/Cargo.toml`, `backend/Cargo.lock`, `cli/Cargo.toml`, `cli/Cargo.lock`, `agent/uv.lock`, `frontend/package-lock.json` |
+| Tests | `backend/tests/`, `cli/tests/`, `agent/tests/`, `frontend/` unit and browser tests |
+| Local checks, 2026-12-18 | Run locally on the branch before commit with `cargo test`, `cargo clippy`, the migration test on PostgreSQL 17, and a Compose smoke test; agent: `uv run pytest`, Ruff and Pyright; see `ACTIVE-TASK.md` for results |
+| Web app, 2026-12-19 | Merged into local `dev` at `cca9070`, not pushed: backend, CLI, agent and web tests, and a Compose run of the whole stack; see `ACTIVE-TASK.md` |
+| CI/CD workflows | `.github/workflows/ci.yml`; passed on GitHub on 2026-12-19 at `9ef5f7d` (all four jobs) |
+| Deployment | Planning guidance only; no production target |
+| Documentation validator | `tools/validate-docs.ps1`; run after documentation edits |
+| CLI checks, 2026-12-19 | On `feature/cli`: in `cli/`, `cargo test --locked -- --include-ignored` (2 unit, 4 binary tests, 1 of them on PostgreSQL 17), `cargo fmt --check`, `cargo clippy`; a smoke run of the real binaries; documentation validator; see `ACTIVE-TASK.md` |
+| Event stream checks, 2026-12-19 | On `feature/task-events`: in `backend/` and `cli/`, `cargo test -- --include-ignored` on PostgreSQL 17, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`; documentation validator; see `ACTIVE-TASK.md` |
+| Worker checks, 2026-12-19 | On `feature/worker`: in `agent/`, `uv run pytest -rs` on PostgreSQL 17 with every migration applied (45 passed, 0 skipped), Ruff, Pyright; an end-to-end run of the API, worker and CLI; documentation validator; see `ACTIVE-TASK.md` |
+| Worker follow-up checks, 2026-12-19 | On `feature/worker`, before commit: `backend/` and `cli/` `cargo test -- --include-ignored` on PostgreSQL 17, `cargo fmt --check`, `cargo clippy`; `agent/` `uv run pytest -rs` (49 passed), Ruff, Pyright; a Compose run of PostgreSQL, backend and worker; documentation validator; see `ACTIVE-TASK.md` |
+| Retention checks, 2026-12-19 | On `feature/retention`, before commit: in `backend/` and `cli/`, `cargo test -- --include-ignored` on PostgreSQL 17, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`; a dry and an applied `devflow-api prune` on a scratch database; documentation validator; see `ACTIVE-TASK.md` |
+| Worker concurrency checks, 2026-12-19 | On `feature/worker-concurrency`, before commit: in `agent/`, `uv run pytest -q` on PostgreSQL 17 with every migration applied (53 passed), Ruff, Pyright; documentation validator; see `ACTIVE-TASK.md` |
+| Stream completion checks, 2026-12-19 | On `feature/stream-completion`, before commit: in `backend/` and `cli/`, `cargo test -- --include-ignored` on PostgreSQL 17, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`; documentation validator; see `ACTIVE-TASK.md` |
+| Pending-work batch, 2026-12-19 | Merged into `dev` at `e1f8f0a`, not pushed; local load test in `docs/PERFORMANCE.md`; Compose run of the threaded worker; see `ACTIVE-TASK.md` |
+| Local checks, 2026-12-19 | On `feature/access-tokens`: `cargo test -- --include-ignored`, `cargo fmt --check`, `cargo clippy`, documentation validator; see `ACTIVE-TASK.md` |
 
 ### ADR approval status at this commit
 
-Eight ADRs are **Accepted** (including owner-approved `0001`): `0001`–`0004`, `0007`, `0008`, `0010`, `0011`. `0005`, `0006`, and `0009` remain **Proposed** and are not binding. See `docs/decisions/README.md`.
-
-**Interpretation:** the repository is currently a **specification and documentation set** for software that has not been built. Every capability described in `PRD.md`, `SPEC.md`, and `ARCHITECTURE.md` is planned. No feature is implemented.
-
----
-
-## Agreed MVP (owner-approved)
-
-- Next.js App Router + React + TypeScript + Tailwind CSS + shadcn/ui dashboard.
-- Python FastAPI + Pydantic API.
-- LangGraph workflows in a separate background worker.
-- Python CLI using the same HTTP API.
-- PostgreSQL for durable tasks, state, and audit records.
-- Redis only where justified; never the sole durable store.
-- SSE for task progress, with an authoritative task-status snapshot endpoint.
-- Task submission must not wait for full agent execution.
-
-## Core performance direction
-
-Initial **targets** (never measured, never achieved): task submission p95 < 200 ms; lightweight/cached reads p95 < 100 ms; database-backed reads p95 < 200 ms; INP ≤ 200 ms; LCP ≤ 2.5 s; aim for 60 FPS on representative hardware. Authoritative detail: `docs/PERFORMANCE.md`.
-
-**No benchmark has ever been run in this repository.** There is no load-test tooling, no running service, and no recorded environment. Treat all budgets as hypotheses.
-
----
-
-## Documentation layer status
-
-Reconciled and committed in `e8a4d71`; reconciled further in the ADR-approval pass of 2026-10-13:
-
-- `PROJECT_CONTEXT.md` created (previously referenced as the master briefing but **absent** from the repository and referenced by no file).
-- Source-of-truth map, ownership, and conflict rules documented in `docs/DOCUMENTATION_INDEX.md`.
-- Missing specifications created: `docs/THREAT_MODEL.md`, `docs/API_CONTRACTS.md`, `docs/AGENT_RUNTIME.md`, `docs/DATABASE.md`, `docs/REQUIREMENTS_TRACEABILITY.md`, `docs/decisions/`.
-- **Eight ADRs Accepted** (including owner-approved `0001`): `0001`–`0004`, `0007`, `0008`, `0010`, `0011`. `0005`, `0006`, and `0009` remain Proposed.
-- **Automated documentation validation:** [`tools/validate-docs.ps1`](../tools/validate-docs.ps1) checks link integrity, code-fence balance, Mermaid block syntax, unqualified implementation/performance claims, ADR status validity and index completeness, canonical task-state coverage, verification-commit ancestry, machine-specific absolute paths, and **line endings against the `.gitattributes` LF policy**. It was verified in both directions — deliberate defects were injected to confirm it detects them. **It is not yet wired into CI because no CI exists**; that is a Milestone 1 deliverable.
-
-## Known traps
-
-- **`graphify-out/` is stale and low-value.** Built from commit `92b26715`, which is far behind `HEAD`. Its ~3,369 nodes are dominated by third-party skill libraries, and there is no first-party source code to graph. `graphify-out/wiki/index.md`, referenced by `CLAUDE.md`, **does not exist**. Do not use the graph for architecture answers until regenerated against first-party sources.
-- **No CI exists.** Any "quality gate" language in the docs describes intent, not enforcement.
-- **The validator must be run manually** and will fail on line-ending violations; keep text files at LF.
-
----
-
-## Next actions
-
-1. **Milestone 1 Task 1:** Git and development workflow governance is committed in `b7b6fe9`; the original validation evidence remains in the M1-T1 handoff.
-2. `0005`, `0006`, and `0009` remain **Proposed** and must be accepted before model integration (M5), content storage, and tool execution/MCP integration (M7) respectively.
-3. Implement the task lifecycle domain and its tests (Milestone 2) only after the accepted transition table — including `needs_approval → failed` — is unambiguous. It now is.
-4. Update this file only after verifying actual repository changes and test results.
-
-**Do not commit or push** without explicit owner authorization.
+All sixteen ADRs, `0001`–`0016`, are **Accepted**; `0005` and `0009` since 2026-12-20. See `docs/decisions/README.md`.

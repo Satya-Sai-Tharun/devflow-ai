@@ -1,10 +1,16 @@
 # 0005. Model provider strategy and spend controls
 
-- **Status:** **Proposed** — owner approved the free-first *direction*; the concrete provider set and limits need confirmation
+- **Status:** **Accepted** — by the project owner on 2026-12-20, with the dated decisions below
 - **Date:** 2026-10-12
 - **Deciders:** project owner (direction recorded as approved); agent recommendation for specifics
 - **Related requirements:** PR-005, PR-009, PR-010, PR-013
 - **Related documents:** `PROJECT_CONTEXT.md` §3, `docs/AGENT_RUNTIME.md`, `docs/THREAT_MODEL.md` (denial-of-wallet), `docs/PERFORMANCE.md`
+
+> **Owner decisions (2026-12-19):**
+> - Local models only, through Ollama. Hosted providers stay disabled, so no hosted spend limit is set.
+> - The local model must fit 8 GB of GPU memory and is chosen after measuring candidates.
+> - Ollama is called over its HTTP API with the standard library. Limits per task: 10 steps; per call 8192 context and 2048 output tokens, 180 s, 1 retry; 40 000 tokens per task; 1 model call at a time per worker process. Design: [`../superpowers/specs/2026-12-19-ollama-adapter-design.md`](../superpowers/specs/2026-12-19-ollama-adapter-design.md).
+> - Local model: `qwen2.5-coder:7b`, chosen from the measurements in [`../PERFORMANCE.md`](../PERFORMANCE.md).
 
 ## Context
 

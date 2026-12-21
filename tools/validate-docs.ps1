@@ -313,8 +313,7 @@ foreach ($doc in $allMarkdown) {
     $fullPath = Join-Path $RepoRoot $doc
     if (-not (Test-Path -LiteralPath $fullPath)) { continue }
 
-    $lines = @(Read-TextFile -Path $fullPath -split "?
-")
+    $lines = @((Read-TextFile -Path $fullPath) -split '\r?\n')
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
 
@@ -572,7 +571,7 @@ else {
     Push-Location -LiteralPath $RepoRoot
     try {
         $manifests = @(& git ls-files -co --exclude-standard 2>$null | Where-Object {
-            $_ -match '(^|/)(pyproject\.toml|package\.json|requirements\.txt|poetry\.lock|uv\.lock|pnpm-lock\.yaml|package-lock\.json)$' -and
+            $_ -match '(^|/)(Cargo\.toml|Cargo\.lock|pyproject\.toml|package\.json|requirements\.txt|poetry\.lock|uv\.lock|pnpm-lock\.yaml|package-lock\.json)$' -and
             $_ -notmatch $ExcludedPathPattern
         })
     }
@@ -584,7 +583,7 @@ else {
             $p = Join-Path $RepoRoot $d
             if (-not (Test-Path -LiteralPath $p)) { continue }
             $t = Read-TextFile -Path $p
-            if ($t -match '(?i)documentation-only|documentation and specification only|no application code|no dependency manifest') {
+            if ($t -match '(?i)(?:repository|checkout|project).{0,80}(?:documentation-only|documentation and specification only|no application code|no dependency manifest)|(?:documentation-only|documentation and specification only|no application code|no dependency manifest).{0,80}(?:repository|checkout|project)') {
                 $docsOnlyClaimants += $d
             }
         }
@@ -606,8 +605,7 @@ $absPathHits = 0
 foreach ($doc in $allMarkdown) {
     $fullPath = Join-Path $RepoRoot $doc
     if (-not (Test-Path -LiteralPath $fullPath)) { continue }
-    $lines = @(Read-TextFile -Path $fullPath -split "?
-")
+    $lines = @((Read-TextFile -Path $fullPath) -split '\r?\n')
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if ($lines[$i] -match '[A-Za-z]:\\Users\\|[A-Za-z]:\\Program Files\\') {
             Write-Fail 'portability' "$doc line $($i + 1) contains a machine-specific absolute path"

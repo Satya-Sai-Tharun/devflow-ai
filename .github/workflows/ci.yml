@@ -1,0 +1,141 @@
+name: ci
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: devflow
+          POSTGRES_PASSWORD: ci_only
+          POSTGRES_DB: devflow_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U devflow" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    env:
+      DEVFLOW_ENV: ci
+      DEVFLOW_DATABASE_URL: postgres://devflow:ci_only@127.0.0.1:5432/devflow_test
+      DATABASE_URL: postgres://devflow:ci_only@127.0.0.1:5432/postgres
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup component add rustfmt clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked -- --include-ignored
+
+  cli:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: devflow
+          POSTGRES_PASSWORD: ci_only
+          POSTGRES_DB: devflow_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U devflow" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    env:
+      # `sqlx::test` creates a database per test; the CLI tests serve the backend router.
+      DATABASE_URL: postgres://devflow:ci_only@127.0.0.1:5432/postgres
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup component add rustfmt clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked -- --include-ignored
+
+  agent:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: devflow
+          POSTGRES_PASSWORD: ci_only
+          POSTGRES_DB: devflow_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U devflow" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    env:
+      DEVFLOW_ENV: ci
+      DEVFLOW_DATABASE_URL: postgres://devflow:ci_only@127.0.0.1:5432/devflow_test
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.30"
+      - run: uv sync --locked
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      - run: uv run pyright
+      # Every migration, in order: the worker tests need the whole schema, and `CI` turns
+      # a missing database into a failure instead of a skip.
+      - run: for f in $(ls ../backend/migrations/*.sql | sort); do psql "$DEVFLOW_DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$f"; done
+      - run: uv run pytest -rs
+
+  web:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: devflow
+          POSTGRES_PASSWORD: ci_only
+          POSTGRES_DB: devflow_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U devflow" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      # The build writes next-env.d.ts, which the type check needs.
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npx playwright install --with-deps chromium
+      # The browser tests run the real API and Python worker against the service above.
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.30"
+      - run: uv sync --locked
+        working-directory: agent
+      - run: npm run e2e -- --trace off
+
+  docs:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: powershell -File tools/validate-docs.ps1

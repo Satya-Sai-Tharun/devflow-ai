@@ -6,7 +6,7 @@
 2. **Is that document current, or does it make claims that have not been verified?**
 3. **What else must change in the same commit set so the documents stay consistent?**
 
-**Verified against:** commit `b7b6fe9` (`dev`), plus the owner-decision reconciliation of 2026-10-13. Consult Git status and diff for uncommitted changes.
+**Repository state:** M1 API foundation merged into `dev` by PR #2 at `f373ebc` (based on `e82ba8f`). Its current location is `backend/`; consult Git status and diff for uncommitted repository refactors.
 
 ---
 
@@ -27,21 +27,23 @@ approval-outcome gap in `SPEC.md` stayed invisible (see [`decisions/0010`](decis
 |---|---|---|---|
 | Navigation, orientation, verified repo state, conflict rules | [`../PROJECT_CONTEXT.md`](../PROJECT_CONTEXT.md) | Current | Summarizes and links only; owns nothing else |
 | Product scope, users, goals, non-goals, requirements `PR-001`…`PR-015`, acceptance criteria, success metrics | [`../PRD.md`](../PRD.md) | Current | Requirements unchanged by this audit |
-| Task states, allowed transitions, externally observable behavior, error-semantics baseline | [`../SPEC.md`](../SPEC.md) | Current — **one open gap** | § Known gap: rejected/expired approval has no transition |
-| System components, boundaries, data flow, performance/reliability/security architecture, delivery sequence | [`../ARCHITECTURE.md`](../ARCHITECTURE.md) | Current | Target layout is a proposal, not a description of the tree |
+| Task states, allowed transitions, externally observable behavior, error-semantics baseline | [`../SPEC.md`](../SPEC.md) | Current | Approval outcomes decided by ADR 0010 |
+| System components, boundaries, data flow, performance/reliability/security architecture, delivery sequence | [`../ARCHITECTURE.md`](../ARCHITECTURE.md) | Current | Rust backend under `backend/`; web and native app not scaffolded |
+| Future deployment operations and current server-readiness limits | [`DEPLOYMENT.md`](DEPLOYMENT.md) | Planning guidance | No production deployment configuration or security review exists |
 | HTTP conventions, error envelope, endpoint shapes, SSE protocol, versioning, caching | [`API_CONTRACTS.md`](API_CONTRACTS.md) | Current | Extends `SPEC.md`; extensions are flagged |
-| Agent adapters, workflow stages, execution bounds, failure handling, idempotency | [`AGENT_RUNTIME.md`](AGENT_RUNTIME.md) | Current | § 9.4 cross-references the open approval decision |
-| Data model, migrations, indexing, retention, data ownership | [`DATABASE.md`](DATABASE.md) | Current | No schema exists; all DDL is illustrative |
+| Agent adapters, workflow stages, execution bounds, failure handling, idempotency | [`AGENT_RUNTIME.md`](AGENT_RUNTIME.md) | Current | § 9.4 covers approval outcomes |
+| Data model, migrations, indexing, retention, data ownership | [`DATABASE.md`](DATABASE.md) | Current | Core task, sign-in and checkpoint tables exist in `backend/migrations/`; DDL sketches remain illustrative |
 | Security baseline and review checklist | [`SECURITY.md`](SECURITY.md) | Current | Concise checklist; links to the threat model |
 | Threat analysis: assets, trust boundaries, STRIDE, AI-specific threats, `SR-01`…`SR-25`, test plan | [`THREAT_MODEL.md`](THREAT_MODEL.md) | Current | Authoritative for security *analysis* |
 | Test levels, quality gates, performance measurement protocol | [`TESTING.md`](TESTING.md) | Current | |
 | Performance budgets and benchmark protocol | [`PERFORMANCE.md`](PERFORMANCE.md) | Current | **Authoritative for budgets**; other docs must link here |
-| Visual tokens, components, states, accessibility, motion | [`../Design-system.md`](../Design-system.md) | Current | Tokens are provisional until reviewed in the app |
-| Engineering conventions (Python, TypeScript, API, Git) | [`../CODE_STYLE.md`](../CODE_STYLE.md) | Current | |
+| Visual tokens, components, states, accessibility, motion | [`../Design-system.md`](../Design-system.md) | Proposed | UX and light and dark tokens await owner approval and review in the app |
+| Engineering conventions (Rust, Python, TypeScript, API, Git) | [`../CODE_STYLE.md`](../CODE_STYLE.md) | Current | |
 | Universal agent rules and single-agent development workflow | [`../AGENTS.md`](../AGENTS.md) | Current | Read-first list is authoritative for agents |
 | Milestone sequence and exit criteria | [`../PLAN.md`](../PLAN.md) | Current | Milestone 0 reconciled by this audit |
-| Requirement → component → test → evidence mapping | [`REQUIREMENTS_TRACEABILITY.md`](REQUIREMENTS_TRACEABILITY.md) | Current | Every row **Not started** — nothing is implemented |
-| Durable decision records | [`decisions/`](decisions/README.md) | **8 Accepted, 3 Proposed** | Proposed records are non-binding |
+| Requirement to component to test to evidence mapping | [`REQUIREMENTS_TRACEABILITY.md`](REQUIREMENTS_TRACEABILITY.md) | Current | Product requirements remain not started; foundation requirements have partial evidence |
+| Architecture gaps and recommended ways to close them | [`reviews/2026-12-18-architecture-gaps.md`](reviews/2026-12-18-architecture-gaps.md) | Recommendations, not decisions | Dated review; [`repository review`](reviews/2026-12-18-repository-review.md) precedes it |
+| Durable decision records | [`decisions/`](decisions/README.md) | **9 Accepted, 3 Proposed** | Proposed records are non-binding |
 | Verified current milestone and status | [`../.agent-state/CURRENT.md`](../.agent-state/CURRENT.md) | Current | Verified against the real tree |
 | Active bounded task and handoff | [`../.agent-state/ACTIVE-TASK.md`](../.agent-state/ACTIVE-TASK.md) | Current | |
 | Automated documentation validation | [`../tools/validate-docs.ps1`](../tools/validate-docs.ps1) | Current | Passes; see § 7 for its limits |
@@ -69,11 +71,11 @@ Two very different kinds of claim live in these files, and confusing them is the
 | Claim type | Where | Status |
 |---|---|---|
 | **Owner-approved direction** | `PRD.md`, `SPEC.md`, `ARCHITECTURE.md`, `PROJECT_CONTEXT.md` § 3, `decisions/0001` | Approved — may be built against |
-| **Design specification** | `API_CONTRACTS.md`, `AGENT_RUNTIME.md`, `DATABASE.md`, `THREAT_MODEL.md`, `SECURITY.md`, `TESTING.md`, `Design-system.md` | Specified, **not implemented** |
-| **Proposal** | `decisions/0002`–`0010` (except `0001`), and anything marked **Proposed** or **Unresolved decision** | **Not binding.** Do not cite as settled |
+| **Design specification** | `API_CONTRACTS.md`, `AGENT_RUNTIME.md`, `DATABASE.md`, `THREAT_MODEL.md`, `SECURITY.md`, `TESTING.md`, `Design-system.md` | Product contracts remain planned; the API foundation is partially implemented as summarized under test results and in the state handoff |
+| **Proposal** | `decisions/0006` open items, and anything marked **Proposed** or **Unresolved decision** | **Not binding.** Do not cite as settled |
 | **Measured performance** | — | **None. Zero measurements exist** |
-| **Test results** | — | **None. No test suite exists** |
-| **Implemented feature** | — | **None. No application code exists** |
+| **Test results** | Local, 2026-12-18: 8 Rust tests, the PostgreSQL migration test and 31 agent tests (`uv run pytest` with PostgreSQL) pass, Clippy is clean, and a Docker Compose smoke test returned 200 from `/healthz` and `/readyz`. Not CI results; see [`../.agent-state/CURRENT.md`](../.agent-state/CURRENT.md). |
+| **Implemented feature** | Rust API foundation on `dev` and an unconnected, PostgreSQL-checkpointed LangGraph graph in `agent/`; the web app on `dev`; product workflows run only with a mock model |
 
 **Rule:** before repeating any claim in a new document or a commit message, check which row it belongs to.
 Never promote a proposal to a decision, or a specification to an implementation, without evidence.
@@ -190,15 +192,16 @@ Limits worth knowing, so it is not over-trusted:
 
 ## 8. Known traps
 
-1. **`graphify-out/` is stale.** Built from commit `92b26715`, far behind `HEAD` (`e8a4d71`). Its ~3,369 nodes are
+1. **`graphify-out/` is stale.** Built from commit `92b26715`, far behind the current repository. Its ~3,369 nodes are
    dominated by third-party skill libraries under `.agents/`, `.claude/`, `.codex/`, `.opencode/`, and
-   there is **no first-party source code** to graph. `graphify-out/wiki/index.md`, referenced by
+   do not include the first-party API under `backend/`. `graphify-out/wiki/index.md`, referenced by
    `CLAUDE.md`, **does not exist**. Do not answer DevFlow AI architecture questions from the graph
    until it is regenerated against first-party sources.
 2. **The original v1.0 master briefing was inaccurate.** It listed files
-   (`docs/OPERATIONS.md`, `docs/DEPLOYMENT.md`, `.agent-state/` variants, and others) that do not
-   exist and never did. `PROJECT_CONTEXT.md` v1.1 replaces it and records the verified tree. Do not
-   re-introduce those references.
+   (`docs/OPERATIONS.md`, older `.agent-state/` variants, and others) that did not exist when it was
+   written. `docs/DEPLOYMENT.md` has since been added as planning guidance, not as the missing
+   production deployment specification. `PROJECT_CONTEXT.md` replaces the old briefing and records
+   the verified tree. Do not re-introduce the obsolete references.
 3. **A prior `.agent-state` snapshot described itself as unverified.** That self-doubt was correct at
    the time but is now resolved; the files are reconciled against a direct inspection.
 4. **`.agents/`, `.claude/`, `.codex/`, `.opencode/` are gitignored third-party skill libraries.**
@@ -213,6 +216,7 @@ Limits worth knowing, so it is not over-trusted:
 |---|---|
 | Orient myself | [`../PROJECT_CONTEXT.md`](../PROJECT_CONTEXT.md) |
 | Know if the repo is real yet | `../PROJECT_CONTEXT.md` § 2, [`../.agent-state/CURRENT.md`](../.agent-state/CURRENT.md) |
+| Run or assess a future server deployment | [`DEPLOYMENT.md`](DEPLOYMENT.md) (planning guidance; no production setup) |
 | Start work as an agent | [`../AGENTS.md`](../AGENTS.md), then the relevant subject doc |
 | Change the task lifecycle | [`../SPEC.md`](../SPEC.md), then § 5 above |
 | Add or change an endpoint | [`API_CONTRACTS.md`](API_CONTRACTS.md), [`../SPEC.md`](../SPEC.md) |

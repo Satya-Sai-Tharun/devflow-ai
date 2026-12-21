@@ -1,5 +1,11 @@
 # 0007. Runtime versions and package managers
 
+> **Amended 2026-12-18:** `cargo` replaces Python and `uv` per [0012](0012-rust-backend-and-tauri-clients.md). Node and `pnpm` still apply to the UI. The record below is kept as written.
+
+> **Amended 2026-12-19 (owner decision):** `npm` replaces `pnpm` for the UI, with a committed `package-lock.json` and `npm ci`.
+
+**Implementation update (2026-10-14):** This ADR's context below records the state before the M1 foundation. The Python project is now self-contained in `backend/` with `backend/pyproject.toml`, `backend/uv.lock`, and `backend/.python-version`. The future frontend has no package manifest yet.
+
 - **Status:** **Accepted** — approved by the project owner on 2026-10-13
 - **Date:** 2026-10-12 (proposed); 2026-10-13 (accepted)
 - **Deciders:** project owner

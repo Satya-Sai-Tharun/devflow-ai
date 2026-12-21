@@ -1,10 +1,19 @@
 # 0009. Tool execution sandbox and permission model
 
-- **Status:** **Proposed** — required before any real tool or MCP integration (Milestone 7)
+- **Status:** **Accepted** — by the project owner on 2026-12-20, with the dated decisions below. MCP tools of operator-listed stdio servers were added on 2026-12-21 under the same limits and approval ([design](../superpowers/specs/2026-12-21-mcp-design.md))
 - **Date:** 2026-10-12
 - **Deciders:** project owner (decision required); agent recommendation
 - **Related requirements:** PR-010, PR-007, PR-009
 - **Related documents:** `docs/SECURITY.md` § Agent and tool boundaries, `docs/THREAT_MODEL.md`, `docs/AGENT_RUNTIME.md` § Tool invocation, `ARCHITECTURE.md` § Tool gateway and MCP
+
+> **Owner decisions (2026-12-19):**
+> - One container per task: read-only base, one workspace mount, non-root, no host socket, all capabilities dropped.
+> - No sandbox network. The model runs outside the sandbox.
+> - Every file write and every command needs human approval; reads inside the workspace do not.
+> - Untrusted third-party code is out of scope.
+> - Ceilings: 60 s per tool call, 512 MB memory, 64 processes, 64 KiB of captured output.
+> - Sandboxes are started by a separate runner process, the only code that calls Docker (2026-12-20). The worker has no Docker access.
+> - First built 2026-12-20: design in [`../superpowers/specs/2026-12-20-tool-sandbox-design.md`](../superpowers/specs/2026-12-20-tool-sandbox-design.md).
 
 ## Context
 
@@ -53,6 +62,16 @@ This is the highest-severity area of the system: it is where untrusted model out
 - **Adversarial:** model output asserting elevated permission changes no authorization decision.
 - **Integration:** a gated operation cannot proceed without a recorded authorized human approval, verified through both API and CLI paths.
 - **Review:** every enabled tool has a documented schema, scope, timeout, output limit, and approval classification.
+
+## Built tools
+
+| Tool | Schema | Scope | Time limit | Output limit | Approval |
+|---|---|---|---|---|---|
+| `read_file` | `path` | the task's `/workspace` | 60 s | 64 KiB | no |
+| `write_file` | `path`, `content` (UTF-8, 64 KiB, no hidden characters) | the task's `/workspace` | 60 s | 64 KiB | yes |
+| `run_python` | `path` to a `.py` file | the task's sandbox | 60 s | 64 KiB | yes, showing the source that runs |
+
+Verification tests are in `agent/tests/test_tools.py`, `test_runner.py`, `test_tool_graph.py`, `test_worker.py` and `backend/tests/tasks_api.rs`. The allowlisted-host case does not apply: the sandbox has no network at all.
 
 ## Open questions for the owner
 
