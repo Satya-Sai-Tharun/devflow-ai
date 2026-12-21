@@ -66,13 +66,13 @@ Docker Compose is the primary local startup interface. Install Docker Desktop, t
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 docker compose up --build -d
 docker compose ps
-docker compose run --rm backend devflow-api migrate
+docker compose run --rm admin devflow-api migrate
 docker compose logs -f backend worker
 # Run after exiting the log view, when you want to stop the services:
 docker compose down
 ```
 
-`docker compose down` keeps the `devflow-postgres` volume. Do not add `-v` when stopping local services. PostgreSQL and the API are published on localhost only; the worker publishes no port. The backend and the worker reach PostgreSQL by the Compose service name `postgres`, with the password in `PGPASSWORD` rather than the URL. A worker started before the migration logs that it is waiting and retries every 2 seconds. Apply the migration before expecting `/readyz` to return `200`. `/healthz` checks process liveness, `/readyz` checks database connectivity and the current migration head.
+`docker compose down` keeps the `devflow-postgres` volume. Do not add `-v` when stopping local services. PostgreSQL and the API are published on localhost only; the worker publishes no port. The backend and the worker reach PostgreSQL by the Compose service name `postgres`, as the limited roles `devflow_api` and `devflow_worker`, with the password in `PGPASSWORD` rather than the URL. Only the `admin` service, started on request, holds the database owner's password; run `migrate`, `create-user`, `prune` and `erase` through it. `migrate` also sets the two roles' passwords from `DEVFLOW_API_DB_PASSWORD` and `DEVFLOW_WORKER_DB_PASSWORD`, so an existing `.env` needs those two lines. A worker started before the migration logs that it is waiting and retries every 2 seconds. Apply the migration before expecting `/readyz` to return `200`. `/healthz` checks process liveness, `/readyz` checks database connectivity and the current migration head.
 
 `start-dev.bat` can start Compose from File Explorer and creates `.env` from development-only placeholders when missing. It does not apply migrations; run the migration command above in PowerShell. To run backend checks without a container, use a current stable Rust toolchain from `backend/`:
 
@@ -90,11 +90,11 @@ Run `powershell -File tools/validate-docs.ps1` after Markdown changes. It valida
 
 ### Command line client
 
-The `devflow` command in `cli/` uses the same API. Build it with `cargo build --release` in `cli/`. It reads `DEVFLOW_API_URL` (default `http://127.0.0.1:8000`; plain `http` only to a loopback host) and `DEVFLOW_TOKEN`, and reads no file.
+The `devflow` command in `cli/` uses the same API. Build it with `cargo build --release` in `cli/`. It reads `DEVFLOW_API_URL` (default `http://127.0.0.1:8000`; plain `http` only to a loopback host) and `DEVFLOW_TOKEN`, and reads only the files that `upload` and `submit --check` name.
 
 ```powershell
 $env:DEVFLOW_TOKEN = devflow login alice --scope write --days 30   # asks for the password
-devflow submit "Add a health check" [--key KEY]
+devflow submit "Add a health check" [--check check.py] [--key KEY]
 devflow list
 devflow get TASK_ID
 devflow watch TASK_ID                                  # one JSON event per line; exits 0 when the task ends
@@ -106,6 +106,8 @@ devflow files                                          # the workspace's uploade
 devflow upload PATH [--name NAME]                      # a UTF-8 text file up to 1 MiB, searchable by tasks
 devflow remove-file FILE_ID
 ```
+
+A task counts as verified only when you give it a check: Python that runs in the task's sandbox after the agent answers, with the answer in the variable `answer`, and exits without an error (for example `assert "300" in answer`). It needs the sandbox runner. Without a check, or without the runner, the task completes as "not checked".
 
 `login` prints the token once, on standard output; its ID and expiry go to standard error. A failed `submit` names its `Idempotency-Key`; retry with `--key` to avoid a duplicate task.
 

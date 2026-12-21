@@ -22,7 +22,7 @@ When more than one commit has landed since the recorded commit, re-run `git rev-
 | Branch | `dev` |
 | Verification commit | `40c8409` (ancestor of current HEAD; checked by the documentation validator) |
 | Application source | `backend/src/`, `agent/devflow_agent/` |
-| Migrations | `backend/migrations/0001` to `0016` |
+| Migrations | `backend/migrations/0001` to `0018` |
 | Dependency manifests | `backend/Cargo.toml`, `backend/Cargo.lock`, `cli/Cargo.toml`, `cli/Cargo.lock`, `agent/uv.lock`, `frontend/package-lock.json` |
 | Tests | `backend/tests/`, `cli/tests/`, `agent/tests/`, `frontend/` unit and browser tests |
 | Local checks, 2026-12-18 | Run locally on the branch before commit with `cargo test`, `cargo clippy`, the migration test on PostgreSQL 17, and a Compose smoke test; agent: `uv run pytest`, Ruff and Pyright; see `ACTIVE-TASK.md` for results |

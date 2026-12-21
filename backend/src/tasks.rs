@@ -22,6 +22,7 @@ use crate::schema::{
 use crate::task;
 
 const PROMPT_LIMIT: usize = 10_000;
+const CHECK_BYTES: usize = 16_384; // tasks.check_script, migration 0018
 /// Proposed; bounded retries are required (ADR 0002) but no number is decided.
 pub(crate) const DISPATCH_ATTEMPTS: i16 = 5;
 
@@ -38,6 +39,8 @@ pub(crate) struct Row {
     retry_of: Option<Uuid>,
     prompt: Option<String>,
     may_read: bool,
+    check_script: Option<String>,
+    check_output: Option<String>,
     terminal_reason: Option<String>,
     pub(crate) stage: Option<String>,
 }
@@ -55,6 +58,8 @@ const SELECT: &str = "SELECT t.public_id, t.state, t.attempt_count, \
     (SELECT s.public_id FROM tasks s WHERE s.id = t.retry_of) AS retry_of, \
     CASE WHEN m.role <> 'viewer' OR t.owner_id = $1 THEN t.description END AS prompt, \
     (m.role <> 'viewer' OR t.owner_id = $1) AS may_read, \
+    CASE WHEN m.role <> 'viewer' OR t.owner_id = $1 THEN t.check_script END AS check_script, \
+    CASE WHEN m.role <> 'viewer' OR t.owner_id = $1 THEN t.check_output END AS check_output, \
     t.terminal_reason, CASE WHEN t.state = 'running' THEN t.stage END AS stage \
     FROM tasks t JOIN workspace_members m ON m.workspace_id = t.workspace_id AND m.user_id = $1";
 
@@ -109,6 +114,8 @@ pub(crate) async fn readable(
 #[serde(deny_unknown_fields)]
 pub struct Submission {
     prompt: String,
+    /// Python source that must exit 0 for the task to count as verified; at most 16 KiB.
+    check: Option<String>,
 }
 
 #[utoipa::path(
@@ -129,6 +136,17 @@ pub async fn create(
     if prompt.trim().is_empty() || prompt.chars().count() > PROMPT_LIMIT {
         return Err(ApiError::invalid("prompt must be 1 to 10000 characters."));
     }
+    let check = submission.check;
+    if let Some(check) = &check
+        && (check.trim().is_empty() || check.len() > CHECK_BYTES || check.contains('\0'))
+    {
+        return Err(ApiError::invalid("check must be 1 to 16384 bytes of text."));
+    }
+    // The NUL byte keeps the two apart: PostgreSQL text cannot hold one.
+    let digest = match &check {
+        Some(check) => Sha256::digest(format!("{prompt}\0check:{check}")),
+        None => Sha256::digest(prompt.as_bytes()),
+    };
 
     let (_turn, mut tx) = lock_user(&pool, principal.user_id).await?;
     // ponytail: the first membership is the target; add a selector when users join more workspaces.
@@ -147,8 +165,9 @@ pub async fn create(
         user: principal.user_id,
         workspace,
         key,
-        digest: &Sha256::digest(prompt.as_bytes()),
+        digest: &digest,
         prompt: &prompt,
+        check: check.as_deref(),
         retry_of: None,
     };
     let (id, replay) = submit(&mut tx, new, limits.submit_per_minute).await?;
@@ -182,8 +201,10 @@ pub async fn retry(
     let source = parse(&source, "task_").ok_or(ApiError::NOT_FOUND)?;
     let (_turn, mut tx) = lock_user(&pool, principal.user_id).await?;
     // Shared lock: `prune` cannot delete the source before the retry points at it.
-    let (task, workspace, role, state, prompt): (i64, i64, String, String, String) = sqlx::query_as(
-        "SELECT t.id, t.workspace_id, m.role, t.state, coalesce(t.description, '') FROM tasks t \
+    type Source = (i64, i64, String, String, String, Option<String>);
+    let (task, workspace, role, state, prompt, check): Source = sqlx::query_as(
+        "SELECT t.id, t.workspace_id, m.role, t.state, coalesce(t.description, ''), \
+         t.check_script FROM tasks t \
          JOIN workspace_members m ON m.workspace_id = t.workspace_id AND m.user_id = $1 \
          WHERE t.public_id = $2 FOR SHARE OF t",
     )
@@ -207,6 +228,7 @@ pub async fn retry(
         key,
         digest: &digest,
         prompt: &prompt,
+        check: check.as_deref(),
         retry_of: Some(task),
     };
     let (id, replay) = submit(&mut tx, new, limits.submit_per_minute).await?;
@@ -269,6 +291,7 @@ struct NewTask<'a> {
     key: &'a str,
     digest: &'a [u8],
     prompt: &'a str,
+    check: Option<&'a str>,
     retry_of: Option<i64>,
 }
 
@@ -312,8 +335,9 @@ async fn submit(
 
     let id = Uuid::now_v7();
     let task: i64 = sqlx::query_scalar(
-        "INSERT INTO tasks (public_id, workspace_id, owner_id, description, request_digest, state, retry_of, correlation_id) \
-         VALUES ($1, $2, $3, $4, $5, 'queued', $6, $7) RETURNING id",
+        "INSERT INTO tasks (public_id, workspace_id, owner_id, description, request_digest, state, \
+         retry_of, correlation_id, check_script) \
+         VALUES ($1, $2, $3, $4, $5, 'queued', $6, $7, $8) RETURNING id",
     )
     .bind(id)
     .bind(new.workspace)
@@ -322,6 +346,7 @@ async fn submit(
     .bind(crate::auth::hex(new.digest))
     .bind(new.retry_of)
     .bind(current_request_id())
+    .bind(new.check)
     .fetch_one(&mut *conn)
     .await?;
     let action = if new.retry_of.is_some() {
@@ -417,7 +442,7 @@ async fn result(pool: &PgPool, row: &Row) -> Result<Option<TaskResult>, ApiError
             payload["result_summary"].as_str(),
             payload["verification_status"].as_str(),
         ) {
-            (Some(summary), Some(status @ ("passed" | "failed"))) => Some(TaskResult {
+            (Some(summary), Some(status @ ("passed" | "failed" | "not_run"))) => Some(TaskResult {
                 truncated: match answer {
                     Some(_) => cut,
                     None => payload["truncated"].as_bool().unwrap_or(false),
@@ -451,6 +476,8 @@ pub(crate) async fn snapshot(pool: &PgPool, row: &Row) -> Result<Task, ApiError>
         result: result(pool, row).await?,
         retry_of: row.retry_of.map(|id| public("task_", id)),
         prompt: row.prompt.clone(),
+        check: row.check_script.clone(),
+        check_output: row.check_output.clone(),
         terminal_reason: row.terminal_reason.clone(),
         progress: row.stage.clone().map(|stage| Progress { stage }),
     })
@@ -545,7 +572,7 @@ pub async fn list(
         "SELECT DISTINCT ON (t.public_id) t.public_id, e.payload->>'verification_status' \
          FROM task_events e JOIN tasks t ON t.id = e.task_id \
          WHERE t.public_id = ANY($1) AND e.event_type = 'task.completed' \
-             AND e.payload->>'verification_status' IN ('passed', 'failed') \
+             AND e.payload->>'verification_status' IN ('passed', 'failed', 'not_run') \
          ORDER BY t.public_id, e.seq DESC",
     )
     .bind(&done)

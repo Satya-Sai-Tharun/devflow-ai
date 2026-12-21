@@ -23,10 +23,10 @@ def decide(graph: Any, config: Any, paused: Any, decision: str, approval_id: str
     return graph.invoke(Command(resume=answer), config)
 
 
-def test_safe_plan_completes_verified() -> None:
+def test_safe_plan_completes_unchecked() -> None:
     model = MockModel([SAFE, SAFE])
     _, _, state = start(model)
-    assert (state["status"], state["terminal_reason"]) == ("completed", "completed_verified")
+    assert (state["status"], state["terminal_reason"]) == ("completed", "completed_partial")
     assert model.executed == [SAFE, SAFE]
     assert "2 step(s)" in state["report"]
 
@@ -96,11 +96,6 @@ def test_empty_or_oversized_plan_fails(steps: list[Step], reason: str) -> None:
     _, _, state = start(model, max_steps=2)
     assert (state["status"], state["terminal_reason"]) == ("failed", reason)
     assert model.executed == []
-
-
-def test_failed_verification_fails() -> None:
-    _, _, state = start(MockModel([SAFE], passes=False))
-    assert state["terminal_reason"] == "verification_failed"
 
 
 def test_model_error_fails_without_leaking_detail() -> None:
@@ -188,17 +183,10 @@ def test_the_token_budget_stops_further_model_calls() -> None:
     assert state["tokens"] == 120
 
 
-def test_the_answer_is_what_gets_verified() -> None:
+def test_the_answer_is_kept_in_the_state() -> None:
     class Answering(MockModel):
-        verified = ""
-
         def answer(self, task: str, results: list[str]) -> str:
             return f"{task}: {len(results)}"
 
-        def verify(self, task: str, answer: str) -> bool:
-            self.verified = answer
-            return True
-
-    model = Answering([SAFE])
-    _, _, state = start(model)
-    assert state["answer"] == model.verified == "demo: 1"
+    _, _, state = start(Answering([SAFE]))
+    assert state["answer"] == "demo: 1"

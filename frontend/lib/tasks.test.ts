@@ -13,6 +13,7 @@ test("green only for verified work; cancelling is not cancelled", () => {
   expect(statusOf({ status: "completed", result: { verification: { status: "passed" } } }).tone).toBe("success");
   expect(statusOf({ status: "completed", result: { verification: { status: "failed" } } }).label).toBe("Completed, checks failed");
   expect(statusOf({ status: "completed", result: null }).tone).toBe("neutral");
+  expect(statusOf({ status: "completed", result: { verification: { status: "not_run" } } })).toMatchObject({ label: "Completed, not checked", tone: "neutral" });
   expect(statusOf({ status: "running", cancellation: { requested: true, confirmed: false } }).label).toBe("Cancelling");
 });
 

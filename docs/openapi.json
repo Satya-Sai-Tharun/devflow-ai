@@ -3,7 +3,7 @@
   "info": {
     "title": "DevFlow AI API",
     "description": "Conventions: docs/API_CONTRACTS.md",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "paths": {
     "/api/v1/files": {
@@ -1205,6 +1205,13 @@
           "prompt"
         ],
         "properties": {
+          "check": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Python source that must exit 0 for the task to count as verified; at most 16 KiB."
+          },
           "prompt": {
             "type": "string"
           }
@@ -1228,6 +1235,8 @@
           "result",
           "retry_of",
           "prompt",
+          "check",
+          "check_output",
           "terminal_reason",
           "progress"
         ],
@@ -1238,6 +1247,20 @@
           },
           "cancellation": {
             "$ref": "#/components/schemas/Cancellation"
+          },
+          "check": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The submitter's Python check; shown to whoever may read the prompt."
+          },
+          "check_output": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the check printed, cut at 2000 characters; `null` until it has run."
           },
           "created_at": {
             "type": "string"

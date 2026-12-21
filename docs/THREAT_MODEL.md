@@ -561,7 +561,7 @@ Rows not listed have no test recorded here. `api:` is `backend/tests/tasks_api.r
 | TM-S-04 | api: `a_stream_ends_when_its_grant_does` | Not assessed against the whole pass condition |
 | TM-T-01 | `backend/tests/task.rs` | No test that the worker cannot write state by another path |
 | TM-T-03 | worker: `test_two_workers_never_claim_one_row`, `test_a_finished_run_whose_outcome_was_lost_is_recorded_once`, `test_an_intent_for_a_task_that_moved_on_writes_nothing` | A node interrupted by a worker death runs again |
-| TM-T-05 | `test_failed_verification_fails` in `agent/tests/test_graph.py` | Mock checks only |
+| TM-T-05 | `test_the_check_decides` in `agent/tests/test_tool_graph.py`; the planted-module and left-behind-process tests in `agent/tests/test_runner.py` | A check is only as good as what it asserts, and a task without one is not verified |
 | TM-R-01 | api: `approval_resumes_once_and_cannot_be_changed`, `only_the_live_gate_of_this_task_can_be_decided` | Not assessed against the whole pass condition |
 | TM-R-02 | worker: `test_a_cancel_requested_mid_run_stops_before_the_next_step` | No side-effecting stage exists |
 | TM-I-02 | `backend/tests/logging.rs`; worker: `test_a_model_that_raises_ends_failed` | No redaction layer, no tracked-file scan |

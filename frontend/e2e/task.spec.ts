@@ -18,7 +18,7 @@ const header = (page: import("@playwright/test").Page) => page.getByTestId("task
 test("a task moves to completed on screen and shows its result and history", async ({ page }) => {
   await start(page, "Summarise the changelog\u202E now");
   await expect(header(page)).toContainText("Completed");
-  await expect(page.getByText("Checks passed")).toBeVisible();
+  await expect(header(page)).toContainText("Completed, not checked");
   await expect(page.getByText("Written by the agent, not verified")).toBeVisible();
   await expect(page.getByTestId("prompt")).toHaveText("Summarise the changelog now");
   await page.getByText("Timeline").click();
@@ -43,4 +43,16 @@ test("a task that does not exist says so", async ({ page }) => {
   await expect(page.getByText("Task not found.")).toBeVisible();
   await page.goto("/task/?id=../../session");
   await expect(page.getByText("Task not found.")).toBeVisible();
+});
+
+test("a check is submitted with the task and shown with it", async ({ page }) => {
+  await page.goto("/new/");
+  await page.getByLabel("Describe the work").fill("Say anything");
+  await page.getByLabel("Check (optional)").fill("assert answer");
+  await page.getByRole("button", { name: "Start task" }).click();
+  await expect(page).toHaveURL(/\/task\/\?id=/);
+  await page.getByRole("button", { name: "Check" }).click();
+  await expect(page.getByTestId("check")).toHaveText("assert answer");
+  // No runner in this environment, so nothing ran and nothing is claimed.
+  await expect(header(page)).toContainText("Completed, not checked");
 });

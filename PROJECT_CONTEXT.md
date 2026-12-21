@@ -41,7 +41,7 @@ The problem it addresses is not simply "how to generate code." Developers using 
 
 | Fact | Verified value |
 |---|---|
-| Branch | `dev` for integration; `main` holds release 0.1.0 |
+| Branch | `dev` for integration; `main` holds released versions; 0.2.0 is being released |
 | Application source code | Rust API in `backend/`; Rust CLI in `cli/`; Next.js web app in `frontend/` with a Tauri shell in `frontend/src-tauri/`; LangGraph worker, sandbox runner and model adapters (mock, Ollama) in `agent/`. The worker writes PostgreSQL directly |
 | Dependency manifests / lockfiles | `backend/`, `cli/` and `frontend/src-tauri/` (`Cargo.toml`, `Cargo.lock`); `agent/pyproject.toml`, `agent/uv.lock`; `frontend/package.json`, `frontend/package-lock.json` |
 | Test suites | `backend/tests/`, `cli/tests/`, `agent/tests/`, web unit tests in `frontend/` and browser tests in `frontend/e2e/`; several need PostgreSQL or Docker |
@@ -385,7 +385,7 @@ Record durable decisions as ADRs in `docs/decisions/NNNN-short-title.md` contain
 ## 12. Current status and next step
 
 - The owner has approved the MVP direction in [§3](#3-owner-approved-mvp-direction), including the 2026-12-18 move to Rust and Tauri.
-- The product in [§2](#2-verified-repository-state) is version 0.1.0, merged from `dev` into `main` and tagged `v0.1.0` on 2026-12-21. An unsigned Windows desktop app builds; signing and the other native targets are open.
+- The product in [§2](#2-verified-repository-state) is version 0.2.0. Version 0.1.0 was merged from `dev` into `main` and tagged `v0.1.0` on 2026-12-21. An unsigned Windows desktop app builds; signing and the other native targets are open.
 - Implementation status, Git state, package managers, dependencies, and measurements must always be verified locally.
 - **No production-readiness, security-audit, or performance claim is implied by this document.**
 

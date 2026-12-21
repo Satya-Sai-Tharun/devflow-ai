@@ -28,7 +28,7 @@ async fn main() -> Result<(), String> {
 async fn run(settings: Settings) -> Result<(), Box<dyn Error>> {
     match std::env::args().nth(1).as_deref() {
         None | Some("serve") => serve(settings).await,
-        Some("migrate") => Ok(db::MIGRATOR.run(&db::pool(&settings.database_url)?).await?),
+        Some("migrate") => migrate(settings).await,
         Some("create-user") => create_user(settings).await,
         Some("prune") => prune(settings).await,
         Some("erase") => erase(settings).await,
@@ -38,6 +38,17 @@ async fn run(settings: Settings) -> Result<(), Box<dyn Error>> {
                 .into(),
         ),
     }
+}
+
+/// Applies the migrations, then gives the limited roles the passwords from the environment.
+async fn migrate(settings: Settings) -> Result<(), Box<dyn Error>> {
+    let pool = db::pool(&settings.database_url)?;
+    db::MIGRATOR.run(&pool).await?;
+    let password = |name| std::env::var(name).ok().filter(|value| !value.is_empty());
+    let api = password("DEVFLOW_API_DB_PASSWORD");
+    let worker = password("DEVFLOW_WORKER_DB_PASSWORD");
+    db::enable_logins(&pool, api.as_deref(), worker.as_deref()).await?;
+    Ok(())
 }
 
 /// The password is read from stdin so it never appears in the process list.

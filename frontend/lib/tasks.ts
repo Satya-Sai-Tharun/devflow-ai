@@ -35,6 +35,9 @@ export function statusOf({ status, cancellation, result }: Seen): { label: strin
   if (status === "completed" && result?.verification.status === "failed") {
     return { label: "Completed, checks failed", tone: "warning", icon: "warning" };
   }
+  if (status === "completed" && result?.verification.status === "not_run") {
+    return { ...STATES.completed, label: "Completed, not checked" };
+  }
   return Object.hasOwn(STATES, status) ? STATES[status] : { label: status, tone: "neutral", icon: "dot" };
 }
 

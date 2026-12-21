@@ -18,6 +18,18 @@ struct Reply {
     body: Value,
 }
 
+/// The pool as `serve` has it: connected as the API's limited database role.
+fn as_api(pool: &sqlx::PgPool) -> sqlx::PgPool {
+    sqlx::postgres::PgPoolOptions::new()
+        .after_connect(|conn, _| {
+            Box::pin(async move {
+                sqlx::query("SET ROLE devflow_api").execute(conn).await?;
+                Ok(())
+            })
+        })
+        .connect_lazy_with((*pool.connect_options()).clone())
+}
+
 async fn send(
     app: &Router,
     method: &str,
@@ -105,7 +117,7 @@ async fn count(pool: &PgPool, table: &'static str) -> i64 {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn every_task_route_requires_a_session(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let forged = Some("session=0000");
     for cookie in [None, forged] {
         for (method, path) in [
@@ -157,7 +169,7 @@ async fn every_task_route_requires_a_session(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn submission_commits_the_task_with_its_dispatch_intent(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
 
     let reply = create(&app, &cookie, "key-1", "Fix the bug").await;
@@ -191,7 +203,7 @@ async fn submission_commits_the_task_with_its_dispatch_intent(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn a_repeated_key_never_creates_a_second_task(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
 
     let (first, second) = tokio::join!(
@@ -213,7 +225,7 @@ async fn a_repeated_key_never_creates_a_second_task(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn another_workspace_looks_like_no_task_at_all(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let alice = signed_in(&pool, &app, "alice").await;
     let bob = signed_in(&pool, &app, "bob").await;
     let task = create(&app, &alice, "key-1", "secret").await;
@@ -235,7 +247,7 @@ async fn another_workspace_looks_like_no_task_at_all(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn a_viewer_reads_but_cannot_create(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     sqlx::query("UPDATE workspace_members SET role = 'viewer'")
         .execute(&pool)
@@ -252,7 +264,7 @@ async fn a_viewer_reads_but_cannot_create(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn bad_submissions_are_rejected_and_store_nothing(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     let too_long = "x".repeat(10_001);
     for body in [
@@ -297,7 +309,7 @@ async fn bad_submissions_are_rejected_and_store_nothing(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn five_bad_passwords_lock_the_account_without_saying_so(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     auth::create_user(&pool, "alice", PASSWORD).await.unwrap();
     let unknown = login(&app, "nobody", PASSWORD).await;
     for _ in 0..5 {
@@ -324,7 +336,7 @@ async fn five_bad_passwords_lock_the_account_without_saying_so(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn sessions_end_by_logout_idle_time_and_age(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     let list = |cookie: String| {
         let app = app.clone();
@@ -424,7 +436,7 @@ async fn gate(pool: &PgPool, task: &str, expires_in: &str) -> String {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn cancelling_an_unclaimed_task_finishes_it_at_once(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     let task = submit(&app, &cookie, "k1").await;
 
@@ -452,7 +464,7 @@ async fn cancelling_an_unclaimed_task_finishes_it_at_once(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn cancelling_a_running_task_only_records_the_request(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     let task = submit(&app, &cookie, "k1").await;
     exec(
@@ -478,7 +490,7 @@ async fn cancelling_a_running_task_only_records_the_request(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn cancel_and_approval_respect_workspace_and_role(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let alice = signed_in(&pool, &app, "alice").await;
     let bob = signed_in(&pool, &app, "bob").await;
     let task = submit(&app, &alice, "k1").await;
@@ -508,7 +520,7 @@ async fn cancel_and_approval_respect_workspace_and_role(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn approval_resumes_once_and_cannot_be_changed(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     let task = submit(&app, &cookie, "k1").await;
     let approval = gate(&pool, &task, "1 hour").await;
@@ -560,7 +572,7 @@ async fn approval_resumes_once_and_cannot_be_changed(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn rejection_fails_the_task_and_replays(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     let task = submit(&app, &cookie, "k1").await;
     let approval = gate(&pool, &task, "1 hour").await;
@@ -579,7 +591,7 @@ async fn rejection_fails_the_task_and_replays(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn only_the_live_gate_of_this_task_can_be_decided(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     let overdue_task = submit(&app, &cookie, "k1").await;
     let overdue = gate(&pool, &overdue_task, "-1 second").await;
@@ -605,7 +617,7 @@ async fn only_the_live_gate_of_this_task_can_be_decided(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn cancelling_a_paused_task_withdraws_its_gate(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     let task = submit(&app, &cookie, "k1").await;
     let approval = gate(&pool, &task, "1 hour").await;
@@ -642,7 +654,7 @@ async fn token(app: &Router, cookie: &str, scope: &str) -> (String, String) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn a_bad_bearer_is_refused_everywhere_even_beside_a_session(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     let forged = format!("Bearer dfp_{}", "0".repeat(64));
     let beside = format!("{cookie}\n{forged}");
@@ -690,7 +702,7 @@ async fn a_bad_bearer_is_refused_everywhere_even_beside_a_session(pool: PgPool) 
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn a_token_is_shown_once_and_stored_as_a_hash(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     let too_long = "x".repeat(101);
     for body in [
@@ -757,7 +769,7 @@ async fn a_token_is_shown_once_and_stored_as_a_hash(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn tokens_act_within_their_scope_and_the_users_role(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     let (reader, _) = token(&app, &cookie, "read").await;
     let (writer, _) = token(&app, &cookie, "write").await;
@@ -803,7 +815,7 @@ async fn tokens_act_within_their_scope_and_the_users_role(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn tokens_end_by_expiry_revocation_and_a_disabled_user(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let alice = signed_in(&pool, &app, "alice").await;
     let bob = signed_in(&pool, &app, "bob").await;
     let works = |bearer: String| {
@@ -970,7 +982,7 @@ fn ids(events: &[Event]) -> Vec<i64> {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn a_finished_task_replays_in_order_then_the_stream_closes(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     let task = submit(&app, &cookie, "k1").await;
     assert_eq!(
@@ -1022,7 +1034,7 @@ async fn a_finished_task_replays_in_order_then_the_stream_closes(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn a_bad_last_event_id_asks_for_a_snapshot(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     let task = submit(&app, &cookie, "k1").await;
     cancel(&app, &cookie, &task).await;
@@ -1042,7 +1054,7 @@ async fn a_bad_last_event_id_asks_for_a_snapshot(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn a_pruned_last_event_id_asks_for_a_snapshot(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     let task = submit(&app, &cookie, "k1").await;
     cancel(&app, &cookie, &task).await;
@@ -1069,7 +1081,7 @@ async fn a_pruned_last_event_id_asks_for_a_snapshot(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn the_query_resumes_too_but_the_header_wins(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     let task = submit(&app, &cookie, "k1").await;
     cancel(&app, &cookie, &task).await;
@@ -1096,7 +1108,7 @@ async fn the_query_resumes_too_but_the_header_wins(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn an_open_stream_shows_a_cancel_and_then_closes(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     let task = submit(&app, &cookie, "k1").await;
 
@@ -1114,7 +1126,7 @@ async fn an_open_stream_shows_a_cancel_and_then_closes(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn only_a_member_may_stream_and_a_read_token_may(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let alice = signed_in(&pool, &app, "alice").await;
     let bob = signed_in(&pool, &app, "bob").await;
     let task = submit(&app, &alice, "k1").await;
@@ -1157,7 +1169,7 @@ async fn ends_with(
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn a_stream_ends_when_its_grant_does(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let alice = signed_in(&pool, &app, "alice").await;
     let task = submit(&app, &alice, "k1").await;
 
@@ -1188,7 +1200,7 @@ async fn a_stream_ends_when_its_grant_does(pool: PgPool) {
 #[ignore = "needs PostgreSQL"]
 async fn open_streams_are_capped_and_a_dropped_one_frees_its_slot(pool: PgPool) {
     use devflow_api::events::{STREAM_LIMIT, USER_STREAM_LIMIT};
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let mut users = Vec::new();
     for n in 0..STREAM_LIMIT / USER_STREAM_LIMIT {
         let cookie = signed_in(&pool, &app, &format!("user{n}")).await;
@@ -1235,7 +1247,7 @@ async fn open_streams_are_capped_and_a_dropped_one_frees_its_slot(pool: PgPool) 
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn ending_a_paused_task_closes_its_attempt(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     for (key, reject) in [("k1", true), ("k2", false)] {
         let task = submit(&app, &cookie, key).await;
@@ -1281,7 +1293,7 @@ async fn failed(pool: &PgPool, app: &Router, cookie: &str, key: &str) -> String 
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn retrying_a_failed_task_queues_a_new_linked_task(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     let task = failed(&pool, &app, &cookie, "k1").await;
     let source = task.rsplit('/').next().unwrap();
@@ -1322,7 +1334,7 @@ async fn retrying_a_failed_task_queues_a_new_linked_task(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn a_retry_key_is_bound_to_its_source(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     let first = failed(&pool, &app, &cookie, "k1").await;
     let second = failed(&pool, &app, &cookie, "k2").await;
@@ -1348,7 +1360,7 @@ async fn a_retry_key_is_bound_to_its_source(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn only_a_failed_task_of_ones_own_workspace_can_be_retried(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let alice = signed_in(&pool, &app, "alice").await;
     let bob = signed_in(&pool, &app, "bob").await;
 
@@ -1410,7 +1422,7 @@ fn outcome() -> Value {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn a_completed_task_returns_only_its_summary_and_verification(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let alice = signed_in(&pool, &app, "alice").await;
     let task = submit(&app, &alice, "k1").await;
     assert_eq!(read(&app, &alice, &task).await["result"], Value::Null);
@@ -1442,7 +1454,7 @@ async fn a_completed_task_returns_only_its_summary_and_verification(pool: PgPool
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn a_result_is_hidden_from_everyone_who_cannot_read_the_task(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let alice = signed_in(&pool, &app, "alice").await;
     let bob = signed_in(&pool, &app, "bob").await;
     let task = submit(&app, &alice, "k1").await;
@@ -1469,7 +1481,7 @@ async fn a_result_is_hidden_from_everyone_who_cannot_read_the_task(pool: PgPool)
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn a_result_needs_a_completed_task_and_a_well_formed_event(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let alice = signed_in(&pool, &app, "alice").await;
     for (key, payload) in [
         (
@@ -1508,6 +1520,127 @@ async fn a_result_needs_a_completed_task_and_a_well_formed_event(pool: PgPool) {
     assert_ne!(read(&app, &alice, &task).await["result"], Value::Null);
     exec(&pool, "DELETE FROM task_events").await; // as `prune` does
     assert_eq!(read(&app, &alice, &task).await["result"], Value::Null);
+}
+
+// ---- the submitter's check ----
+
+async fn create_checked(app: &Router, cookie: &str, key: &str, check: &str) -> Reply {
+    let body = json!({"prompt": "Fix the bug", "check": check});
+    send(
+        app,
+        "POST",
+        "/api/v1/tasks",
+        Some(cookie),
+        Some(key),
+        Some(body),
+    )
+    .await
+}
+
+fn path(reply: &Reply) -> String {
+    format!("/api/v1/tasks/{}", reply.body["task_id"].as_str().unwrap())
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_check_is_stored_and_shown_with_the_task(pool: PgPool) {
+    let app = http::router(as_api(&pool));
+    let alice = signed_in(&pool, &app, "alice").await;
+    let plain = submit(&app, &alice, "k1").await;
+    let body = read(&app, &alice, &plain).await;
+    assert_eq!(
+        (&body["check"], &body["check_output"]),
+        (&Value::Null, &Value::Null)
+    );
+
+    let reply = create_checked(&app, &alice, "k2", "assert answer\n").await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "{}", reply.body);
+    let task = path(&reply);
+    exec(
+        &pool,
+        "UPDATE tasks SET check_output = 'boom' WHERE check_script IS NOT NULL",
+    )
+    .await;
+    let body = read(&app, &alice, &task).await;
+    assert_eq!(body["check"], "assert answer\n");
+    assert_eq!(body["check_output"], "boom");
+
+    // A viewer who cannot read the prompt cannot read the check or its output either.
+    let bob = signed_in(&pool, &app, "bob").await;
+    exec(
+        &pool,
+        "INSERT INTO workspace_members (workspace_id, user_id, role) \
+         SELECT t.workspace_id, u.id, 'viewer' FROM tasks t, users u \
+         WHERE u.username = 'bob' LIMIT 1",
+    )
+    .await;
+    let body = read(&app, &bob, &task).await;
+    assert_eq!(body["prompt"], Value::Null);
+    assert_eq!(
+        (&body["check"], &body["check_output"]),
+        (&Value::Null, &Value::Null)
+    );
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_bad_check_is_refused_and_stores_nothing(pool: PgPool) {
+    let app = http::router(as_api(&pool));
+    let alice = signed_in(&pool, &app, "alice").await;
+    // The limit is in bytes: 8193 two-byte characters are over it.
+    for check in ["", "  \n", "a\u{0}b", &"é".repeat(8193)] {
+        let reply = create_checked(&app, &alice, "k1", check).await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{}", reply.body);
+    }
+    assert_eq!(count(&pool, "tasks").await, 0);
+    let reply = create_checked(&app, &alice, "k1", &"x".repeat(16_384)).await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "{}", reply.body);
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn the_check_is_part_of_what_a_key_stands_for_and_a_retry_keeps_it(pool: PgPool) {
+    let app = http::router(as_api(&pool));
+    let alice = signed_in(&pool, &app, "alice").await;
+    let first = create_checked(&app, &alice, "k1", "assert 1").await;
+    let again = create_checked(&app, &alice, "k1", "assert 1").await;
+    assert_eq!(first.body["task_id"], again.body["task_id"]);
+    for reply in [
+        create_checked(&app, &alice, "k1", "assert 2").await,
+        create(&app, &alice, "k1", "Fix the bug").await,
+    ] {
+        assert_eq!(reply.status, StatusCode::CONFLICT, "{}", reply.body);
+    }
+
+    let task = path(&first);
+    let approval = gate(&pool, &task, "1 hour").await;
+    decide(&app, &alice, &task, &approval, "reject").await;
+    let reply = retry(&app, &alice, &task, Some("r1")).await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "{}", reply.body);
+    assert_eq!(read(&app, &alice, &path(&reply)).await["check"], "assert 1");
+}
+
+#[sqlx::test]
+#[ignore = "needs PostgreSQL"]
+async fn an_unchecked_result_says_so(pool: PgPool) {
+    let app = http::router(as_api(&pool));
+    let alice = signed_in(&pool, &app, "alice").await;
+    let task = submit(&app, &alice, "k1").await;
+    completed(
+        &pool,
+        &task,
+        json!({"result_summary": "x", "verification_status": "not_run"}),
+    )
+    .await;
+    assert_eq!(
+        read(&app, &alice, &task).await["result"]["verification"],
+        json!({"status": "not_run"})
+    );
+    let list = send(&app, "GET", "/api/v1/tasks", Some(&alice), None, None).await;
+    assert_eq!(
+        list.body["items"][0]["result"],
+        json!({"verification": {"status": "not_run"}})
+    );
 }
 
 // ---- limits ----
@@ -1582,7 +1715,7 @@ async fn a_stream_ends_at_the_end_of_its_lifetime(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn a_task_keeps_at_most_1000_events_but_can_still_finish(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let alice = signed_in(&pool, &app, "alice").await;
     submit(&app, &alice, "k1").await;
     let insert = |seq: i64, kind: &'static str| {
@@ -1602,7 +1735,7 @@ async fn a_task_keeps_at_most_1000_events_but_can_still_finish(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn reads_say_what_the_task_is_and_why_it_ended(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "ada").await;
     let long = "é".repeat(300);
     let id = create(&app, &cookie, "k", &long).await.body["task_id"]
@@ -1642,7 +1775,7 @@ async fn reads_say_what_the_task_is_and_why_it_ended(pool: PgPool) {
 #[sqlx::test(migrator = "devflow_api::db::MIGRATOR")]
 #[ignore = "requires PostgreSQL"]
 async fn the_list_says_whether_a_completed_task_passed_its_checks(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "ada").await;
     let failed = submit(&app, &cookie, "k1").await;
     submit(&app, &cookie, "k2").await;
@@ -1665,7 +1798,7 @@ async fn the_list_says_whether_a_completed_task_passed_its_checks(pool: PgPool) 
 #[sqlx::test(migrator = "devflow_api::db::MIGRATOR")]
 #[ignore = "requires PostgreSQL"]
 async fn a_viewer_cannot_read_what_others_asked_for(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let ada = signed_in(&pool, &app, "ada").await;
     let bob = signed_in(&pool, &app, "bob").await;
     let task = submit(&app, &ada, "k1").await;
@@ -1700,7 +1833,7 @@ async fn a_viewer_cannot_read_what_others_asked_for(pool: PgPool) {
 #[sqlx::test(migrator = "devflow_api::db::MIGRATOR")]
 #[ignore = "requires PostgreSQL"]
 async fn a_request_from_another_origin_changes_nothing(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "ada").await;
     let post = |path: &str, headers: &[(&str, &str)]| {
         let mut request = Request::builder()
@@ -1753,7 +1886,7 @@ async fn a_request_from_another_origin_changes_nothing(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn a_running_task_reports_its_stage(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     let task = submit(&app, &cookie, "k1").await;
     assert_eq!(read(&app, &cookie, &task).await["progress"], Value::Null);
@@ -1787,7 +1920,7 @@ async fn a_running_task_reports_its_stage(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn the_request_id_is_stored_with_the_task_and_its_audit_rows(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     let post = async |path: &str, id: &str, body: Value| {
         let request = Request::post(path)
@@ -1829,7 +1962,7 @@ async fn the_request_id_is_stored_with_the_task_and_its_audit_rows(pool: PgPool)
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn an_idle_stream_sends_a_heartbeat(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let cookie = signed_in(&pool, &app, "alice").await;
     let task = submit(&app, &cookie, "k1").await;
     let (_, mut events) = stream(&app, &cookie, &task, None).await.ok().unwrap();
@@ -1847,7 +1980,7 @@ async fn an_idle_stream_sends_a_heartbeat(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn a_completed_task_with_an_answer_returns_it_as_the_summary(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let alice = signed_in(&pool, &app, "alice").await;
     let task = submit(&app, &alice, "k1").await;
     completed(&pool, &task, outcome()).await;
@@ -1870,7 +2003,7 @@ async fn a_completed_task_with_an_answer_returns_it_as_the_summary(pool: PgPool)
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn approval_content_is_shown_only_to_those_who_may_read_the_prompt(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let alice = signed_in(&pool, &app, "alice").await;
     let task = submit(&app, &alice, "k1").await;
     gate(&pool, &task, "1 hour").await;
@@ -1930,7 +2063,7 @@ async fn exchange(app: &Router, code: &str, verifier: &str) -> Reply {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn a_code_becomes_one_write_token_for_thirty_days(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let alice = signed_in(&pool, &app, "alice").await;
     let issued = code(&app, Some(&alice)).await;
     assert_eq!(issued.status, StatusCode::CREATED, "{}", issued.body);
@@ -1971,7 +2104,7 @@ async fn a_code_becomes_one_write_token_for_thirty_days(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn a_wrong_or_late_exchange_gets_nothing(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let alice = signed_in(&pool, &app, "alice").await;
     let secret = |reply: Reply| reply.body["code"].as_str().unwrap().to_owned();
 
@@ -2010,7 +2143,7 @@ async fn a_wrong_or_late_exchange_gets_nothing(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn only_a_session_of_this_site_can_ask_for_a_code(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let alice = signed_in(&pool, &app, "alice").await;
     let (write, _) = token(&app, &alice, "write").await;
     assert_eq!(code(&app, None).await.status, StatusCode::UNAUTHORIZED);
@@ -2105,7 +2238,7 @@ async fn chunk_text(pool: &PgPool) -> String {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn a_file_is_stored_replaced_listed_and_deleted(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let alice = signed_in(&pool, &app, "alice").await;
     let first = upload(&app, &alice, "src/a.md", "old words\n").await;
     assert_eq!(first.status, StatusCode::CREATED);
@@ -2143,7 +2276,7 @@ async fn a_file_is_stored_replaced_listed_and_deleted(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn a_file_outside_the_rules_is_refused(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let alice = signed_in(&pool, &app, "alice").await;
     let long = "x".repeat(201);
     let over = "x".repeat(1024 * 1024 + 1);
@@ -2176,7 +2309,7 @@ async fn a_file_outside_the_rules_is_refused(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn another_workspaces_files_do_not_exist_and_a_viewer_only_lists(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let alice = signed_in(&pool, &app, "alice").await;
     let bob = signed_in(&pool, &app, "bob").await;
     let stored = upload(&app, &alice, "plan.md", "alice only").await;
@@ -2203,7 +2336,7 @@ async fn another_workspaces_files_do_not_exist_and_a_viewer_only_lists(pool: PgP
 #[sqlx::test]
 #[ignore = "needs PostgreSQL"]
 async fn an_upload_does_not_wait_for_a_task_being_recorded(pool: PgPool) {
-    let app = http::router(pool.clone());
+    let app = http::router(as_api(&pool));
     let alice = signed_in(&pool, &app, "alice").await;
     // What a new task's foreign key holds on its workspace until it commits.
     let mut held = pool.begin().await.unwrap();

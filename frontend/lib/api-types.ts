@@ -389,12 +389,18 @@ export interface components {
             stage: string;
         };
         Submission: {
+            /** @description Python source that must exit 0 for the task to count as verified; at most 16 KiB. */
+            check?: string | null;
             prompt: string;
         };
         Task: {
             /** Format: int32 */
             attempt: number;
             cancellation: components["schemas"]["Cancellation"];
+            /** @description The submitter's Python check; shown to whoever may read the prompt. */
+            check: string | null;
+            /** @description What the check printed, cut at 2000 characters; `null` until it has run. */
+            check_output: string | null;
             created_at: string;
             events_url: string;
             finished_at: string | null;

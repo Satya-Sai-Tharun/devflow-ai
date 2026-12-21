@@ -28,7 +28,7 @@ from psycopg.types.json import Jsonb
 
 from devflow_agent.checkpoint import postgres_checkpointer
 from devflow_agent.files import Files
-from devflow_agent.graph import MockModel, Model, Step, build_graph
+from devflow_agent.graph import ANSWER_CHARS, MockModel, Model, Step, build_graph
 from devflow_agent.ollama import OllamaModel
 from devflow_agent.tools import RunnerClient, ToolBusy, ToolDown
 
@@ -46,7 +46,6 @@ TASK_DEADLINE_SECONDS = 30 * 60.0
 JOB_THREADS = 4
 JOIN_SECONDS = 30.0  # how long shutdown waits for running jobs
 DEMO_SCOPE = "demo:no_side_effect"  # the mock model's gated step changes nothing
-ANSWER_CHARS = 8000  # tasks.answer, migration 0011
 SANDBOX_CHECK_SECONDS = 60.0
 STAGES = {
     "planner": "planning",
@@ -84,6 +83,7 @@ class Task:
     attempt_id: int | None
     description: str
     cancel_requested: bool
+    check: str | None
 
 
 class LeaseLost(Exception):
@@ -118,7 +118,7 @@ def lock_task(conn: psycopg.Connection, task_id: int) -> Task | None:
     """Call inside a transaction; the lock holds until it ends."""
     row = conn.execute(
         "SELECT id, public_id, state, attempt_count, current_attempt_id, description, "
-        "cancel_requested_at IS NOT NULL FROM tasks WHERE id = %s FOR UPDATE",
+        "cancel_requested_at IS NOT NULL, check_script FROM tasks WHERE id = %s FOR UPDATE",
         (task_id,),
     ).fetchone()
     return Task(*row) if row else None
@@ -195,7 +195,8 @@ def advance(
     if to == "completed":
         payload = {"finished_at": finished_at, "result_summary": summary[:200]}
         payload["truncated"] = len(summary) > 200
-        event(conn, task, "task.completed", {**payload, "verification_status": "passed"})
+        verdict = "passed" if reason == "completed_verified" else "not_run"
+        event(conn, task, "task.completed", {**payload, "verification_status": verdict})
     elif to == "failed":
         payload = {"finished_at": finished_at, "code": reason, "attempt": task.attempt}
         message = f"The task failed: {reason}."
@@ -506,6 +507,8 @@ def run_graph(
         return  # finished, but the outcome was never recorded
     else:
         start = {"task": task.description, "sandbox": task.public_id.hex}
+        if task.check:
+            start["check"] = task.check
     if not live():
         return
     # A "tasks" item with `input` is a node about to run; "updates" is one that has finished.
@@ -577,6 +580,11 @@ def dispatch(
                     conn.execute(
                         "UPDATE tasks SET answer = %s, answer_truncated = %s WHERE id = %s",
                         (answer[:ANSWER_CHARS], len(answer) > ANSWER_CHARS, task.id),
+                    )
+                if "check_output" in values:
+                    conn.execute(
+                        "UPDATE tasks SET check_output = %s WHERE id = %s",
+                        (values["check_output"], task.id),
                     )
                 advance(conn, task, values["status"], values.get("terminal_reason"), summary)
         deliver(conn, job, worker)

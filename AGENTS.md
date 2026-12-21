@@ -81,6 +81,17 @@ MVP: Next.js (static export) + shadcn/ui UI for web and, through Tauri 2, Window
 - Integrate reviewed feature branches into `dev` through pull requests. Promote `dev` to `main` only through an explicitly authorized, reviewed release.
 - Never force-push, rewrite shared history, or bypass required checks. Never commit, push, merge, publish, or deploy without explicit owner authorization.
 
+## GitHub workflow
+These add to the branch rules above. Creating an issue or pull request, reviewing, merging and tagging still need the owner's authorization.
+
+- **Issues:** each piece of work has an issue with a checklist of what done means.
+- **Pull requests:** branch from `dev`, open the pull request into `dev`, and put `Closes #<number>` in the description. GitHub closes the issue only when the change reaches `main`, the default branch.
+- **Review:** before merging, read the diff under Files changed, comment on specific lines and submit the review. GitHub allows only a Comment review on your own pull request. Do not submit empty reviews.
+- **Merge:** only after CI passes.
+- **Releases:** promote `dev` to `main` through a pull request, then tag the merge commit `vX.Y.Z` and record the release in `CHANGELOG.md`.
+- **Protection of `main` (set by the owner in GitHub settings):** pull request required, with 0 approvals while there is one maintainer; checks `backend`, `cli`, `agent`, `web` and `docs` required on an up-to-date branch; no bypassing; no force pushes or deletion. Raise the approvals to 1 when a second person has write access.
+- **Attribution:** no co-author trailer or tool attribution in commits or pull request descriptions.
+
 ## Agent isolation and handoffs
 - Use feature branches and separate Git worktrees when required by the branch rules below or to isolate concurrent tasks. If multiple coding agents are explicitly authorized, each implementation agent must use a separate worktree and task-specific branch; never let multiple agents write in the same worktree.
 - Assign one writer per feature and shared file. Establish file ownership, dependencies, and API/schema contracts before parallel implementation; reviewers may inspect concurrently but must not modify another agent's worktree.

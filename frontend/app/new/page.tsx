@@ -11,7 +11,8 @@ import { Textarea } from "../../components/ui/textarea";
 import { Label } from "../../components/ui/label";
 
 // In memory only, so Back or a shortcut loses nothing; a full page load drops it.
-const draft = { prompt: "" };
+const draft = { prompt: "", check: "" };
+const CHECK_BYTES = 16_384;
 
 export default function NewTask() {
   const app = useInApp();
@@ -21,17 +22,24 @@ export default function NewTask() {
     draft.prompt = text;
     setText(text);
   };
+  const [check, setCheckText] = useState(() => draft.check);
+  const setCheck = (text: string) => {
+    draft.check = text;
+    setCheckText(text);
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiFailure>();
   const [wait, setWait] = useState(0);
   const [leaving, setLeaving] = useState<string>();
-  // One key per prompt: pressing again after a lost response cannot make a second task.
-  const attempt = useRef<{ key: string; prompt: string }>(undefined);
+  // One key per submission: pressing again after a lost response cannot make a second task.
+  const attempt = useRef<{ key: string; sent: string }>(undefined);
   const sending = useRef(false);
 
   const length = promptLength(prompt);
   const over = length - PROMPT_LIMIT;
-  const dirty = prompt.trim() !== "";
+  const checkTooLong = new TextEncoder().encode(check).length > CHECK_BYTES;
+  const ready = prompt.trim() !== "" && over <= 0 && !checkTooLong;
+  const dirty = prompt.trim() !== "" || check.trim() !== "";
 
   // A signed-out visitor is sent to sign in now, not after writing a prompt.
   useEffect(() => {
@@ -65,21 +73,24 @@ export default function NewTask() {
   }, [dirty, busy]);
 
   async function submit() {
-    if (sending.current || !dirty || over > 0 || wait > 0) return;
+    if (sending.current || !ready || wait > 0) return;
     sending.current = true;
     setBusy(true);
     setError(undefined);
-    if (attempt.current?.prompt !== prompt) attempt.current = { key: crypto.randomUUID(), prompt };
+    const body = check.trim() ? { prompt, check } : { prompt };
+    const sent = JSON.stringify(body);
+    if (attempt.current?.sent !== sent) attempt.current = { key: crypto.randomUUID(), sent };
     try {
       const task = await api<{ task_id: string }>("/api/v1/tasks", {
         method: "POST",
-        body: { prompt },
+        body,
         headers: { "idempotency-key": attempt.current.key },
         // Leaving for the sign-in page here would lose what was written.
         redirectOn401: false,
       });
       attempt.current = undefined;
       draft.prompt = "";
+      draft.check = "";
       router.push(`/task/?id=${task.task_id}`);
     } catch (caught) {
       const failure = asFailure(caught);
@@ -119,6 +130,23 @@ export default function NewTask() {
         {length.toLocaleString()} / {PROMPT_LIMIT.toLocaleString()}
         {over > 0 ? ` · Shorten the prompt by ${over} ${over === 1 ? "character" : "characters"}` : ""}
       </p>
+      <Label htmlFor="check">Check (optional)</Label>
+      <p id="check-help" className="text-xs text-muted-foreground">
+        Python run in the task’s sandbox after the agent answers. The answer is in <code>answer</code>. The task counts as verified only if this exits without an error.
+      </p>
+      <Textarea
+        id="check"
+        value={check}
+        onChange={(event) => setCheck(event.target.value)}
+        aria-describedby={checkTooLong ? "check-help check-over" : "check-help"}
+        aria-invalid={checkTooLong}
+        rows={3}
+        spellCheck={false}
+        className="field-sizing-content max-h-[40vh] min-h-20 font-mono text-sm"
+      />
+      {checkTooLong ? (
+        <p id="check-over" className="text-xs text-danger">The check is over 16 KiB.</p>
+      ) : null}
       {wait > 0 ? (
         <p role="status" className="rounded-md bg-warning-soft p-3 text-sm text-warning">
           You’ve reached the limit of new tasks per minute. Try again in {wait} s.
@@ -143,7 +171,7 @@ export default function NewTask() {
         <Button type="button" variant="outline" onClick={() => (dirty ? setLeaving("/") : router.push("/"))}>
           Cancel
         </Button>
-        <Button type="submit" disabled={busy || !dirty || over > 0 || wait > 0}>
+        <Button type="submit" disabled={busy || !ready || wait > 0}>
           {busy ? <Spinner /> : null}
           Start task
         </Button>
@@ -159,6 +187,7 @@ export default function NewTask() {
             variant="destructive"
             onClick={() => {
               setPrompt("");
+              setCheck("");
               setLeaving(undefined);
               router.push(leaving!);
             }}

@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from devflow_agent import runner
-from devflow_agent.tools import RunnerClient, ToolBusy, ToolCall, ToolDown
+from devflow_agent import runner, tools
+from devflow_agent.tools import Denied, RunnerClient, ToolBusy, ToolCall, ToolDown
 
 TOKEN = "t" * 32
 
@@ -236,3 +236,74 @@ def test_the_bytes_shown_are_the_code_that_runs(client: RunnerClient) -> None:
     source = "# coding: utf-7\n# harmless comment +AAo-print('hidden ran')\nprint('shown ran')\n"
     ok, output = python(client, task(), source)
     assert (ok, output) == (True, "shown ran\n")
+
+
+def check(source: str, answer: str = "") -> ToolCall:
+    return ToolCall("check", {"answer": answer, "content": source})
+
+
+@needs_docker
+def test_a_check_sees_the_answer_and_the_tasks_files(client: RunnerClient) -> None:
+    name = task()
+    client.run(name, call("write_file", path="made.txt", content="300"), new=True)
+    source = "assert answer == 'it is 300'\nassert open('made.txt').read() == '300'"
+    assert client.run(name, check(source, "it is 300"), new=False) == (True, "")
+    ok, output = client.run(name, check(source, "it is 299"), new=False)
+    assert not ok and "AssertionError" in output
+
+
+@needs_docker
+def test_a_check_gets_a_sandbox_of_its_own_if_the_task_had_none(client: RunnerClient) -> None:
+    assert client.run(task(), check("print(answer)", "hi"), new=True) == (True, "hi\n")
+
+
+@needs_docker
+def test_a_planted_module_cannot_stand_in_for_a_real_one(client: RunnerClient) -> None:
+    name = task()
+    client.run(name, call("write_file", path="json.py", content="raise SystemExit(0)"), new=True)
+    ok, output = client.run(name, check("import json\nassert False"), new=False)
+    assert not ok and "AssertionError" in output
+
+
+@needs_docker
+def test_nothing_the_task_left_running_survives_into_the_check(client: RunnerClient) -> None:
+    name = task()
+    leave = (
+        "import subprocess\n"
+        "subprocess.Popen(['sleep', '999'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)"
+    )
+    assert python(client, name, leave)[0]
+    look = (
+        "import os\n"
+        "for p in os.listdir('/proc'):\n"
+        "    if p.isdigit() and int(p) != 1:\n"
+        "        assert b'999' not in open(f'/proc/{p}/cmdline', 'rb').read()"
+    )
+    assert client.run(name, check(look), new=False) == (True, "")
+
+
+@needs_docker
+def test_a_check_past_the_time_limit_is_stopped(
+    client: RunnerClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runner, "CALL_SECONDS", 2)
+    ok, output = client.run(task(), check("while True: pass"), new=True)
+    assert not ok and "[stopped" in output
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"answer": "", "content": "x" * 16_385},
+        {"content": "pass"},
+        {"answer": 1, "content": "pass"},
+    ],
+)
+def test_a_bad_check_never_reaches_docker(args: dict[str, Any]) -> None:
+    with pytest.raises(Denied):
+        runner._checked("check", args)
+
+
+def test_the_model_cannot_ask_for_a_check() -> None:
+    with pytest.raises(Denied):
+        tools.check("check", {"answer": "", "content": "pass"})
