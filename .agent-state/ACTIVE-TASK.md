@@ -235,3 +235,6 @@ SSE-001 is merged into `dev`.
 
 ## SHADCN-001 (2026-12-21)
 The web app moved to shadcn/ui parts (`docs/superpowers/specs/2026-12-21-shadcn-design.md`). Local run: lint and typecheck clean, 48 unit and 32 browser tests green.
+
+## MCP-001 (2026-12-21)
+MCP tools through the gateway, runner and approval gate (`docs/superpowers/specs/2026-12-21-mcp-design.md`). Local run: 228 agent cases green with a throwaway database and Docker; one end-to-end task with `qwen2.5-coder:7b` made one approved MCP call and then failed verification.

@@ -28,7 +28,7 @@ This is a design baseline, not a claim that controls are already implemented or 
 - Validate tool names and arguments against schemas.
 - Enforce timeouts, output limits, concurrency limits, and filesystem/network restrictions.
 - Run shell or repository-modifying operations in a restricted sandbox, not with unrestricted host privileges.
-- MCP servers are privileged integrations: review their identity, permissions, transport, credentials, and allowed methods.
+- MCP servers are privileged integrations: review their identity, permissions, transport, credentials, and allowed methods. As built, a server is a digest-pinned image the operator lists, reached over stdio in a container with no network, files or secrets; only `tools/call` of a listed tool is sent, and a person approves each call.
 - Require human approval for configured consequential actions; record actor, decision, timestamp, and scope.
 - Retrieved content can inform a decision but cannot grant permissions or override system policy.
 

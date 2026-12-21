@@ -16,6 +16,10 @@ class Box:
         self.files: dict[str, str] = {}
         self.ran: list[tuple[str, dict[str, str], bool]] = []
         self.down = down
+        self.mcp: dict[str, str] = {}
+
+    def catalogue(self) -> dict[str, str]:
+        return self.mcp
 
     def run(self, task: str, call: ToolCall, *, new: bool) -> tuple[bool, str]:
         assert task == SANDBOX
@@ -209,3 +213,42 @@ def test_windows_line_endings_are_shown_and_run_as_plain_ones() -> None:
     box.files["a.py"] = "x = 1\r\nprint(x)\r\n"
     _, _, paused, _ = start(Scripted([RUN, "done"]), box)
     assert paused["__interrupt__"][0].value["detail"] == "a.py\n\nx = 1\nprint(x)\n"
+
+
+SEARCH = ("docs.search", {"arguments": {"q": "leases"}})
+
+
+def listed() -> Box:
+    box = Box()
+    box.mcp = {"docs.search": "Search."}
+    return box
+
+
+def test_an_mcp_call_waits_with_its_arguments_shown() -> None:
+    graph, config, paused, box = start(Scripted([SEARCH, "done"]), listed())
+    request = paused["__interrupt__"][0].value
+    assert request["action"] == "docs.search (19 bytes)"
+    assert request["scope"] == "mcp:docs.search"
+    assert request["detail"] == '{\n  "q": "leases"\n}'
+    assert box.ran == []
+    state = decide(graph, config, paused)
+    assert state["status"] == "completed"
+    assert box.ran[-1][0] == "docs.search"
+
+
+def test_an_mcp_call_leaves_the_sandbox_new() -> None:
+    graph, config, paused, box = start(Scripted([SEARCH, WRITE, "done"]), listed())
+    paused = decide(graph, config, paused)
+    decide(graph, config, paused)
+    assert [(tool, new) for tool, _, new in box.ran] == [
+        ("docs.search", True),
+        ("write_file", True),
+    ]
+
+
+def test_an_unlisted_mcp_tool_is_denied() -> None:
+    model = Scripted([("docs.delete", {"arguments": {}}), "done"])
+    _, _, state, box = start(model, listed())
+    assert state["status"] == "completed"
+    assert box.ran == []
+    assert "denied: no such tool" in model.seen[1][0]

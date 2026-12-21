@@ -281,7 +281,7 @@ Statuses below reflect the full security requirements, not just the foundation s
 | SR-02 | Per-task authorization on every read/stream/cancel/approve/result; `task_id` never confers authorization | TM-S-02, TM-I-01 | 3 | Partial: `another_workspace_looks_like_no_task_at_all`, `only_a_member_may_stream_and_a_read_token_may` and `cancel_and_approval_respect_workspace_and_role` in `backend/tests/tasks_api.rs`; no result endpoint yet |
 | SR-03 | Cross-tenant isolation enforced at query time, never as a post-retrieval filter | TM-I-01, TM-AI-12 | 3 | Partial: queries are scoped by workspace membership; the tests listed for SR-02 |
 | SR-04 | Transitions validated centrally; only the domain function writes task state | TM-T-01 | 2 | Partial: `backend/tests/task.rs` checks the transition table and the worker's edges against it; the worker writes state itself |
-| SR-05 | Tool/MCP execution deny-by-default and allowlisted per task and stage | TM-E-02 | 7 | Not started |
+| SR-05 | Tool/MCP execution deny-by-default and allowlisted per task and stage | TM-E-02 | 7 | Partial: fixed sandbox tools plus operator-listed MCP tools, anything else denied (`agent/tests/test_tools.py`, `test_mcp.py`, `test_tool_graph.py`); not scoped per task or stage |
 | SR-06 | **Authorization derives solely from server-side policy; never from model, tool, MCP, retrieved, or repository content** | TM-E-01, TM-AI-06 | 3, 7 | Not started |
 | SR-07 | Tool arguments schema-validated, with path scope enforced after normalization | TM-E-05 | 7 | Not started |
 | SR-08 | Timeout, output-size, and argument-size bounds on every tool call; fail rather than truncate silently | TM-D-04, TM-E-02 | 7 | Not started |
@@ -290,7 +290,7 @@ Statuses below reflect the full security requirements, not just the foundation s
 | SR-11 | Consequential operations require a durable, single-use, scope-bound approval re-checked on resume | TM-E-06, TM-AI-14 | 6, 7 | Not started |
 | SR-12 | Wall-clock deadlines, iteration bounds, retry budgets, tool-call ceilings enforced | TM-D-02, TM-D-05, TM-AI-09 | 5 | Partial: task deadline, job attempt limit and plan size bound; no tool-call ceiling |
 | SR-13 | Per-task and per-tenant token/cost ceilings enforced before provider and tool calls | TM-AI-10 | 5 | Not started |
-| SR-14 | Model/tool/MCP/retrieved/repository content treated as untrusted data, never in the instruction position | TM-AI-02, TM-AI-03, TM-AI-04 | 5, 7 | Not started |
+| SR-14 | Model/tool/MCP/retrieved/repository content treated as untrusted data, never in the instruction position | TM-AI-02, TM-AI-03, TM-AI-04 | 5, 7 | Partial: tool and MCP results are wrapped as data and MCP descriptions come from the operator, never the server |
 | SR-15 | Secrets absent from tracked files, logs, and error envelopes; redacted at the logging boundary | TM-I-02 | 1 | Partial — configuration tests verify malformed/missing settings do not expose supplied credentials; broader tracked-file, logging, and redaction coverage remains unverified |
 | SR-16 | Idempotent job handling; duplicate delivery yields exactly one recorded effect | TM-T-03 | 5 | Partial: claim, lease and replay tests in `agent/tests/test_worker.py`; no tool has a side effect yet |
 | SR-17 | Cancellation acceptance represented distinctly from worker-acknowledged `cancelled` | TM-R-02 | 6 | Partial: `cancelling_a_running_task_only_records_the_request` in `backend/tests/tasks_api.rs` |

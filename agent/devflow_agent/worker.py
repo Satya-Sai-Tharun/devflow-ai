@@ -650,7 +650,10 @@ def run(url: str, stop: threading.Event) -> None:
     worker = f"{socket.gethostname()}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
     with connect(url) as conn, postgres_checkpointer(url) as saver:
         tools = runner_from_env(os.environ)
-        graph = build_graph(model_from_env(os.environ)(), saver, tools=tools)
+        model = model_from_env(os.environ)()
+        if tools is not None and isinstance(model, OllamaModel):
+            model.catalogue = tools.catalogue
+        graph = build_graph(model, saver, tools=tools)
         checked = 0.0
         conn.execute("LISTEN outbox")  # migration 0008 notifies on every new job
         while not stop.is_set():

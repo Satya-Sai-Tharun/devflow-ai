@@ -200,14 +200,20 @@ def build_graph(
         assert tools is not None
         observations = state.get("observations", [])
         counted = {"tool_calls": state.get("tool_calls", 0) + 1, "approval": None}
-        name = tool if isinstance(tool, str) and tool in gateway.TOOLS else "unknown"
         try:
-            call = gateway.check(tool, args)
+            # Asked for only when the name is not a sandbox tool.
+            listed = () if tool in gateway.TOOLS else tools.catalogue()
+        except TypeError:  # the model sent something that cannot be a name
+            listed = ()
+        known = isinstance(tool, str) and (tool in gateway.TOOLS or tool in listed)
+        name = str(tool) if known else "unknown"
+        try:
+            call = gateway.check(tool, args, listed)
         except gateway.Denied as denied:
             seen = gateway.wrap(name, f"denied: {denied}")
             record = {"tool": name, "digest": "", "outcome": "denied", "ms": 0}
             return {**counted, "observations": [*observations, seen], "invocations": [record]}
-        shown, extra = call.args["path"], {}
+        shown, extra = call.args.get("path") or call.args["arguments"], {}
         if call.tool == "write_file":
             shown += "\n\n" + call.args["content"]
         elif call.tool == "run_python":
@@ -252,7 +258,7 @@ def build_graph(
                 "approval_id": str(uuid7()),
                 "action": gateway.describe(gateway.ToolCall(call.tool, summary)),
                 "detail": shown,
-                "scope": f"sandbox:{call.tool}",
+                "scope": f"{'sandbox' if call.tool in gateway.TOOLS else 'mcp'}:{call.tool}",
             },
         }
 
@@ -275,13 +281,16 @@ def build_graph(
         shown = gateway.ToolCall(call.tool, call.args)
         if call.tool == "run_python":
             shown = gateway.ToolCall(call.tool, {"path": call.args["path"]})
-        seen = f"You called {gateway.describe(shown)}.\n" + gateway.wrap(
-            call.tool, output if ok else f"error: {output}"
-        )
+        said = f"You called {gateway.describe(shown)}."
+        if call.tool not in gateway.TOOLS:
+            # The size alone would not tell one call from another.
+            said += f" Arguments began: {call.args['arguments'][:200].replace('<', '&lt;')}"
+        seen = f"{said}\n" + gateway.wrap(call.tool, output if ok else f"error: {output}")
         return {
             "observations": [*state.get("observations", []), seen],
             "pending": None,
-            "used_sandbox": True,
+            # An MCP call has its own container and leaves the task's sandbox as it was.
+            "used_sandbox": state.get("used_sandbox", False) or call.tool in gateway.TOOLS,
             "approval": None,
             "approved": False,
             "status": "running",

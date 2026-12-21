@@ -121,7 +121,7 @@ Partly started: the web app in `frontend/` (static export, served by the API) ha
 **Exit:** Dashboard and CLI can observe progress and recover current state after reconnect.
 
 ## Milestone 7 — Tool gateway and MCP
-Partly started: a tool gateway, three sandbox tools run by a separate runner, approval before writes and commands, and tool audit events (ADR 0009). MCP integration is not built.
+Partly started: a tool gateway, three sandbox tools run by a separate runner, approval before writes and commands, and tool audit events (ADR 0009). Since 2026-12-21, MCP tools of operator-listed stdio servers, each call in its own locked-down container and approved ([design](docs/superpowers/specs/2026-12-21-mcp-design.md)). Owner sign-off of the milestone is pending.
 
 - Add explicit tool registry/allowlist and adapter contract.
 - Validate inputs and outputs; bound time, output size, concurrency, and permissions.

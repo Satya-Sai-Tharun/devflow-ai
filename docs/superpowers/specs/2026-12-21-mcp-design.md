@@ -1,6 +1,6 @@
 # MCP tools
 
-**Date:** 2026-12-21 · **Milestone:** 7 · **ADR:** 0009 · **Status:** Proposed, awaiting owner approval
+**Date:** 2026-12-21 · **Milestone:** 7 · **ADR:** 0009 · **Status:** approved by the owner and built on 2026-12-21
 
 ## Goal
 
@@ -59,6 +59,12 @@ The runner reads the JSON file named by `DEVFLOW_MCP_CONFIG`; without it, nothin
   descriptions are listed in the system prompt. The mock model is unchanged.
 - **Approval:** the action is `server.tool (N bytes)`, the scope `mcp:server.tool`, and the detail
   the exact arguments as indented JSON. The web app and the CLI already show it as plain text.
+
+## Found while building
+
+A small local model left `arguments` empty when the reply schema listed it last, so it now comes
+right after `tool`. An extra prompt line about MCP made it repeat calls, so the names and the form
+are in the system prompt only.
 
 ## Failures
 

@@ -11,6 +11,7 @@ import re
 import unicodedata
 import urllib.error
 import urllib.request
+from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
@@ -54,8 +55,33 @@ class ToolCall:
     args: dict[str, str]
 
 
-def check(tool: object, args: object) -> ToolCall:
-    """The call, if it is exactly one of the listed tools with exactly its arguments."""
+def _check_mcp(tool: str, args: object) -> ToolCall:
+    """An MCP call: one JSON object, written out the way the approver will read it."""
+    if not isinstance(args, dict) or set(args) != {"arguments"}:
+        raise Denied(f"{tool} takes exactly: arguments")
+    given = args["arguments"]
+    try:
+        if isinstance(given, str):
+            given = json.loads(given)
+        if not isinstance(given, dict):
+            raise Denied("arguments is a JSON object")
+        text = json.dumps(given, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False)
+    except (ValueError, TypeError, RecursionError):
+        raise Denied("arguments is a JSON object") from None
+    if not shows_as_is(text):
+        raise Denied("arguments hold hidden characters")
+    if len(text.encode()) > MAX_CONTENT_BYTES:
+        raise Denied("arguments are over 64 KiB")
+    return ToolCall(tool, {"arguments": text})
+
+
+def check(tool: object, args: object, mcp: Collection[str] = ()) -> ToolCall:
+    """The call, if it is exactly one of the listed tools with exactly its arguments.
+
+    `mcp` names the MCP tools the runner is configured with, each `server.tool`.
+    """
+    if isinstance(tool, str) and tool in mcp and "." in tool:
+        return _check_mcp(tool, args)
     if not isinstance(tool, str) or tool not in TOOLS:
         raise Denied("no such tool")
     names = TOOLS[tool][0]
@@ -88,11 +114,13 @@ def check(tool: object, args: object) -> ToolCall:
 
 
 def consequential(call: ToolCall) -> bool:
-    return TOOLS[call.tool][1]
+    return TOOLS[call.tool][1] if call.tool in TOOLS else True  # every MCP call
 
 
 def describe(call: ToolCall) -> str:
     """One line for events and lists: never file content."""
+    if call.tool not in TOOLS:
+        return f"{call.tool} ({len(call.args['arguments'].encode())} bytes)"
     size = f" ({len(call.args['content'].encode())} bytes)" if "content" in call.args else ""
     return f"{call.tool} {call.args['path']}{size}"
 
@@ -120,12 +148,20 @@ class RunnerClient:
         self.token = token
         self.timeout = timeout
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        self._catalogue: dict[str, str] | None = None
 
     def run(self, task: str, call: ToolCall, *, new: bool) -> tuple[bool, str]:
         """`new` says the task has no sandbox yet; otherwise a lost one is an error."""
         body = {"task": task, "tool": call.tool, "args": call.args, "new": new}
         reply = self._send("POST", "/v1/call", body)
         return bool(reply.get("ok")), str(reply.get("output", ""))
+
+    def catalogue(self) -> dict[str, str]:
+        """The MCP tools and the operator's descriptions; asked once per worker process."""
+        if self._catalogue is None:
+            found = self._send("GET", "/v1/tools").get("tools", {})
+            self._catalogue = {str(name): str(text) for name, text in dict(found).items()}
+        return self._catalogue
 
     def sandboxes(self) -> list[str]:
         return [str(task) for task in self._send("GET", "/v1/sandboxes").get("sandboxes", [])]

@@ -117,6 +117,8 @@ def _action(reply: str) -> str | tuple[object, object]:
         if not result:
             raise ValueError("result")
         return result
+    if "." in tool:  # an MCP tool; the gateway decides whether there is one by that name
+        return tool, {"arguments": action.get("arguments", {})}
     names = TOOLS.get(tool, ((), False))[0]
     given = {name: action.get(name, "") for name in names}
     return tool, {k: _clean(v) if isinstance(v, str) else v for k, v in given.items()}
@@ -141,6 +143,8 @@ class OllamaModel:
         self.system = _TOOL_SYSTEM if tools else _SYSTEM
         self.timeout = timeout
         self.calls: list[Call] = []
+        # The MCP tools and the operator's description of each, from the runner.
+        self.catalogue: Callable[[], dict[str, str]] = dict
 
     def plan(self, task: str) -> list[Step]:
         prompt = (
@@ -167,7 +171,23 @@ class OllamaModel:
             'When the step is done: {"tool": "none", "result": "..."}. '
             "Do not repeat a call that already succeeded: reply with the result instead."
         )
-        return self._ask("execute", prompt, _action, _ACTION_SHAPE)
+        listed = self.catalogue() if self.system == _TOOL_SYSTEM else {}
+        if not listed:
+            return self._ask("execute", prompt, _action, _ACTION_SHAPE)
+        # `arguments` comes right after `tool`: a model writes the keys in the schema's order, and
+        # with it last a small model filled in the others and left it empty.
+        tool, others = _ACTION_SHAPE["properties"]["tool"], _ACTION_SHAPE["properties"]
+        properties = {
+            "tool": {**tool, "enum": [*tool["enum"], *listed]},
+            "arguments": {"type": "object"},
+            **{name: spec for name, spec in others.items() if name != "tool"},
+        }
+        shape = {**_ACTION_SHAPE, "properties": properties}
+        system = self.system + (
+            ' More tools, each used with {"tool": "<name>", "arguments": {...}} and approved by a '
+            "person:\n" + "\n".join(f"- {name}: {text}" for name, text in listed.items())
+        )
+        return self._ask("execute", prompt, _action, shape, system)
 
     def answer(self, task: str, results: list[str]) -> str:
         prompt = (
@@ -191,11 +211,12 @@ class OllamaModel:
         prompt: str,
         parse: Callable[[str], T],
         shape: dict[str, Any] | None = None,
+        system: str | None = None,
     ) -> T:
         body: dict[str, Any] = {
             "model": self.model,
             "messages": [
-                {"role": "system", "content": self.system},
+                {"role": "system", "content": system or self.system},
                 {"role": "user", "content": prompt},
             ],
             "stream": True,

@@ -14,8 +14,10 @@ import subprocess
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 
+from devflow_agent import mcp
 from devflow_agent.tools import MAX_CONTENT_BYTES, MIN_TOKEN_CHARS, Denied, ToolCall, check
 
 LOGGER = logging.getLogger(__name__)
@@ -70,12 +72,8 @@ class Full(Exception):
     pass
 
 
-def create_flags(name: str) -> list[str]:
-    return [
-        "--detach",
-        "--rm",
-        "--name", name,
-        "--label", LABEL,
+# What every container the runner starts is held to, MCP servers included.
+LIMITS = [
         "--network", "none",
         "--read-only",
         "--user", "65534:65534",
@@ -85,10 +83,20 @@ def create_flags(name: str) -> list[str]:
         "--memory-swap", "512m",
         "--pids-limit", "64",
         "--cpus", "1",
-        "--tmpfs", "/workspace:rw,size=64m,uid=65534,gid=65534,mode=700",
         "--tmpfs", "/tmp:rw,size=16m",
-        "--workdir", "/workspace",
         "--env", "HOME=/tmp",
+]  # fmt: skip
+
+
+def create_flags(name: str) -> list[str]:
+    return [
+        "--detach",
+        "--rm",
+        "--name", name,
+        "--label", LABEL,
+        *LIMITS,
+        "--tmpfs", "/workspace:rw,size=64m,uid=65534,gid=65534,mode=700",
+        "--workdir", "/workspace",
     ]  # fmt: skip
 
 
@@ -189,6 +197,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(401)
         sandboxes: Sandboxes = self.server.sandboxes
         try:
+            servers: mcp.Servers = self.server.mcp
+            if self.command == "GET" and self.path == "/v1/tools":
+                return self.reply(200, {"tools": servers.catalogue()})
             if self.command == "GET" and self.path == "/v1/sandboxes":
                 return self.reply(200, {"sandboxes": sandboxes.list()})
             gone = re.fullmatch(r"/v1/sandboxes/([0-9a-f]{32})", self.path)
@@ -204,6 +215,11 @@ class Handler(BaseHTTPRequestHandler):
             task = body["task"]
             if not isinstance(task, str) or not re.fullmatch(r"[0-9a-f]{32}", task):
                 return self.reply(400)
+            if body["tool"] in servers.catalogue():
+                call = check(body["tool"], body["args"], servers.catalogue())
+                ok, output = servers.call(call)
+                LOGGER.info("task_%s %s %s", task, call.tool, "ok" if ok else "error")
+                return self.reply(200, {"ok": ok, "output": output})
             call = _checked(body["tool"], body["args"])
             sandboxes.ensure(task, body.get("new") is True)
             ok, output = sandboxes.call(task, call)
@@ -213,7 +229,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400)
         except Gone:
             return self.reply(410)
-        except Full:
+        except (Full, mcp.Busy):
             return self.reply(429)
         except (OSError, subprocess.SubprocessError) as error:
             LOGGER.warning("docker failed (%s)", type(error).__name__)
@@ -222,20 +238,33 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_POST = do_DELETE = handle_request
 
 
-def build(address: tuple[str, int], token: str, *, docker: str = "docker") -> ThreadingHTTPServer:
+def build(
+    address: tuple[str, int],
+    token: str,
+    *,
+    docker: str = "docker",
+    mcp_config: Path | None = None,
+) -> ThreadingHTTPServer:
     if len(token) < MIN_TOKEN_CHARS:
         raise ValueError("DEVFLOW_RUNNER_TOKEN must be at least 32 characters")
+    configured = mcp.load(mcp_config) if mcp_config else {}
     server: Any = ThreadingHTTPServer(address, Handler)
     server.token = token
     server.sandboxes = Sandboxes(docker)
+    server.mcp = mcp.Servers(docker, configured, LIMITS)
     return server
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     port = int(os.environ.get("DEVFLOW_RUNNER_PORT") or 8799)
+    config = os.environ.get("DEVFLOW_MCP_CONFIG")
     try:
-        server = build(("127.0.0.1", port), os.environ.get("DEVFLOW_RUNNER_TOKEN", ""))
+        server = build(
+            ("127.0.0.1", port),
+            os.environ.get("DEVFLOW_RUNNER_TOKEN", ""),
+            mcp_config=Path(config) if config else None,
+        )
     except ValueError as error:
         raise SystemExit(str(error)) from None
     LOGGER.info("sandbox runner on 127.0.0.1:%s", port)

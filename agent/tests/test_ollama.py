@@ -290,3 +290,19 @@ def test_an_action_of_the_wrong_shape_is_retried(fake: Fake, content: str) -> No
         "retries_exhausted"
     )
     assert len(fake.requests) == 2
+
+
+def test_mcp_tools_are_offered_with_the_operators_words(fake: Fake) -> None:
+    fake.script = [reply('{"tool": "docs.search", "arguments": {"q": "x"}}')]
+    ollama = model(fake, tools=True)
+    ollama.catalogue = lambda: {"docs.search": "Search the manuals."}
+    assert ollama.act("t", Step("s"), [], []) == ("docs.search", {"arguments": {"q": "x"}})
+    sent = fake.requests[0]
+    assert "- docs.search: Search the manuals." in sent["messages"][0]["content"]
+    assert "docs.search" in sent["format"]["properties"]["tool"]["enum"]
+
+
+def test_without_mcp_tools_the_request_is_as_before(fake: Fake) -> None:
+    fake.script = [reply('{"tool": "none", "result": "ok"}')]
+    model(fake, tools=True).act("t", Step("s"), [], [])
+    assert "arguments" not in fake.requests[0]["format"]["properties"]
