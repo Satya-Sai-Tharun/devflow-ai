@@ -3,7 +3,7 @@
   "info": {
     "title": "DevFlow AI API",
     "description": "Conventions: docs/API_CONTRACTS.md",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "paths": {
     "/api/v1/files": {
