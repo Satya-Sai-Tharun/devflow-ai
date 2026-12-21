@@ -33,4 +33,4 @@ PostgreSQL and Docker. No penetration testing and no dependency audit was done.
 - A task of a member removed from a workspace would still search it; no way to remove a member
   exists yet.
 - Uploads have no rate limit beyond the workspace's size limits.
-- Backup and restore have not been exercised.
+- Backup and restore had not been exercised. A later drill on the same day passed (`tools/restore-drill.sh`, `docs/DEPLOYMENT.md`); off-host and encrypted backups remain open.

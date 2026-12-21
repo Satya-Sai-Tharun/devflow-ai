@@ -244,3 +244,6 @@ Workspace files and the `search_files` tool (`docs/superpowers/specs/2026-12-21-
 
 ## HARDENING-001 (2026-12-21)
 Tool latency (`docs/PERFORMANCE.md`) and an author review with three fixes (`docs/superpowers/specs/2026-12-21-hardening-review.md`).
+
+## RELEASE-001 (2026-12-21)
+Before promoting `dev`: corrected the state statements in `docs/DEPLOYMENT.md`, `docs/THREAT_MODEL.md`, `PROJECT_CONTEXT.md` and `CURRENT.md`, added `CHANGELOG.md`, and wrote a backup and restore procedure with `tools/restore-drill.sh`, which exited 0 on this machine. No tag, pull request or change to `main`.

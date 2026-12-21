@@ -1,6 +1,6 @@
 # DevFlow AI — Security Threat Model
 
-**Status:** Design-time analysis, not a security audit. Most controls described here remain unimplemented or unverified. The initial API foundation provides limited, locally tested configuration and health/readiness behavior; it does not implement authentication, workspace authorization, workflow execution, or production security controls.
+**Status:** Design-time analysis, not a security audit. The product described here is now largely built for local use, but its controls have had no independent verification. Do not read a requirement in this document as satisfied.
 **Authoritative companions:** [`docs/SECURITY.md`](SECURITY.md) owns the security baseline and review checklist. This document owns the analysis behind it.
 
 ---
@@ -9,20 +9,20 @@
 
 ### 1.1 What this document is
 
-This is a **design-time threat model for a system whose product workflows are not implemented**. It exists so that security decisions are made deliberately as the system grows, rather than retrofitted after implementation.
+This began as a **design-time threat model**, written before the product workflows existed. It exists so that security decisions are made deliberately as the system grows, rather than retrofitted after implementation.
 
 Every mitigation below is a **design requirement**, written in the form it must eventually take. Read each against the current evidence status in [`REQUIREMENTS_TRACEABILITY.md`](REQUIREMENTS_TRACEABILITY.md); do not infer that a full control is satisfied from foundation behavior. Current repository state:
 
-- A Rust (Axum, SQLx) service exists under `backend/` with health and readiness routes and an empty `0001_initial` migration ([ADR 0012](decisions/0012-rust-backend-and-tauri-clients.md)). Automated tests exist. The CI workflow passed on GitHub on 2026-12-19 at `9ef5f7d`.
-- Sign-in, task submission and task reads exist; no running worker, tool gateway, MCP integration, dashboard, or CLI exists. The implemented API surface is limited to `/healthz` and `/readyz`. `agent/` holds an unconnected LangGraph graph with a mock adapter. Its checkpoints are stored in PostgreSQL and deserialized in strict mode, without integrity protection. It rejects incomplete approval decisions and records `decided_by`, but does not authorize the approver.
-- Authentication, workspace authorization, workflow execution, agent orchestration, and production security controls remain unimplemented or unverified. Limited local evidence exists for secret-safe configuration errors and generic health/readiness responses; this does not establish production security.
+- A Rust (Axum, SQLx) API and CLI, a Python LangGraph worker, a web app and a Windows desktop shell exist ([ADR 0012](decisions/0012-rust-backend-and-tauri-clients.md), [ADR 0013](decisions/0013-python-langgraph-agent.md)).
+- Built: sign-in, access tokens, workspace roles, task submission, approvals, a sandbox runner for fixed tools and operator-listed MCP tools, search over uploaded files, and erasure. A mock model is the default; a local Ollama model can replace it. Workflow checkpoints are stored in PostgreSQL and deserialized in strict mode, without integrity protection.
+- Automated tests cover parts of these controls. An author review on 2026-12-21 ([hardening review](superpowers/specs/2026-12-21-hardening-review.md)) is not independent, and production security is not established.
 - This document contains no security audit finding or claim of production assurance. It records assumptions, threats, and required controls for the planned system.
 
 Where this document and [`docs/SECURITY.md`](SECURITY.md) overlap, SECURITY.md is authoritative for the baseline rule and this document is authoritative for the reasoning, threat identifiers, and verification expectations. This document must not weaken SECURITY.md. Where a difference is discovered, the conflict-resolution order in [`PROJECT_CONTEXT.md`](../PROJECT_CONTEXT.md) applies and §9 rule 2 of that document (security and safety constraints cannot be weakened silently) governs.
 
 ### 1.2 What this document is not
 
-- It is not a penetration test report, an audit, a certification, or a statement of compliance with any standard or regulation. Limited local verification has exercised configuration errors and health/readiness behavior; no comprehensive security assessment has been completed, and production security controls remain unimplemented or unverified.
+- It is not a penetration test report, an audit, a certification, or a statement of compliance with any standard or regulation. No comprehensive security assessment has been completed.
 - It is not a substitute for a security review of the implemented API or future product code. Revisit it as implementation expands, because code introduces threats that design review does not predict.
 - It is not a complete enumeration. Threat models are expected to be wrong by omission; the value is in the boundaries and invariants that survive review.
 

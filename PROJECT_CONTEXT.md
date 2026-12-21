@@ -1,8 +1,8 @@
 # DevFlow AI — Master Project Context
 
-**Version:** 1.4
+**Version:** 1.5
 **Status:** Repository-reconciled, with owner decisions recorded and the backend/frontend boundaries reflected. Supersedes v1.2 and earlier briefings.
-**Last reconciled:** 2026-12-18, `dev` at `015d816` (not pushed).
+**Last reconciled:** 2026-12-21, `dev` at `40c8409` (repository state in §2 and §12).
 **Purpose:** A single portable briefing and navigation hub for any coding agent or human developer working on DevFlow AI.
 
 > **Read order for agents:** this file, then `AGENTS.md`, then the subject documents listed in [§4 Source of truth](#4-source-of-truth-model).
@@ -37,17 +37,17 @@ The problem it addresses is not simply "how to generate code." Developers using 
 
 ## 2. Verified repository state
 
-**Verified implementation base:** `dev` at `676909b`. Verify Git status before relying on later changes.
+**Verified implementation base:** `dev` at `40c8409`. Verify Git status before relying on later changes.
 
 | Fact | Verified value |
 |---|---|
-| Branch | `dev`, after merging sign-in, task submission, cancel and approval |
-| Application source code | Rust service under `backend/src/`; Rust CLI under `cli/src/`; a Next.js web app under `frontend/` (sign-in, tasks, approval, access tokens); a LangGraph graph and a worker in `agent/` with a mock adapter and PostgreSQL checkpoints; the worker writes PostgreSQL directly; no app |
-| Dependency manifests / lockfiles | `backend/Cargo.toml`, `backend/Cargo.lock`, `agent/pyproject.toml`, `agent/uv.lock`; `frontend/package.json`, `frontend/package-lock.json` |
-| Test suites | `backend/tests/api.rs`, `task.rs`, `tasks_api.rs` and `retention.rs` (need PostgreSQL), the ignored `migrations.rs`; `agent/tests/test_graph.py`, `test_postgres.py` and `test_worker.py` |
-| CI/CD workflows | `.github/workflows/ci.yml` passed on GitHub on 2026-12-19 at `9ef5f7d` (all four jobs) |
-| Docker / deployment files | Root `compose.yaml` starts PostgreSQL and backend; migration is explicit. No production deployment is configured |
-| Executables | `devflow-api` (`serve`, `migrate`, `create-user`, `prune`, `healthcheck`) and the documentation validator |
+| Branch | `dev`; `main` holds only the documentation baseline |
+| Application source code | Rust API in `backend/`; Rust CLI in `cli/`; Next.js web app in `frontend/` with a Tauri shell in `frontend/src-tauri/`; LangGraph worker, sandbox runner and model adapters (mock, Ollama) in `agent/`. The worker writes PostgreSQL directly |
+| Dependency manifests / lockfiles | `backend/`, `cli/` and `frontend/src-tauri/` (`Cargo.toml`, `Cargo.lock`); `agent/pyproject.toml`, `agent/uv.lock`; `frontend/package.json`, `frontend/package-lock.json` |
+| Test suites | `backend/tests/`, `cli/tests/`, `agent/tests/`, web unit tests in `frontend/` and browser tests in `frontend/e2e/`; several need PostgreSQL or Docker |
+| CI/CD workflows | `.github/workflows/ci.yml` passed on GitHub on 2026-12-21 at `40c8409` |
+| Docker / deployment files | Root `compose.yaml` starts PostgreSQL, backend and worker; migration is explicit; the sandbox runner runs outside Compose. No production deployment is configured |
+| Executables | `devflow-api` (`serve`, `migrate`, `create-user`, `prune`, `erase`, `healthcheck`), `devflow`, the worker and runner in `agent/`, and the documentation validator |
 | Gitignored tooling | `.agents/`, `.claude/`, `.codex/`, `.opencode/`, `graphify-out/`, `.gemini/`, `.antigravity/` |
 
 **Ignored agent directories are anticipatory, not present.** `.gemini/` and `.antigravity/` are listed in `.gitignore` (lines 60–61) but **do not exist** in this checkout. Both rules are on the machine-local tooling list for consistency with the other agent directories; if either is created and holds project-owned instructions, it must be added to the cross-agent matrix in `AGENTS.md` and evaluated on its merits rather than remaining ignored by default.
@@ -82,9 +82,9 @@ git ls-files
 **Rules:** placeholders only in `.env.example` — never a real value; production secrets come from a secret manager, not a file; secrets are never logged (`SR-15`); and no agent may invent a variable name outside this table without updating it in the same change set.
 
 ### Consequences you must not ignore
-- **Most product capabilities remain planned.** The API has health/readiness, session sign-in, scoped personal access tokens, workspace roles, and task submit, read, list, cancel and approval. A `devflow` CLI in `cli/` covers sign-in to a token, those task calls and `watch`. A task event stream replays and polls stored events. A worker runs accepted tasks with a mock model (no real model or tool), including approval pause, resume, expiry and cancellation. There is no app or progress event.
-- Milestone 0 documentation reconciliation is complete; Milestone 1 developer foundation is in progress. Do not describe later milestone work as existing.
-- **The only measurement is a local load test of API reads and submission** (2026-12-19, `docs/PERFORMANCE.md`). Every other budget is an unverified target. Never report one as achieved without recorded evidence (environment, load, percentiles, command).
+- **Built for local use:** sign-in, access tokens, workspace roles, tasks with approval, cancel and an event stream, the CLI and web app, a mock or local Ollama model, sandboxed tools, operator-listed MCP tools, search over uploaded files, retention and erasure. **Not built:** hosted model providers, a production deployment, signed installers, and macOS, Android or iOS builds.
+- Milestone status and owner sign-offs are recorded in [`PLAN.md`](PLAN.md). Do not describe unbuilt work as existing.
+- **Measurements are local only** (API load and tool latency, `docs/PERFORMANCE.md`). Every other budget is an unverified target. Never report one as achieved without recorded evidence (environment, load, percentiles, command).
 - `graphify-out/` is local to one machine and can fall behind the code (see [§8](#8-known-caveats-and-traps)).
 
 ### Documentation inventory (tracked)
@@ -385,11 +385,11 @@ Record durable decisions as ADRs in `docs/decisions/NNNN-short-title.md` contain
 ## 12. Current status and next step
 
 - The owner has approved the MVP direction in [§3](#3-owner-approved-mvp-direction), including the 2026-12-18 move to Rust and Tauri.
-- The Rust API foundation and the LangGraph graph (`agent/`) are on `dev`; the worker is on `feature/worker`. Product workflows run only with a mock model; the web app is on `dev`, and the Tauri apps are not built.
+- The product in [§2](#2-verified-repository-state) is on `dev` and has not been promoted to `main`. An unsigned Windows desktop app builds; signing and the other native targets are open.
 - Implementation status, Git state, package managers, dependencies, and measurements must always be verified locally.
 - **No production-readiness, security-audit, or performance claim is implied by this document.**
 
-**Next step:** Review and merge the Rust foundation, see CI pass, then decide the open items in [`docs/reviews/2026-12-18-architecture-gaps.md`](docs/reviews/2026-12-18-architecture-gaps.md).
+**Next step:** the owner decides when to promote `dev` to `main`. Still open: native builds and signing, branch protection for `main`, and an independent review.
 
 ---
 

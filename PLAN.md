@@ -144,7 +144,7 @@ Built on 2026-12-21: full-text search over uploaded text files, offered to the a
 **Exit:** Evaluation results are reproducible and documented.
 
 ## Milestone 9 — Performance and hardening
-**Signed off 2026-12-21** by the owner, with no independent review and no backup restore test.
+**Signed off 2026-12-21** by the owner, with no independent review and no backup restore test. A restore drill was run afterwards (`tools/restore-drill.sh`).
 
 On 2026-12-21: API, worker, recovery, model timing and web measurements are in `docs/PERFORMANCE.md`. Tool latency and a security and recovery review by the author followed the same day ([review](docs/superpowers/specs/2026-12-21-hardening-review.md)). Not done: an independent review.
 
