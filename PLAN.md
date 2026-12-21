@@ -53,7 +53,7 @@
 - [x] Audit tracked/untracked files, Git state, existing package managers, and tool instructions.
 - [x] Confirm the API package location from `ARCHITECTURE.md`; the initial API was first created under the historical `services/api/` path and is now in `backend/`.
 - [x] Port the API foundation to Rust (ADR 0012, 2026-12-18).
-- [x] See the CI workflow pass on GitHub (2026-12-19, `dev` at `510b63e`).
+- [x] See the CI workflow pass on GitHub (2026-12-19, `dev` at `9ef5f7d`).
 - [x] (Superseded by the port) Select Python 3.12 and `uv` for the API; Node 22 LTS and `npm` are the documented web choices.
 - [x] (Superseded by the port) Establish pytest, Ruff, Pyright, Alembic, and API startup commands.
 - [x] Add `.env.example` with placeholders only.
@@ -61,7 +61,7 @@
 - Minimal CI added on 2026-12-18 (`.github/workflows/ci.yml`).
 - The documentation validator ([`tools/validate-docs.ps1`](tools/validate-docs.ps1)) is a job in that workflow.
 
-**Current status:** The Rust API, CLI, worker and agent graph are on `dev`. CI passed on GitHub on 2026-12-19 at `510b63e` (all four jobs).
+**Current status:** The Rust API, CLI, worker and agent graph are on `dev`. CI passed on GitHub on 2026-12-19 at `9ef5f7d` (all four jobs).
 
 **Exit:** Reproducible setup and baseline checks.
 

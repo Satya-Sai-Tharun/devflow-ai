@@ -1,9 +1,11 @@
 # Current Project State
 
-**Last verified base:** 2026-12-19, `dev` at `d8e9d13` (equal to `origin/dev`; CI passed there, run 50448050030). Task retry, the worker recovery fix, security evidence and the task result are merged into local `dev`, not pushed.
+**Last verified base:** 2026-12-19, `dev` at `9640bd7` (equal to `origin/dev`; CI passed there, run 50448050030). Task retry, the worker recovery fix, security evidence and the task result are merged into local `dev`, not pushed.
 **Product direction:** Owner-approved, including the 2026-12-18 move to Rust and Tauri (ADR 0012) and Python LangGraph orchestration (ADR 0013).
-**Active milestone:** Milestone 1. CI passed on GitHub on 2026-12-19 at `510b63e` (all four jobs).
+**Active milestone:** Milestone 1. CI passed on GitHub on 2026-12-19 at `9ef5f7d` (all four jobs).
 **Implementation status:** Rust API with health, session sign-in, personal access tokens, task submit, read, list, cancel and approval, and a task event stream; core tables; lifecycle function. A `devflow` CLI in `cli/`, with `watch`. No app. `agent/` holds a LangGraph graph with a mock adapter, and a worker that runs accepted tasks through it. Since 2026-12-19 an Ollama adapter can replace the mock (ADR 0005), and a completed task then keeps a final answer. With `agent/devflow_agent/runner.py` running, such a task can write and run files in a container after approval (ADR 0009). `frontend/src-tauri/` builds an unsigned Windows app that signs in through the browser (ADR 0012).
+
+**Commit hashes:** `dev` was rewritten on 2026-12-21 to remove co-author trailers from commit messages (file contents unchanged), and hashes in the documents were updated to match. CI runs from before that date show the earlier hashes on GitHub.
 
 ### How the verification commit is checked
 
@@ -18,14 +20,14 @@ When more than one commit has landed since the recorded commit, re-run `git rev-
 | Fact | Verified value |
 |---|---|
 | Branch | `dev` |
-| Verification commit | `b2d30fb` (ancestor of current HEAD; checked by the documentation validator) |
+| Verification commit | `e1f8f0a` (ancestor of current HEAD; checked by the documentation validator) |
 | Application source | `backend/src/`, `agent/devflow_agent/` |
 | Migrations | `backend/migrations/0001` to `0013` |
 | Dependency manifests | `backend/Cargo.toml`, `backend/Cargo.lock`, `cli/Cargo.toml`, `cli/Cargo.lock`, `agent/uv.lock`, `frontend/package-lock.json` |
 | Tests | 8 tests in `backend/tests/api.rs`; 2 lifecycle tests in `backend/tests/task.rs`; 38 database API tests in `backend/tests/tasks_api.rs` and 4 retention tests in `backend/tests/retention.rs`; 1 unit test in `backend/src/events.rs`; 2 write-deadline tests in `backend/tests/listener.rs`; 1 log test in `backend/tests/logging.rs`; 1 PostgreSQL migration test, ignored by default; 3 unit tests in `cli/src/main.rs` and 6 in `cli/tests/cli.rs`, 1 of them needing PostgreSQL; 59 tests in `agent/tests/`, 35 of them needing PostgreSQL |
 | Local checks, 2026-12-18 | Run locally on the branch before commit with `cargo test`, `cargo clippy`, the migration test on PostgreSQL 17, and a Compose smoke test; agent: `uv run pytest`, Ruff and Pyright; see `ACTIVE-TASK.md` for results |
-| Web app, 2026-12-19 | Merged into local `dev` at `f525465`, not pushed: backend, CLI, agent and web tests, and a Compose run of the whole stack; see `ACTIVE-TASK.md` |
-| CI/CD workflows | `.github/workflows/ci.yml`; passed on GitHub on 2026-12-19 at `510b63e` (all four jobs) |
+| Web app, 2026-12-19 | Merged into local `dev` at `cca9070`, not pushed: backend, CLI, agent and web tests, and a Compose run of the whole stack; see `ACTIVE-TASK.md` |
+| CI/CD workflows | `.github/workflows/ci.yml`; passed on GitHub on 2026-12-19 at `9ef5f7d` (all four jobs) |
 | Deployment | Planning guidance only; no production target |
 | Documentation validator | `tools/validate-docs.ps1`; run after documentation edits |
 | CLI checks, 2026-12-19 | On `feature/cli`: in `cli/`, `cargo test --locked -- --include-ignored` (2 unit, 4 binary tests, 1 of them on PostgreSQL 17), `cargo fmt --check`, `cargo clippy`; a smoke run of the real binaries; documentation validator; see `ACTIVE-TASK.md` |
@@ -35,7 +37,7 @@ When more than one commit has landed since the recorded commit, re-run `git rev-
 | Retention checks, 2026-12-19 | On `feature/retention`, before commit: in `backend/` and `cli/`, `cargo test -- --include-ignored` on PostgreSQL 17, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`; a dry and an applied `devflow-api prune` on a scratch database; documentation validator; see `ACTIVE-TASK.md` |
 | Worker concurrency checks, 2026-12-19 | On `feature/worker-concurrency`, before commit: in `agent/`, `uv run pytest -q` on PostgreSQL 17 with every migration applied (53 passed), Ruff, Pyright; documentation validator; see `ACTIVE-TASK.md` |
 | Stream completion checks, 2026-12-19 | On `feature/stream-completion`, before commit: in `backend/` and `cli/`, `cargo test -- --include-ignored` on PostgreSQL 17, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`; documentation validator; see `ACTIVE-TASK.md` |
-| Pending-work batch, 2026-12-19 | Merged into `dev` at `b2d30fb`, not pushed; local load test in `docs/PERFORMANCE.md`; Compose run of the threaded worker; see `ACTIVE-TASK.md` |
+| Pending-work batch, 2026-12-19 | Merged into `dev` at `e1f8f0a`, not pushed; local load test in `docs/PERFORMANCE.md`; Compose run of the threaded worker; see `ACTIVE-TASK.md` |
 | Local checks, 2026-12-19 | On `feature/access-tokens`: `cargo test -- --include-ignored`, `cargo fmt --check`, `cargo clippy`, documentation validator; see `ACTIVE-TASK.md` |
 
 ### ADR approval status at this commit

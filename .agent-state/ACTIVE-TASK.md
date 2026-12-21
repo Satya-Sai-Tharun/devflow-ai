@@ -32,7 +32,7 @@
 ## Previous task: WEB-002
 
 **Task ID:** WEB-002
-**Status:** Merged into local `dev` at `f525465` (owner instruction, 2026-12-19); not pushed. `feature/frontend` is kept.
+**Status:** Merged into local `dev` at `cca9070` (owner instruction, 2026-12-19); not pushed. `feature/frontend` is kept.
 **Plan:** `docs/superpowers/plans/2026-12-19-web-screens.md`.
 
 ## Verification on 2026-12-19 (WEB-002)
@@ -135,7 +135,7 @@ Web app foundation, merged into local `dev`; not pushed (`docs/superpowers/plans
 ## Verification on 2026-12-19 (RETENTION-002)
 - Test written first: `prune_deletes_credentials_long_after_they_ended` failed with `no count credentials.sessions`.
 - After, on a throwaway PostgreSQL 17 container with an empty `devflow_test`: `cargo test -- --include-ignored` in `backend/` (1 + 0 + 8 + 2 + 1 + 4 + 3 + 29 + 0 passed) and `cli/` (2 + 5 passed); `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` in `backend/`.
-- CI on GitHub passed for `dev` at `510b63e` (run 50445758340, all four jobs). It has not run on this branch.
+- CI on GitHub passed for `dev` at `9ef5f7d` (run 50445758340, all four jobs). It has not run on this branch.
 
 **Task ID:** SSE-003
 **Status:** Merged into `dev`, not pushed.
@@ -147,13 +147,13 @@ Web app foundation, merged into local `dev`; not pushed (`docs/superpowers/plans
 - Not run: CI on GitHub; a stalled event stream against a running server; the load test again with the new socket wrapper.
 
 ## Previous task: REVIEW-LOAD-001
-**Status:** Merged into `dev` at `b2d30fb`, not pushed.
+**Status:** Merged into `dev` at `e1f8f0a`, not pushed.
 **Objective:** Task 4 of `docs/superpowers/plans/2026-12-19-pending-work.md`: a review of the batch and a local load test.
 
 The pending-work batch is six commits on stacked branches above `dev`: milestone status, stream completion, retention, worker concurrency, two Compose fixes, load test. This record is committed on top.
 
 ## Verification on 2026-12-19 (REVIEW-LOAD-001)
-- A reviewer subagent reviewed `224b9cf..9f3640a` read-only: no defect of medium severity or higher, two low findings, both fixed in `597b36b`. The `security-review` skill was not run on this batch, and the two commits after `9f3640a` were not reviewed.
+- A reviewer subagent reviewed `65293ee..1dd7420` read-only: no defect of medium severity or higher, two low findings, both fixed in `52a9216`. The `security-review` skill was not run on this batch, and the two commits after `1dd7420` were not reviewed.
 - Load test of task reads and submission: results, setup and limits in `docs/PERFORMANCE.md`.
 - Compose run on a throwaway project: with 300 tasks queued, the worker was stopped with 4 running; it exited 0 in under 1 s with none left running, and after a restart all 300 completed with no error line in its log. The mock model's steps are short, so a step outlasting the 30 s wait was not exercised.
 - `docker compose config` shows a `DEVFLOW_RETAIN_*_DAYS` value from the env file reaching the backend; unset ones stay unset.
@@ -161,8 +161,8 @@ The pending-work batch is six commits on stacked branches above `dev`: milestone
 
 ## Previous task: WORKER-002
 **Task ID:** WORKER-002
-**Status:** Committed at `9f3640a`.
-**Branch/base:** `feature/worker-concurrency` from `7e6a5fe`.
+**Status:** Committed at `1dd7420`.
+**Branch/base:** `feature/worker-concurrency` from `8e71c52`.
 **Objective:** Task 3 of `docs/superpowers/plans/2026-12-19-pending-work.md`: job threads with a bounded shutdown; a `cancel` job confirms only when no other job of the task holds a live lease.
 **Scope exclusions:** retries as new attempts, real models, commit, merge, push.
 
@@ -175,7 +175,7 @@ The pending-work batch is six commits on stacked branches above `dev`: milestone
 
 ## Previous task: RETENTION-001
 **Status:** Implemented and checked locally; not committed at the time.
-**Branch/base:** `feature/retention` from `47a78b1`.
+**Branch/base:** `feature/retention` from `209c783`.
 **Objective:** Task 2 of `docs/superpowers/plans/2026-12-19-pending-work.md`: `devflow-api prune`, a dry run unless `--apply` (`docs/DATABASE.md` § 9.6).
 **Scope exclusions:** erasure, the per-task event cap, session and token cleanup, scheduling, commit, merge, push.
 
@@ -188,8 +188,8 @@ The pending-work batch is six commits on stacked branches above `dev`: milestone
 - Not run: CI on GitHub; a large data set; a run interrupted part-way.
 
 ## Previous task: SSE-002
-**Status:** Committed at `47a78b1`.
-**Branch/base:** `feature/stream-completion` from `dev` at `40f7983`, on top of its own commit `9c0c79a`.
+**Status:** Committed at `209c783`.
+**Branch/base:** `feature/stream-completion` from `dev` at `ada14a3`, on top of its own commit `695f466`.
 **Objective:** Task 1 of `docs/superpowers/plans/2026-12-19-pending-work.md`: `task.snapshot` at connect, a `last_event_id` query parameter, a per-user stream cap, and a decision on the write deadline.
 **Scope exclusions:** progress events, stream rate limits, event retention, commit, merge, push.
 
@@ -201,7 +201,7 @@ The pending-work batch is six commits on stacked branches above `dev`: milestone
 - Not run: CI on GitHub; a real stalled TCP client.
 
 ## Previous task: WORKER-001
-Merged into `dev` at the owner's request, not pushed. Branch/base: `feature/worker` from `dev` at `c742aac`. Objective: a Python worker that runs accepted tasks through the LangGraph graph, writing PostgreSQL directly (plan: `docs/superpowers/plans/2026-12-19-worker.md`; ADR 0013 amendment of 2026-12-19).
+Merged into `dev` at the owner's request, not pushed. Branch/base: `feature/worker` from `dev` at `c980579`. Objective: a Python worker that runs accepted tasks through the LangGraph graph, writing PostgreSQL directly (plan: `docs/superpowers/plans/2026-12-19-worker.md`; ADR 0013 amendment of 2026-12-19).
 
 ## Verification on 2026-12-19 (Tasks 2 and 3)
 - Tests written first. With the new tests in place and the code unchanged, `uv run pytest` in `agent/` could not import `sweep` from `devflow_agent.worker`, and `tests/test_graph.py` had 2 failures (approval ID not UUIDv7; no `[approval]` switch).

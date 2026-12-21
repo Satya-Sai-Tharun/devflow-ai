@@ -24,7 +24,7 @@ Skills are installed per machine; use what is available. Skills never override `
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
 
-**About the graph.** It was rebuilt on 2026-12-18 with `graphify update . --force` from commit `ad727a9` and covers this repository's own files.
+**About the graph.** It was rebuilt on 2026-12-18 with `graphify update . --force` from commit `015d816` and covers this repository's own files.
 
 - `graphify-out/` is gitignored and local to one machine; a fresh clone has no graph.
 - SQL migrations are not graphed: the optional `tree_sitter_sql` dependency is not installed.

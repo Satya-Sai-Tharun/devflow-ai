@@ -2,7 +2,7 @@
 
 **Version:** 1.4
 **Status:** Repository-reconciled, with owner decisions recorded and the backend/frontend boundaries reflected. Supersedes v1.2 and earlier briefings.
-**Last reconciled:** 2026-12-18, `dev` at `ad727a9` (not pushed).
+**Last reconciled:** 2026-12-18, `dev` at `015d816` (not pushed).
 **Purpose:** A single portable briefing and navigation hub for any coding agent or human developer working on DevFlow AI.
 
 > **Read order for agents:** this file, then `AGENTS.md`, then the subject documents listed in [§4 Source of truth](#4-source-of-truth-model).
@@ -37,7 +37,7 @@ The problem it addresses is not simply "how to generate code." Developers using 
 
 ## 2. Verified repository state
 
-**Verified implementation base:** `dev` at `33a75a5`. Verify Git status before relying on later changes.
+**Verified implementation base:** `dev` at `676909b`. Verify Git status before relying on later changes.
 
 | Fact | Verified value |
 |---|---|
@@ -45,7 +45,7 @@ The problem it addresses is not simply "how to generate code." Developers using 
 | Application source code | Rust service under `backend/src/`; Rust CLI under `cli/src/`; a Next.js web app under `frontend/` (sign-in, tasks, approval, access tokens); a LangGraph graph and a worker in `agent/` with a mock adapter and PostgreSQL checkpoints; the worker writes PostgreSQL directly; no app |
 | Dependency manifests / lockfiles | `backend/Cargo.toml`, `backend/Cargo.lock`, `agent/pyproject.toml`, `agent/uv.lock`; `frontend/package.json`, `frontend/package-lock.json` |
 | Test suites | `backend/tests/api.rs`, `task.rs`, `tasks_api.rs` and `retention.rs` (need PostgreSQL), the ignored `migrations.rs`; `agent/tests/test_graph.py`, `test_postgres.py` and `test_worker.py` |
-| CI/CD workflows | `.github/workflows/ci.yml` passed on GitHub on 2026-12-19 at `510b63e` (all four jobs) |
+| CI/CD workflows | `.github/workflows/ci.yml` passed on GitHub on 2026-12-19 at `9ef5f7d` (all four jobs) |
 | Docker / deployment files | Root `compose.yaml` starts PostgreSQL and backend; migration is explicit. No production deployment is configured |
 | Executables | `devflow-api` (`serve`, `migrate`, `create-user`, `prune`, `healthcheck`) and the documentation validator |
 | Gitignored tooling | `.agents/`, `.claude/`, `.codex/`, `.opencode/`, `graphify-out/`, `.gemini/`, `.antigravity/` |
@@ -324,7 +324,7 @@ Authoritative detail: `docs/TESTING.md`, `docs/REQUIREMENTS_TRACEABILITY.md`.
 1. **`graphify-out/` is machine-local.** It is gitignored, so a fresh clone has no graph, and it can fall behind the code. [`CLAUDE.md`](CLAUDE.md) records how it was built.
 2. **The v1.0 briefing was inaccurate.** It listed files that do not exist in this checkout. Do not re-introduce them as if present.
 3. **`docs/PERFORMANCE.md`, `PRD.md`, `ARCHITECTURE.md`, and `docs/TESTING.md` all restate the same budgets.** `docs/PERFORMANCE.md` is authoritative; the others should link to it rather than diverge.
-4. **CI is not a required check.** It passed on GitHub on 2026-12-19 at `510b63e` (all four jobs); nothing yet blocks a merge when it fails.
+4. **CI is not a required check.** It passed on GitHub on 2026-12-19 at `9ef5f7d` (all four jobs); nothing yet blocks a merge when it fails.
 5. **Do not commit or push** without explicit owner authorization.
 
 ---

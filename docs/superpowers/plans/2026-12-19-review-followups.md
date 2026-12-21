@@ -58,5 +58,5 @@ Verify each against `backend/`, `agent/` and `docs/decisions/` before editing.
 - [ ] `ARCHITECTURE.md`: §3 omits `agent/` and calls the layout a proposal; §4 lacks authentication and workspace; §12 lists decided items.
 - [ ] `PROJECT_CONTEXT.md`: drop the planned `DEVFLOW_PASSWORD_HASH` and `DEVFLOW_CSRF_ENABLED` settings.
 - [ ] `PLAN.md` Milestone 2 says no code reads or writes tasks.
-- [ ] `.agent-state/`: record HEAD `33a75a5`, migrations, verified facts and this task. Claim only checks actually run.
+- [ ] `.agent-state/`: record HEAD `676909b`, migrations, verified facts and this task. Claim only checks actually run.
 - [ ] Run `powershell -File tools/validate-docs.ps1`; expect `RESULT: PASS`.
