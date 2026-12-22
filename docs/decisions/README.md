@@ -21,12 +21,13 @@ Nothing. The owner accepted 0017, 0020, 0021 and 0022 on 2026-12-22.
 | ADR | Title | Status |
 |---|---|---|
 | [0010](0010-approval-outcome-transitions.md) | Approval outcomes | Accepted; amended 2026-12-22 to add Decline |
-| [0017](0017-open-source-local-first-desktop.md) | Open-source, local-first desktop product | Accepted 2026-12-22 |
+| [0017](0017-open-source-local-first-desktop.md) | Open-source, local-first desktop product | Accepted 2026-12-22; license changed by 0023 |
 | [0018](0018-built-in-agent-own-keys.md) | Built-in coding agent with the user's own API key | Accepted 2026-12-22 |
 | [0019](0019-rust-engine.md) | One Rust engine in place of the Python worker | Accepted 2026-12-22 |
 | [0020](0020-sqlite-storage.md) | SQLite as the local database | Accepted 2026-12-22 |
 | [0021](0021-worktrees-and-command-permission.md) | Git worktrees for isolation, permission for commands | Accepted 2026-12-22 |
 | [0022](0022-local-data-and-retention.md) | Local data and retention | Accepted 2026-12-22 |
+| [0023](0023-apache-license.md) | Apache License 2.0 | Accepted 2026-12-22 |
 
 ## Records of version 0.2.0
 

@@ -4,6 +4,7 @@
 
 - New direction: an open-source desktop app and CLI that work in the user's own repository with the user's own API key. All guiding documents were rewritten, milestones M0 to M7 added, and a SQLite schema written. No program uses it yet.
 - Version 0.2.0 is frozen. Its server, web app and Python worker will be removed in M5.
+- The license is now Apache-2.0. Versions up to 0.2.0 stay under MIT.
 
 ## 0.2.0 (2026-12-21)
 

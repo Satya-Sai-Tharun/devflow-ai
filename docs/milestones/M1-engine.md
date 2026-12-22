@@ -36,7 +36,7 @@ Each enum has `as_str` and `parse`, using the database's words.
 
 **Build**
 - [ ] The workspace has member `engine` and excludes `backend`, `cli` and `frontend/src-tauri`; those join later. Without the exclusion Cargo refuses to build them.
-- [ ] Package `devflow-engine`, library `devflow_engine`, edition 2024, version 0.3.0 from the workspace. License MIT.
+- [ ] Package `devflow-engine`, library `devflow_engine`, edition 2024, version 0.3.0 from the workspace. License `Apache-2.0`.
 - [ ] Start from `backend/src/task.rs`. Do not copy `BudgetExhausted` and `PolicyDenied`; the new design has no use for them.
 - [ ] CI job `engine` runs format, clippy and tests on the three systems.
 
