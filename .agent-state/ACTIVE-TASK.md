@@ -1,14 +1,14 @@
 # Active task
 
 ```text
-Task:       M1 1.4, issue #12
-Branch:     feature/12-providers-projects-settings
-Goal:       storage of providers, projects, command rules and settings
+Task:       M1 1.5, issue #15
+Branch:     feature/15-keys-logs
+Goal:       keys in the system keychain, and log files without content
 Done:       code, tests, documents
-Evidence:   on Windows: cargo fmt --check, clippy -D warnings and test --workspace pass
-Not tested: the symlink case of one_folder_is_one_project (Unix) runs only in CI
+Evidence:   on Windows: cargo fmt --check, clippy -D warnings, test --workspace and the real keychain test pass
+Not tested: macOS (CI pending); the Linux Secret Service; a locked keychain
 Blocked by: nothing
-Next:       review and merge the pull request; task 1.5 also needs 1.3
+Next:       review by a second session, then the owner decides on the merge
 ```
 
 **Left for the owner:** require `engine (ubuntu-latest)`, `engine (windows-latest)` and `engine (macos-latest)` once they reach `main`. The single check `engine` no longer exists.

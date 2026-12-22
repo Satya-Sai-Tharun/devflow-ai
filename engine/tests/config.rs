@@ -3,14 +3,30 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use devflow_engine::error::ErrorCode;
+use devflow_engine::error::{Error, ErrorCode};
 use devflow_engine::paths::DataDir;
+use devflow_engine::secrets::{ApiKey, KeyStore};
 use devflow_engine::store::Store;
 use devflow_engine::store::projects::{Check, Project};
 use devflow_engine::store::providers::{Provider, ProviderKind, check_base_url};
 use devflow_engine::store::settings::{Settings, Theme};
 use sqlx::Connection;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection};
+
+/// These tests are not about keys; `secrets.rs` is.
+struct NoKeys;
+
+impl KeyStore for NoKeys {
+    fn get(&self, _: &str) -> Result<Option<ApiKey>, Error> {
+        Ok(None)
+    }
+    fn set(&self, _: &str, _: &ApiKey) -> Result<(), Error> {
+        Ok(())
+    }
+    fn delete(&self, _: &str) -> Result<(), Error> {
+        Ok(())
+    }
+}
 
 async fn open() -> (tempfile::TempDir, DataDir, Store) {
     let tmp = tempfile::tempdir().unwrap();
@@ -177,7 +193,7 @@ fn http_is_only_allowed_for_this_computer() {
 #[tokio::test]
 async fn a_provider_is_saved_listed_and_changed() {
     let (_tmp, _dir, store) = open().await;
-    let saved = store.save_provider(provider("b")).await.unwrap();
+    let saved = store.save_provider(provider("b"), &NoKeys).await.unwrap();
     assert!(!saved.id.is_empty());
     assert!(saved.created_at > 0);
     assert_eq!(saved.base_url, "https://api.example.com/");
@@ -187,11 +203,11 @@ async fn a_provider_is_saved_listed_and_changed() {
     changed.kind = ProviderKind::OpenAiCompatible;
     changed.needs_key = false;
     changed.created_at = 1;
-    let changed = store.save_provider(changed).await.unwrap();
+    let changed = store.save_provider(changed, &NoKeys).await.unwrap();
     assert_eq!(changed.created_at, saved.created_at);
     assert_eq!(changed.kind, ProviderKind::OpenAiCompatible);
 
-    store.save_provider(provider("a")).await.unwrap();
+    store.save_provider(provider("a"), &NoKeys).await.unwrap();
     let names: Vec<_> = store
         .providers()
         .await
@@ -205,24 +221,33 @@ async fn a_provider_is_saved_listed_and_changed() {
 #[tokio::test]
 async fn a_wrong_provider_is_refused() {
     let (_tmp, _dir, store) = open().await;
-    store.save_provider(provider("a")).await.unwrap();
+    store.save_provider(provider("a"), &NoKeys).await.unwrap();
 
-    let taken = store.save_provider(provider("a")).await.unwrap_err();
+    let taken = store
+        .save_provider(provider("a"), &NoKeys)
+        .await
+        .unwrap_err();
     assert_eq!(taken.code, ErrorCode::Conflict);
     for name in ["".to_owned(), "n".repeat(101)] {
-        let error = store.save_provider(provider(&name)).await.unwrap_err();
+        let error = store
+            .save_provider(provider(&name), &NoKeys)
+            .await
+            .unwrap_err();
         assert_eq!(error.code, ErrorCode::InvalidInput);
     }
     let mut plain = provider("b");
     plain.base_url = "http://example.com".into();
-    let error = store.save_provider(plain).await.unwrap_err();
+    let error = store.save_provider(plain, &NoKeys).await.unwrap_err();
     assert_eq!(error.code, ErrorCode::InvalidInput);
 
     let mut gone = provider("c");
     gone.id = "no-such-id".into();
-    let error = store.save_provider(gone).await.unwrap_err();
+    let error = store.save_provider(gone, &NoKeys).await.unwrap_err();
     assert_eq!(error.code, ErrorCode::NotFound);
-    let error = store.delete_provider("no-such-id").await.unwrap_err();
+    let error = store
+        .delete_provider("no-such-id", &NoKeys)
+        .await
+        .unwrap_err();
     assert_eq!(error.code, ErrorCode::NotFound);
     assert_eq!(store.providers().await.unwrap().len(), 1);
 }
@@ -230,7 +255,7 @@ async fn a_wrong_provider_is_refused() {
 #[tokio::test]
 async fn a_provider_in_use_can_be_deleted() {
     let (tmp, dir, store) = open().await;
-    let used = store.save_provider(provider("a")).await.unwrap();
+    let used = store.save_provider(provider("a"), &NoKeys).await.unwrap();
     let mut new = project(&folder(&tmp, "repo"));
     new.provider_id = Some(used.id.clone());
     let saved = store.save_project(new).await.unwrap();
@@ -246,7 +271,7 @@ async fn a_provider_in_use_can_be_deleted() {
     .await
     .unwrap();
 
-    store.delete_provider(&used.id).await.unwrap();
+    store.delete_provider(&used.id, &NoKeys).await.unwrap();
 
     assert_eq!(store.project(&saved.id).await.unwrap().provider_id, None);
     let left: i64 =

@@ -6,6 +6,7 @@ use url::{Host, Url};
 
 use super::{Store, new_id, now_ms};
 use crate::error::{Error, ErrorCode};
+use crate::secrets::KeyStore;
 
 words!(ProviderKind {
     Anthropic = "anthropic",
@@ -57,9 +58,15 @@ pub fn check_base_url(url: &str) -> Result<Url, Error> {
 
 impl Store {
     /// Adds the provider when its `id` is empty, and otherwise replaces it.
-    pub async fn save_provider(&self, mut provider: Provider) -> Result<Provider, Error> {
+    /// A new scheme, host or port removes the stored key (S8).
+    pub async fn save_provider(
+        &self,
+        mut provider: Provider,
+        keys: &dyn KeyStore,
+    ) -> Result<Provider, Error> {
         bounded("name", &provider.name, 100)?;
-        provider.base_url = check_base_url(&provider.base_url)?.into();
+        let url = check_base_url(&provider.base_url)?;
+        provider.base_url = url.as_str().into();
         let new = provider.id.is_empty();
         let sql = if new {
             provider.id = new_id();
@@ -68,6 +75,11 @@ impl Store {
                  last_checked_at, last_check_error, created_at, id)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) RETURNING created_at"
         } else {
+            // Before the row changes: a failure must never leave the key with a new address.
+            let old = self.provider(&provider.id).await?;
+            if Url::parse(&old.base_url).map_or(true, |was| was.origin() != url.origin()) {
+                remove_key(&old, keys)?;
+            }
             "UPDATE providers SET kind = ?1, name = ?2, base_url = ?3, needs_key = ?4,
                  default_model = ?5, last_checked_at = ?6, last_check_error = ?7
              WHERE id = ?9 RETURNING created_at"
@@ -117,7 +129,9 @@ impl Store {
     }
 
     /// Projects and tasks that used it keep their rows, without a provider.
-    pub async fn delete_provider(&self, id: &str) -> Result<(), Error> {
+    /// Its key is removed first, so none is left without a provider.
+    pub async fn delete_provider(&self, id: &str, keys: &dyn KeyStore) -> Result<(), Error> {
+        remove_key(&self.provider(id).await?, keys)?;
         let done = sqlx::query("DELETE FROM providers WHERE id = ?")
             .bind(id)
             .execute(&self.pool)
@@ -127,6 +141,14 @@ impl Store {
             return Err(not_found("provider"));
         }
         Ok(())
+    }
+}
+
+/// A provider that needs no key must still work where there is no keychain.
+fn remove_key(provider: &Provider, keys: &dyn KeyStore) -> Result<(), Error> {
+    match keys.delete(&provider.id) {
+        Err(error) if provider.needs_key => Err(error),
+        _ => Ok(()),
     }
 }
 

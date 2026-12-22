@@ -152,30 +152,38 @@ pub fn check_base_url(url: &str) -> Result<Url, Error>;
 **Interface**
 
 ```rust
-pub struct ApiKey(String);              // Debug prints [key]; no Display, no Serialize; expose() -> &str
+pub struct ApiKey(String);              // Debug prints [key]; no Display, no Serialize; new(&str), expose() -> &str
 pub trait KeyStore: Send + Sync {
     fn get(&self, provider_id: &str) -> Result<Option<ApiKey>, Error>;
     fn set(&self, provider_id: &str, key: &ApiKey) -> Result<(), Error>;
     fn delete(&self, provider_id: &str) -> Result<(), Error>;
 }
 pub struct Keychain;                    // crate `keyring`, service "DevFlow"
-pub struct OneKey(ApiKey);              // DEVFLOW_API_KEY: read-only, this process only
+pub struct OneKey(ApiKey);              // DEVFLOW_API_KEY: read-only, this process only; new(ApiKey)
 pub fn init_logging(dir: &DataDir) -> Result<LogGuard, Error>;
+// On `Store`, changed from 1.4 so that no caller can forget the key:
+//   save_provider(provider, keys: &dyn KeyStore), delete_provider(id, keys: &dyn KeyStore)
 ```
 
 **Tests first**
-- [ ] `a_key_never_prints`: `{:?}` of a key, and of a struct that holds one, lacks the marker text.
-- [ ] `a_key_is_trimmed_and_checked`: surrounding spaces and line ends are removed; empty, over 1,000 characters, or a control character inside is refused.
-- [ ] `changing_the_address_removes_the_key`: `save_provider` with another scheme, host or port deletes the stored key (S8). Another path keeps it.
-- [ ] `deleting_a_provider_deletes_its_key`.
-- [ ] `a_missing_keychain_is_a_clear_error`: code `keychain_unavailable`, and nothing is written elsewhere.
-- [ ] `the_real_keychain_round_trips`: ignored by default, runs in CI on Windows and macOS.
+- [x] `a_key_never_prints`: `{:?}` of a key, and of a struct that holds one, lacks the marker text.
+- [x] `a_key_is_trimmed_and_checked`: surrounding spaces and line ends are removed; empty, over 1,000 characters, or a control character inside is refused.
+- [x] `changing_the_address_removes_the_key`: `save_provider` with another scheme, host or port deletes the stored key (S8). Another path keeps it.
+- [x] `deleting_a_provider_deletes_its_key`.
+- [x] `a_missing_keychain_is_a_clear_error`: code `keychain_unavailable`, and nothing is written elsewhere.
+- [x] `the_real_keychain_round_trips`: ignored by default, runs in CI on Windows and macOS.
 
 **Build**
-- [ ] Two real implementations justify the trait. The tests add one in memory.
-- [ ] Logs are files in `logs/`, one a day, the newest 7 kept, level `info`. Log codes and IDs only (ADR 0022).
+- [x] Two real implementations justify the trait. The tests add one in memory.
+- [x] Logs are files in `logs/`, one a day, the newest 7 kept, level `info`. Log codes and IDs only (ADR 0022).
 
-**Check:** `cargo test -p devflow-engine --test secrets -- --include-ignored` on your own computer.
+**Behaviour**
+- The key is removed before the row changes, so a failure never leaves it with a new address.
+- A provider with `needs_key` off can be changed and deleted where there is no keychain.
+- `OneKey` refuses `set` and `delete` with `keychain_unavailable`.
+- Only records from targets that start with `devflow` are logged; libraries are left out.
+
+**Check:** `cargo test -p devflow-engine --test secrets -- --include-ignored` on your own computer. The logging test is in `logging.rs`.
 
 ## Finished when
 

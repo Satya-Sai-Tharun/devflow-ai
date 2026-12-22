@@ -9,8 +9,12 @@ publish = false
 name = "devflow_engine"
 
 [dependencies]
+keyring = "4.2"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
 tokio = { version = "1.54.2", features = ["time"] }
+tracing = "0.1"
+tracing-appender = "0.2"
+tracing-subscriber = "0.3"
 url = "2"
 uuid = { version = "1.29.3", features = ["v7"] }
 
