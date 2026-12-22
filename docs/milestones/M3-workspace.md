@@ -202,7 +202,13 @@ impl Store { pub async fn put_change_set(..); pub async fn change_set(..); pub a
 
 **Check:** the tests on three systems.
 
-Apply refuses a change that holds another repository. `tree_id` reads every file again. The diff of one file is cut at 1 MiB.
+Apply refuses a change that holds another repository. `tree_id` reads every file again. The diff of one file is cut at 1 MiB. Apply refuses a change when a folder on the way to a touched file is a link or a file, or when a name is not UTF-8, and it finishes once started, also when the caller stops waiting. When a failed apply cannot restore a file, the message names the folder that keeps the copies.
+
+Known limits:
+- On Windows and macOS a rename that only changes the case of a name shows in the summary as an added file, and Apply refuses the change.
+- A repository that the task created inside its copy and did not commit makes `summary` and `apply` fail.
+- A file the user saves while Apply is failing may be overwritten by the restore.
+- Closing the program in the middle of an apply can leave it half done.
 
 ## Finished when
 

@@ -5,6 +5,7 @@ mod common;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
+use std::time::Duration;
 
 use common::{git, repo, write};
 use devflow_engine::error::ErrorCode;
@@ -419,4 +420,121 @@ async fn a_worktree_runs_a_command_and_applies_what_it_did() {
     assert_eq!(f.read("a.txt").trim_end(), "two");
     assert_eq!(f.read("made.txt").trim_end(), "made");
     assert!(!f.tree.path.exists());
+}
+
+/// A link to a folder: a junction on Windows, which needs no privilege.
+fn link_folder(link: &Path, target: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).unwrap();
+    #[cfg(windows)]
+    assert!(
+        Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}
+
+#[tokio::test]
+async fn settings_of_the_user_do_not_change_what_is_applied() {
+    let base = "a\nb\nc\nd\ne\nf\ng\nh\n";
+    for (key, value) in [
+        ("diff.context", "0"),
+        ("color.ui", "always"),
+        ("core.safecrlf", "true"),
+    ] {
+        let project = repo(&[("a.txt", base)]);
+        git(project.path(), &["config", key, value]);
+        if key == "core.safecrlf" {
+            git(project.path(), &["config", "core.autocrlf", "true"]);
+        }
+        let f = fixture_of(project).await;
+        // Line endings of one kind only, whatever the checkout wrote.
+        write(&f.tree.path, "a.txt", &base.replace("e\n", "e\nnew\n"));
+
+        f.apply().await.unwrap_or_else(|e| panic!("{key}: {e:?}"));
+
+        assert_eq!(
+            f.read("a.txt").replace("\r\n", "\n"),
+            base.replace("e\n", "e\nnew\n"),
+            "{key}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn apply_writes_nothing_through_a_link_to_a_folder() {
+    let f = fixture(&[("sub/a.txt", "one\n")]).await;
+    write(&f.tree.path, "sub/a.txt", "two\n");
+    let outside = tempfile::tempdir().unwrap();
+    let sub = f.project.path().join("sub");
+    fs::rename(sub.join("a.txt"), outside.path().join("a.txt")).unwrap();
+    fs::remove_dir(&sub).unwrap();
+    link_folder(&sub, outside.path());
+
+    let error = f.apply().await.unwrap_err();
+
+    assert_eq!(error.code, ErrorCode::ApplyConflict, "{}", error.message);
+    assert_eq!(
+        fs::read_to_string(outside.path().join("a.txt")).unwrap(),
+        "one\n"
+    );
+}
+
+#[tokio::test]
+async fn apply_refuses_a_file_where_a_folder_is_needed() {
+    let f = fixture(&[("a.txt", "one\n")]).await;
+    write(&f.tree.path, "d/new.txt", "new\n");
+    // Ignored in the project only, so `status` says nothing of it.
+    write(f.project.path(), ".gitignore", "d\n.gitignore\n");
+    write(f.project.path(), "d", "mine\n");
+
+    let error = f.apply().await.unwrap_err();
+
+    assert_eq!(error.code, ErrorCode::ApplyConflict, "{}", error.message);
+    assert_eq!(f.read("d"), "mine\n");
+}
+
+#[tokio::test]
+async fn an_apply_that_is_dropped_still_finishes() {
+    let f = fixture(&[("a.txt", "before\n")]).await;
+    write(&f.tree.path, "a.txt", "after\n");
+
+    let dropped = tokio::time::timeout(Duration::ZERO, f.apply()).await;
+
+    assert!(dropped.is_err());
+    for _ in 0..300 {
+        if f.read("a.txt").trim_end() == "after" {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("the change did not arrive");
+}
+
+#[tokio::test]
+async fn a_rename_that_only_changes_case_is_seen() {
+    let f = fixture(&[("Name.txt", "one\n")]).await;
+    fs::rename(f.tree.path.join("Name.txt"), f.tree.path.join("name.txt")).unwrap();
+
+    let changes = summary(&f.tree).await.unwrap();
+
+    assert!(changes.iter().any(|c| c.path == "name.txt"), "{changes:?}");
+}
+
+#[tokio::test]
+async fn a_very_large_change_is_shown_cut_and_applied() {
+    let f = fixture(&[("a.txt", "one\n")]).await;
+    let big = "0123456789012345678901234567890\n".repeat(1_100_000);
+    write(&f.tree.path, "big.txt", &big);
+
+    let diff = file_diff(&f.tree, "big.txt").await.unwrap();
+    f.apply().await.unwrap();
+
+    assert!(diff.truncated && diff.text.len() <= 1 << 20);
+    assert_eq!(f.read("big.txt").replace("\r\n", "\n").len(), big.len());
 }

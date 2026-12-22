@@ -1,10 +1,13 @@
 //! What a task changed in its copy, and bringing it to the user's folder. Only
 //! `apply` writes there, and it commits nothing (docs/SECURITY.md, S1).
 
-use std::collections::{HashMap, HashSet};
-use std::ffi::OsStr;
+use std::collections::{BTreeSet, HashMap};
+use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
+
+use uuid::Uuid;
 
 use super::git::Git;
 use super::worktree::Worktree;
@@ -63,7 +66,9 @@ pub async fn tree_id(tree: &Worktree) -> Result<String, Error> {
     git.use_own_index();
     // Every file is read again: the dates in a copied index could hide a change.
     git.text(&["read-tree", "HEAD"]).await?;
-    git.text(&["add", "-A"]).await?;
+    // Windows and macOS would otherwise not see a name that changed only its case.
+    git.text(&["-c", "core.ignorecase=false", "add", "-A"])
+        .await?;
     Ok(line(git.text(&["write-tree"]).await?))
 }
 
@@ -86,10 +91,17 @@ pub async fn file_diff(tree: &Worktree, path: &str) -> Result<FileDiff, Error> {
         .flatten()
         .map(|name| format!(":(literal){name}"))
         .collect();
-    let mut args = vec!["diff", "-M", "--src-prefix=a/", "--dst-prefix=b/"];
+    let mut args = vec!["diff-tree", "-r", "-p", "-M", "--no-color"];
+    args.extend(["--src-prefix=a/", "--dst-prefix=b/"]);
     args.extend([tree.base_commit.as_str(), &now, "--"]);
     args.extend(names.iter().map(String::as_str));
-    let mut text = String::from_utf8_lossy(&git.text(&args).await?).into_owned();
+    // Into a file, and only the start of it read: a diff can be of any size.
+    let file = to_file(&git, "diff", &args).await?;
+    let mut read = Vec::new();
+    fs::File::open(file)
+        .and_then(|f| f.take(MOST_DIFF as u64 + 1).read_to_end(&mut read))
+        .map_err(|_| Error::internal("The diff could not be read."))?;
+    let mut text = String::from_utf8_lossy(&read).into_owned();
     let truncated = text.len() > MOST_DIFF;
     if truncated {
         text.truncate(text.floor_char_boundary(MOST_DIFF));
@@ -101,9 +113,28 @@ pub async fn file_diff(tree: &Worktree, path: &str) -> Result<FileDiff, Error> {
     })
 }
 
+/// Runs a Git command that prints into a file, and names the file.
+async fn to_file(git: &Git, name: &str, args: &[&str]) -> Result<PathBuf, Error> {
+    let file = git.scratch(name);
+    let mut output = OsString::from("--output=");
+    output.push(&file);
+    let mut args: Vec<&OsStr> = args.iter().map(OsStr::new).collect();
+    // Before the names, which `--` ends the options for.
+    args.insert(1, &output);
+    git.run(&args).await?;
+    Ok(file)
+}
+
 /// Writes the change into the user's folder as uncommitted edits, all of it or
-/// nothing.
+/// nothing. Once started it finishes, also when the caller stops waiting.
 pub async fn apply(project: &Path, tree: &Worktree) -> Result<(), Error> {
+    let (project, tree) = (project.to_owned(), tree.clone());
+    tokio::spawn(async move { write_change(&project, &tree).await })
+        .await
+        .map_err(|_| Error::internal("Applying the change failed."))?
+}
+
+async fn write_change(project: &Path, tree: &Worktree) -> Result<(), Error> {
     let now = tree_id(tree).await?;
     let base = tree.base_commit.as_str();
     let inside = Git::new(&tree.path)?;
@@ -113,21 +144,23 @@ pub async fn apply(project: &Path, tree: &Worktree) -> Result<(), Error> {
     }
     let git = Git::new(project)?;
     refuse_local_work(&git, &touched).await?;
+    refuse_links(project, &touched)?;
 
-    let patch = inside
-        .text(&[
-            "diff",
-            "--binary",
-            "--full-index",
-            "--no-renames",
-            "--src-prefix=a/",
-            "--dst-prefix=b/",
-            base,
-            &now,
-        ])
-        .await?;
-    let file = git.scratch("patch");
-    fs::write(&file, patch).map_err(|_| Error::internal("The change could not be written."))?;
+    // `diff-tree`, not `diff`: settings such as `diff.context` do not reach it.
+    let patch = [
+        "diff-tree",
+        "-r",
+        "-p",
+        "--binary",
+        "--full-index",
+        "--no-renames",
+        "--no-color",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        base,
+        &now,
+    ];
+    let file = to_file(&inside, "patch", &patch).await?;
     let patch_args = |check: bool| {
         let mut args = vec![OsStr::new("apply"), OsStr::new("--whitespace=nowarn")];
         args.extend(check.then_some(OsStr::new("--check")));
@@ -144,16 +177,18 @@ pub async fn apply(project: &Path, tree: &Worktree) -> Result<(), Error> {
         });
     }
 
-    let backups = Backups::take(project, &touched, &git)?;
+    let backups = Backups::take(project, &touched)?;
     let applied = git.run(&patch_args(false)).await;
     if let Err(failure) = applied {
         let lost = backups.restore();
         let message = if lost.is_empty() {
+            backups.delete();
             "The change could not be written. Nothing was changed.".into()
         } else {
             format!(
-                "The change could not be written, and these files could not be restored: {}.",
-                lost.join(", ")
+                "The change could not be written, and these files could not be restored: {}. Copies of the files are kept in {}.",
+                lost.join(", "),
+                backups.folder.display()
             )
         };
         return Err(Error {
@@ -161,6 +196,7 @@ pub async fn apply(project: &Path, tree: &Worktree) -> Result<(), Error> {
             ..error(ErrorCode::ApplyConflict, message)
         });
     }
+    backups.delete();
     Ok(())
 }
 
@@ -188,7 +224,7 @@ fn fields(bytes: &[u8]) -> impl Iterator<Item = String> {
 
 async fn changes(git: &Git, base: &str, now: &str) -> Result<Vec<FileChange>, Error> {
     let numbers = git
-        .text(&["diff", "-z", "-M", "--numstat", base, now])
+        .text(&["diff-tree", "-r", "-z", "-M", "--numstat", base, now])
         .await?;
     let mut numbers = fields(&numbers);
     // Per new path: the lines added and removed, `None` for a binary file.
@@ -207,7 +243,7 @@ async fn changes(git: &Git, base: &str, now: &str) -> Result<Vec<FileChange>, Er
     }
 
     let names = git
-        .text(&["diff", "-z", "-M", "--name-status", base, now])
+        .text(&["diff-tree", "-r", "-z", "-M", "--name-status", base, now])
         .await?;
     let mut names = fields(&names);
     let mut changes = Vec::new();
@@ -264,15 +300,23 @@ fn is_test(path: &str) -> bool {
         .contains(&name)
 }
 
-/// Every path the change writes or removes.
-async fn touched(git: &Git, base: &str, now: &str) -> Result<HashSet<String>, Error> {
+/// Every path the change writes or removes, and whether it removes it.
+async fn touched(git: &Git, base: &str, now: &str) -> Result<HashMap<String, bool>, Error> {
     let raw = git
-        .text(&["diff", "-z", "--raw", "--no-renames", base, now])
+        .text(&["diff-tree", "-r", "-z", "--raw", "--no-renames", base, now])
         .await?;
-    let mut raw = fields(&raw);
-    let mut paths = HashSet::new();
+    let mut raw = raw.split(|b| *b == 0);
+    let mut paths = HashMap::new();
     while let (Some(about), Some(path)) = (raw.next(), raw.next()) {
-        // `:<old mode> <new mode> …`; 160000 is another repository.
+        // A name read wrongly would be neither checked nor copied.
+        let path = std::str::from_utf8(path).map_err(|_| {
+            error(
+                ErrorCode::ApplyConflict,
+                "The change holds a file name that is not UTF-8, which cannot be applied.".into(),
+            )
+        })?;
+        // `:<old mode> <new mode> … <status>`; 160000 is another repository.
+        let about = String::from_utf8_lossy(about);
         if about
             .split(' ')
             .take(2)
@@ -283,13 +327,33 @@ async fn touched(git: &Git, base: &str, now: &str) -> Result<HashSet<String>, Er
                 format!("The change holds another repository, which cannot be applied: {path}"),
             ));
         }
-        paths.insert(path);
+        paths.insert(path.to_owned(), about.ends_with('D'));
     }
     Ok(paths)
 }
 
+/// Refuses when a folder on the way to a touched file is a link or a file, unless
+/// the change removes it: the write could land outside the folder, or nowhere.
+fn refuse_links(project: &Path, touched: &HashMap<String, bool>) -> Result<(), Error> {
+    for name in touched.keys() {
+        for (end, _) in name.match_indices('/') {
+            let folder = &name[..end];
+            if touched.get(folder) == Some(&true) {
+                break;
+            }
+            // Not following the link, which a junction on Windows also is.
+            let found = fs::symlink_metadata(project.join(folder));
+            if found.is_ok_and(|found| !found.is_dir()) {
+                let message = format!("A folder of the change is a link or a file here: {folder}");
+                return Err(error(ErrorCode::ApplyConflict, message));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Refuses when a file the change touches has work that is not committed.
-async fn refuse_local_work(git: &Git, touched: &HashSet<String>) -> Result<(), Error> {
+async fn refuse_local_work(git: &Git, touched: &HashMap<String, bool>) -> Result<(), Error> {
     let status = git
         .text(&[
             "status",
@@ -304,7 +368,7 @@ async fn refuse_local_work(git: &Git, touched: &HashSet<String>) -> Result<(), E
         let Some((state, path)) = entry.split_at_checked(3) else {
             continue;
         };
-        if touched.contains(path) {
+        if touched.contains_key(path) {
             let list = if state == "?? " {
                 &mut untracked
             } else {
@@ -327,50 +391,196 @@ async fn refuse_local_work(git: &Git, touched: &HashSet<String>) -> Result<(), E
     Ok(())
 }
 
-/// Copies of the files a patch is about to touch.
+/// What was at a path before the patch.
+enum Was {
+    /// Nothing, or a folder.
+    NoFile,
+    /// A file, and its copy.
+    File(PathBuf),
+    /// A link, and where it points.
+    Link(PathBuf),
+}
+
+/// Copies of what a patch is about to touch.
 struct Backups {
-    /// The path, and its copy when it was there.
-    files: Vec<(PathBuf, Option<PathBuf>)>,
+    /// Holds the copies. Stays when something could not be put back.
+    folder: PathBuf,
+    files: Vec<(PathBuf, Was)>,
+    /// Folders that were not there, deepest last.
+    new_folders: BTreeSet<PathBuf>,
 }
 
 impl Backups {
-    fn take(project: &Path, touched: &HashSet<String>, git: &Git) -> Result<Self, Error> {
-        let failed = |_| Error::internal("A copy of your files could not be made.");
+    fn take(project: &Path, touched: &HashMap<String, bool>) -> Result<Self, Error> {
+        let failed = || Error::internal("A copy of your files could not be made.");
+        let folder = std::env::temp_dir().join(format!("devflow-backup-{}", Uuid::now_v7()));
+        fs::create_dir(&folder).map_err(|_| failed())?;
         let mut files = Vec::new();
-        for (n, name) in touched.iter().enumerate() {
+        let mut new_folders = BTreeSet::new();
+        for (n, name) in touched.keys().enumerate() {
             let path = project.join(name);
-            let copy = if path.is_file() {
-                let copy = git.scratch(&format!("copy-{n}"));
-                fs::copy(&path, &copy).map_err(failed)?;
-                Some(copy)
-            } else {
-                None
+            let was = match fs::symlink_metadata(&path) {
+                Ok(found) if found.is_symlink() => {
+                    Was::Link(fs::read_link(&path).map_err(|_| failed())?)
+                }
+                Ok(found) if found.is_file() => {
+                    let copy = folder.join(n.to_string());
+                    fs::copy(&path, &copy).map_err(|_| failed())?;
+                    Was::File(copy)
+                }
+                Ok(_) => Was::NoFile,
+                Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+                    Was::NoFile
+                }
+                Err(_) => return Err(failed()),
             };
-            files.push((path, copy));
+            for (end, _) in name.match_indices('/') {
+                let parent = project.join(&name[..end]);
+                if !fs::symlink_metadata(&parent).is_ok_and(|found| found.is_dir()) {
+                    new_folders.insert(parent);
+                }
+            }
+            files.push((path, was));
         }
-        Ok(Self { files })
+        Ok(Self {
+            folder,
+            files,
+            new_folders,
+        })
     }
 
     /// Puts everything back, and names what could not be.
     fn restore(&self) -> Vec<String> {
         let mut lost = Vec::new();
-        // Added files first: one could be in the way of a file to bring back.
-        for (path, _) in self.files.iter().filter(|(_, copy)| copy.is_none()) {
-            if path.is_file() && fs::remove_file(path).is_err() {
+        // Added files and folders first: one could be in the way of what comes back.
+        for (path, was) in &self.files {
+            let added = fs::symlink_metadata(path).is_ok_and(|found| !found.is_dir());
+            if matches!(was, Was::NoFile) && added && remove_entry(path).is_err() {
                 lost.push(path.display().to_string());
             }
         }
-        for (path, copy) in &self.files {
-            let Some(copy) = copy else { continue };
-            // What was not touched needs nothing, and may refuse to be written.
-            if fs::read(path).ok() == fs::read(copy).ok() {
-                continue;
-            }
-            let folder = path.parent().map(fs::create_dir_all);
-            if folder.is_none_or(|made| made.is_err()) || fs::copy(copy, path).is_err() {
+        for folder in self.new_folders.iter().rev() {
+            // One that is not empty, or not there, stays as it is.
+            let _ = fs::remove_dir(folder);
+        }
+        for (path, was) in &self.files {
+            let done = match was {
+                Was::NoFile => Ok(()),
+                Was::File(copy) => put_file(copy, path),
+                Was::Link(target) => put_link(target, path),
+            };
+            if done.is_err() {
                 lost.push(path.display().to_string());
             }
         }
         lost
+    }
+
+    fn delete(&self) {
+        // Left to the system's cleaning of temporary files when it fails.
+        let _ = fs::remove_dir_all(&self.folder);
+    }
+}
+
+/// Removes a file or a link, never what a link points at.
+fn remove_entry(path: &Path) -> std::io::Result<()> {
+    // Windows removes a link to a folder as a folder.
+    fs::remove_file(path).or_else(|_| fs::remove_dir(path))
+}
+
+fn put_file(copy: &Path, path: &Path) -> std::io::Result<()> {
+    match fs::symlink_metadata(path) {
+        Ok(found) if found.is_file() => {
+            // What was not touched needs nothing, and may refuse to be written.
+            let same = found.permissions() == fs::metadata(copy)?.permissions()
+                && fs::read(path)? == fs::read(copy)?;
+            if same {
+                return Ok(());
+            }
+        }
+        // Writing to a link would write where it points.
+        Ok(found) if found.is_symlink() => remove_entry(path)?,
+        _ => {}
+    }
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    fs::copy(copy, path).map(drop)
+}
+
+fn put_link(target: &Path, path: &Path) -> std::io::Result<()> {
+    if fs::read_link(path).is_ok_and(|now| now == target) {
+        return Ok(());
+    }
+    if fs::symlink_metadata(path).is_ok() {
+        remove_entry(path)?;
+    }
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(target, path);
+    #[cfg(windows)]
+    return if path.parent().is_some_and(|p| p.join(target).is_dir()) {
+        std::os::windows::fs::symlink_dir(target, path)
+    } else {
+        std::os::windows::fs::symlink_file(target, path)
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn take(project: &Path, names: &[&str]) -> Backups {
+        let touched = names.iter().map(|n| (n.to_string(), false)).collect();
+        Backups::take(project, &touched).unwrap()
+    }
+
+    #[test]
+    fn a_file_that_became_a_folder_comes_back() {
+        let project = tempfile::tempdir().unwrap();
+        let x = project.path().join("x");
+        fs::write(&x, "mine").unwrap();
+        let backups = take(project.path(), &["x", "x/a/y"]);
+        fs::remove_file(&x).unwrap();
+        fs::create_dir_all(x.join("a")).unwrap();
+        fs::write(x.join("a/y"), "new").unwrap();
+
+        assert_eq!(backups.restore(), Vec::<String>::new());
+
+        assert_eq!(fs::read_to_string(&x).unwrap(), "mine");
+        backups.delete();
+        assert!(!backups.folder.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn restoring_keeps_links_and_modes_and_writes_through_none() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+
+        let project = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let target = outside.path().join("kept");
+        fs::write(&target, "outside").unwrap();
+        let [link, file, run] = ["link", "file", "run"].map(|n| project.path().join(n));
+        symlink(&target, &link).unwrap();
+        fs::write(&file, "mine").unwrap();
+        fs::write(&run, "echo").unwrap();
+        let backups = take(project.path(), &["link", "file", "run"]);
+        fs::remove_file(&link).unwrap();
+        fs::write(&link, "new").unwrap();
+        fs::remove_file(&file).unwrap();
+        symlink(&target, &file).unwrap();
+        fs::set_permissions(&run, fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert_eq!(backups.restore(), Vec::<String>::new());
+
+        assert_eq!(fs::read_link(&link).unwrap(), target);
+        assert!(fs::symlink_metadata(&file).unwrap().is_file());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "mine");
+        assert_eq!(fs::read_to_string(&target).unwrap(), "outside");
+        assert_eq!(fs::metadata(&run).unwrap().permissions().mode() & 0o111, 0);
+        backups.delete();
     }
 }

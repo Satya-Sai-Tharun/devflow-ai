@@ -102,7 +102,7 @@ impl Git {
         // Read each time: a command of a task can write `.git/config`.
         let reads_only = args
             .first()
-            .is_some_and(|name| *name == "status" || *name == "diff");
+            .is_some_and(|name| ["status", "diff", "diff-tree"].iter().any(|n| *name == *n));
         let filters = overrides(&self.program_config().await?, reads_only)?;
         // An older Git would ignore the settings below without a word.
         if !filters.is_empty() && !git_version().await.is_some_and(|v| reads_env_config(&v)) {
@@ -142,6 +142,8 @@ impl Git {
             "core.quotePath=false",
             "core.longpaths=true",
             "commit.gpgSign=false",
+            // Would fail `add` over line endings the user's checkout converts anyway.
+            "core.safecrlf=false",
         ] {
             command.args(["-c", setting]);
         }
