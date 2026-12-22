@@ -187,22 +187,30 @@ impl Store { pub async fn put_change_set(..); pub async fn change_set(..); pub a
 ```
 
 **Tests first**
-- [ ] `apply_writes_uncommitted_edits`: add, change, delete, rename, a binary file and the executable bit. `HEAD`, the branch and the index are as before.
-- [ ] `apply_works_when_the_project_moved_on`, with a new commit in other files.
-- [ ] `apply_refuses_dirty_files_and_names_them`: `apply_dirty`. Dirty files that the change does not touch are no obstacle and stay as they are.
-- [ ] `apply_refuses_what_does_not_fit`: `apply_conflict`; an untracked file in the way counts too.
-- [ ] `a_failure_in_the_middle_restores_everything`: make the last file unwritable, then compare all files.
-- [ ] `apply_with_windows_line_endings`: `core.autocrlf` true and false.
-- [ ] `the_diff_includes_uncommitted_work_in_the_worktree`, so that it can be shown while a task runs, and leaves the worktree's index alone.
-- [ ] `a_change_set_is_decided_once`: the second decision is `conflict`.
+- [x] `apply_writes_uncommitted_edits`: add, change, delete, rename, a binary file and the executable bit. `HEAD`, the branch and the index are as before.
+- [x] `apply_works_when_the_project_moved_on`, with a new commit in other files.
+- [x] `apply_refuses_dirty_files_and_names_them`: `apply_dirty`. Dirty files that the change does not touch are no obstacle and stay as they are.
+- [x] `apply_refuses_what_does_not_fit`: `apply_conflict`; an untracked file in the way counts too.
+- [x] `a_failure_in_the_middle_restores_everything`: make the last file unwritable, then compare all files.
+- [x] `apply_with_windows_line_endings`: `core.autocrlf` true and false.
+- [x] `the_diff_includes_uncommitted_work_in_the_worktree`, so that it can be shown while a task runs, and leaves the worktree's index alone.
+- [x] `a_change_set_is_decided_once`: the second decision is `conflict`.
 
 **Build**
-- [ ] `git diff --binary <base>` into `git apply --check`, then copies of the touched files, then `git apply`. Restore the copies on any error. `commit_all` uses the identity in `AGENT_RUNTIME.md` section 7.
-- [ ] `is_test`: a path with a part named `test`, `tests`, `__tests__` or `spec`, or a file name containing `.test.`, `.spec.`, `_test.` or `test_`; also CI and test configuration files.
+- [x] `git diff --binary <base>` into `git apply --check`, then copies of the touched files, then `git apply`. Restore the copies on any error. `commit_all` uses the identity in `AGENT_RUNTIME.md` section 7.
+- [x] `is_test`: a path with a part named `test`, `tests`, `__tests__` or `spec`, or a file name containing `.test.`, `.spec.`, `_test.` or `test_`; also CI and test configuration files.
 
 **Check:** the tests on three systems.
 
+Apply refuses a change that holds another repository. `tree_id` reads every file again. The diff of one file is cut at 1 MiB. Apply refuses a change when a folder on the way to a touched file is a link or a file, or when a name is not UTF-8, and it finishes once started, also when the caller stops waiting. One apply at a time writes into a folder; another one gets `conflict`. The lock is the file `devflow-apply.lock` in the Git folder. When a failed apply cannot restore a file, the message names the folder that keeps the copies.
+
+Known limits:
+- On Windows and macOS Apply refuses a whole change that renames a file or folder only by its case. The summary shows a file as renamed and a folder's files as added.
+- A repository that the task created inside its copy and did not commit makes `summary` and `apply` fail.
+- A file the user saves while Apply is failing may be overwritten by the restore.
+- Closing the program in the middle of an apply can leave it half done.
+
 ## Finished when
 
-- [ ] A test creates a worktree, edits a file, runs a command, shows the diff, applies it and removes the worktree.
-- [ ] 3.3, 3.5 and 3.6 were reviewed by a second person or session.
+- [x] A test creates a worktree, edits a file, runs a command, shows the diff, applies it and removes the worktree.
+- [x] 3.3, 3.5 and 3.6 were reviewed by a second person or session.
