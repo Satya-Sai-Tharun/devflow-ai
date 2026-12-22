@@ -1,0 +1,20 @@
+{
+  "_source": "https://platform.claude.com/docs/en/api/messages and .../build-with-claude/prompt-caching, read 2026-12-22",
+  "model": "claude-test",
+  "max_tokens": 1000,
+  "stream": true,
+  "system": [{"type": "text", "text": "Be careful.", "cache_control": {"type": "ephemeral"}}],
+  "tools": [{"name": "read_file", "description": "Reads a file.", "input_schema": {"type": "object"}}],
+  "messages": [
+    {"role": "user", "content": [{"type": "text", "text": "Fix it."}]},
+    {"role": "assistant", "content": [
+      {"type": "thinking", "thinking": "Look first.", "signature": "EqQBsig=="},
+      {"type": "tool_use", "id": "toolu_1", "name": "read_file", "input": {"path": "a.rs"}},
+      {"type": "tool_use", "id": "toolu_2", "name": "read_file", "input": {"path": "b.rs"}}
+    ]},
+    {"role": "user", "content": [
+      {"type": "tool_result", "tool_use_id": "toolu_1", "content": "fn a() {}", "is_error": false},
+      {"type": "tool_result", "tool_use_id": "toolu_2", "content": "no such file", "is_error": true, "cache_control": {"type": "ephemeral"}}
+    ]}
+  ]
+}

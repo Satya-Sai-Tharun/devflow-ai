@@ -14,6 +14,7 @@ fake-provider = []
 
 [dependencies]
 keyring = "4.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "system-proxy", "http2", "json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
@@ -28,7 +29,7 @@ uuid = { version = "1.29.3", features = ["v7"] }
 # Turns the feature on for the tests.
 devflow-engine = { path = ".", features = ["fake-provider"] }
 tempfile = "3"
-tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "time"] }
+tokio = { version = "1.54.2", features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }
 
 [target."cfg(windows)".dependencies]
 keyring-core = "1"

@@ -7,8 +7,10 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub mod anthropic;
 #[cfg(feature = "fake-provider")]
 pub mod fake;
+pub mod sse;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -30,6 +32,25 @@ pub struct Request {
     pub messages: Vec<Message>,
     pub tools: Vec<ToolSpec>,
     pub max_output_tokens: u32,
+}
+
+const CONNECT_WAIT: Duration = Duration::from_secs(10);
+const SILENCE: Duration = Duration::from_secs(120);
+
+/// The client for every provider: no redirects, so that a key never follows one, and no
+/// limit on a whole reply, only on connecting and on silence.
+pub fn http_client() -> reqwest::Client {
+    client(SILENCE)
+}
+
+fn client(silence: Duration) -> reqwest::Client {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(CONNECT_WAIT)
+        .read_timeout(silence)
+        .build()
+        // Fails only when the system's TLS cannot start, as `reqwest::Client::new` would.
+        .expect("the HTTP client")
 }
 
 words!(Role {
@@ -123,6 +144,16 @@ pub enum ProviderError {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[tokio::test]
+    async fn a_server_that_says_nothing_is_given_up_on() {
+        // The system accepts the connection, and nobody answers it.
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", silent.local_addr().unwrap());
+        let get = client(Duration::from_millis(100)).get(url).send();
+        let got = tokio::time::timeout(Duration::from_secs(10), get).await;
+        assert!(got.expect("no limit on silence").unwrap_err().is_timeout());
+    }
 
     /// The stored form: changing it breaks saved conversations.
     #[test]
