@@ -213,4 +213,4 @@ Known limits:
 ## Finished when
 
 - [x] A test creates a worktree, edits a file, runs a command, shows the diff, applies it and removes the worktree.
-- [ ] 3.3, 3.5 and 3.6 were reviewed by a second person or session.
+- [x] 3.3, 3.5 and 3.6 were reviewed by a second person or session.
