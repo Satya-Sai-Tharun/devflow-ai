@@ -44,4 +44,4 @@ To run the old 0.2.0 server, check out tag `v0.2.0` and follow the README there.
 
 ## License
 
-[MIT](LICENSE)
+[Apache License 2.0](LICENSE). Versions up to 0.2.0 were released under the MIT License, which still applies to them.

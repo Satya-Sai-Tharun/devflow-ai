@@ -1,6 +1,6 @@
 # 0017. Open-source, local-first desktop product
 
-- **Status:** **Accepted** by the project owner, 2026-12-22
+- **Status:** **Accepted** by the project owner, 2026-12-22; the license in decision 1 is changed by [0023](0023-apache-license.md)
 - **Date:** 2026-12-22
 - **Deciders:** project owner, on an agent's recommendation
 - **Supersedes:** 0003, 0004, 0016; the web, mobile and HTTP API parts of 0001 and 0012
