@@ -64,7 +64,7 @@ A key travels from the window to the engine once, in `save_provider`. No command
 
 | Kind | Data |
 |---|---|
-| `status_changed` | `from`, `to`, `reason`. States are `queued`, `running`, `needs_approval`, `blocked`, `completed`, `failed`, `cancelled` |
+| `status_changed` | `from`, `to`, `reason`. `from` is `null` in a task's first event. States are `queued`, `running`, `needs_approval`, `blocked`, `completed`, `failed`, `cancelled` |
 | `stage_changed` | `preparing`, `working` or `checking` |
 | `agent_text` | The finished text of one turn |
 | `plan_updated` | The agent's list of steps with their status |

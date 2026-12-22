@@ -1,13 +1,13 @@
 # Current state
 
-**Checked on 2026-12-22** at commit `30014e0` (`dev`), plus `feature/9-open-database`.
+**Checked on 2026-12-22** at commit `7099a37` (`dev`), plus `feature/11-tasks-events`.
 
 | Subject | State |
 |---|---|
 | Released | 0.2.0, tag `v0.2.0`: server, web app, CLI, Python worker. Frozen |
-| New product | Designed in the documents. New code: `engine/` with the lifecycle rules, error type, data folder and database opening |
+| New product | Designed in the documents. New code: `engine/` with the lifecycle rules, error type, data folder, database opening, tasks and events |
 | Schema | Created and migrated by the engine; constraints covered by Rust tests |
-| Milestone | M1, tasks 1.1 and 1.2 done. CI result for 1.2, including the first macOS run, is on its pull request. From M0 the owner still has to require the `engine` checks once they reach `main` |
+| Milestone | M1, tasks 1.1 to 1.3 done. CI results are on their pull requests. From M0 the owner still has to require the `engine` checks once they reach `main` |
 | Unmerged branches | None here. The owner keeps the nine closed ones from 0.2.0, listed in [M0](../docs/milestones/M0-alignment.md) task 0.2 |
 | Signing, installers, updates | None |
 

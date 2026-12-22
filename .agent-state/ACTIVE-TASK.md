@@ -1,14 +1,14 @@
 # Active task
 
 ```text
-Task:       M1 1.2, issue #9
-Branch:     feature/9-open-database
-Goal:       data folder and database opening
-Done:       code, tests, CI step removed, documents
-Evidence:   on Windows: cargo fmt --check, clippy -D warnings and test --workspace pass
-Not tested: Unix-only tests (folder mode, XDG) run only in CI
+Task:       M1 1.3, issue #11
+Branch:     feature/11-tasks-events
+Goal:       store tasks and their events
+Done:       code, tests, documents
+Evidence:   on Windows: cargo fmt --check, clippy -D warnings, test --workspace, validate-docs.ps1
+Not tested: Linux and macOS run only in CI
 Blocked by: nothing
-Next:       task 1.3 after the pull request is merged
+Next:       review and merge; task 1.4 is on its own branch
 ```
 
 **Left for the owner:** require `engine (ubuntu-latest)`, `engine (windows-latest)` and `engine (macos-latest)` once they reach `main`. The single check `engine` no longer exists.
