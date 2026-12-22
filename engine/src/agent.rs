@@ -1,10 +1,12 @@
 //! The loop (docs/AGENT_RUNTIME.md, section 1): call the model, run what it asks
 //! for, save both, and stop when it says it is done.
 
+use crate::wire::Live;
 use std::collections::HashSet;
 use std::io::Read;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tokio::sync::broadcast;
 
 use url::Url;
 
@@ -52,6 +54,8 @@ pub(crate) struct Agent {
     pub store: Store,
     pub data_dir: DataDir,
     pub providers: Arc<dyn ProviderSource>,
+    /// What is sent while it happens and not stored.
+    pub live: broadcast::Sender<(String, Live)>,
 }
 
 /// What came of saying the work is done.
@@ -175,7 +179,7 @@ impl Agent {
             &job.tree.path,
             Duration::from_secs(COMMAND_TIME.into()),
             &job.claim.cancel,
-            &mut |_| {},
+            &mut crate::wire::output(&self.live, &job.claim.task.id),
         )
         .await?;
         if job.claim.cancel.is_cancelled() {
@@ -429,8 +433,19 @@ impl Agent {
         request: &Request,
     ) -> Result<Option<Result<Reply, ProviderError>>, Error> {
         let started = Instant::now();
-        let mut text = |_: &str| {};
-        let mut restart = || {};
+        // Only the agent's own turns are shown while they are written.
+        let show = purpose == "work";
+        let mut text = |piece: &str| {
+            if show {
+                let piece = Live::TextDelta { text: piece.into() };
+                let _ = self.live.send((claim.task.id.clone(), piece));
+            }
+        };
+        let mut restart = || {
+            if show {
+                let _ = self.live.send((claim.task.id.clone(), Live::TextRestart));
+            }
+        };
         let result = tokio::select! {
             result = with_retry(provider, request, &mut text, &mut restart) => result,
             () = claim.cancel.cancelled() => return Ok(None),
@@ -682,7 +697,7 @@ impl Agent {
             &job.tree.path,
             Duration::from_secs(limit.into()),
             &job.claim.cancel,
-            &mut |_| {},
+            &mut crate::wire::output(&self.live, &job.claim.task.id),
         )
         .await;
         let result = match result {
@@ -723,7 +738,9 @@ impl Agent {
         let mut summary = summary.to_owned();
         if !checks.is_empty() {
             self.store.set_stage(claim, Stage::Checking).await?;
-            let Some(round) = run_checks(&self.store, claim, &job.tree, &checks).await? else {
+            let Some(round) =
+                run_checks(&self.store, claim, &job.tree, &checks, &self.live).await?
+            else {
                 return Ok(Completion::Ended(Ending::Cancelled));
             };
             if round.passed() {

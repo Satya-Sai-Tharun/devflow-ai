@@ -3,7 +3,7 @@
 /// An enum whose values are stored and sent as fixed words.
 macro_rules! words {
     ($name:ident { $($variant:ident = $word:literal),+ $(,)? }) => {
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
         pub enum $name {
             $(#[serde(rename = $word)] $variant),+
         }
@@ -25,6 +25,7 @@ macro_rules! words {
 }
 
 mod agent;
+pub mod app;
 mod checks;
 mod compact;
 mod decide;
@@ -42,6 +43,7 @@ pub mod store;
 pub mod system;
 pub mod task;
 pub mod tools;
+pub mod wire;
 
 pub use runner::{Continue, Decision, Engine, EngineOptions, ProviderSource, Scope};
 

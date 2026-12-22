@@ -12,7 +12,7 @@ words!(Theme {
     Dark = "dark",
 });
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS, serde::Deserialize)]
 pub struct Settings {
     pub token_limit: i64,
     /// `None` for no cost limit.

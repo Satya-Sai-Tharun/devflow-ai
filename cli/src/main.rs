@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use args::{Cli, Command, Commands, ProjectCommand, ProviderCommand};
 use clap::Parser;
+use devflow_engine::app::NewRequest;
 use devflow_engine::error::{Error, ErrorCode};
 use devflow_engine::paths::DataDir;
 use devflow_engine::provider::presets::{build, presets};
@@ -20,7 +21,7 @@ use devflow_engine::repo::inspect;
 use devflow_engine::secrets::{ApiKey, KeyStore};
 use devflow_engine::store::projects::{Check, Project};
 use devflow_engine::store::providers::{Provider, check_base_url};
-use devflow_engine::store::{NewTask, Store, Task};
+use devflow_engine::store::{Store, Task};
 use devflow_engine::task::State;
 use devflow_engine::{Continue, Decision, Engine, EngineOptions, Scope};
 use print::{Out, short};
@@ -90,8 +91,7 @@ async fn dispatch(app: &App, command: Command, out: &Out) -> Result<u8, Error> {
             max_cost,
             approve,
         } => {
-            let new = new_task(app, prompt, project, model, max_cost, out).await?;
-            let task = app.store.create_task(new).await?;
+            let task = new_task(app, prompt, project, model, max_cost, out).await?;
             follow(app, &task.id, &approve.yes_to, out).await
         }
         Command::Tasks { project } => {
@@ -367,7 +367,7 @@ async fn new_task(
     model: Option<String>,
     max_cost: Option<f64>,
     out: &Out,
-) -> Result<NewTask, Error> {
+) -> Result<Task, Error> {
     let path = folder(path)?;
     let project = match find(app, &path).await? {
         Some(project) => project,
@@ -378,37 +378,22 @@ async fn new_task(
             ));
         }
     };
-    let mut providers = app.store.providers().await?;
-    let provider = match &project.provider_id {
-        Some(id) => app.store.provider(id).await?,
-        None if providers.len() == 1 => providers.remove(0),
-        None if providers.is_empty() => {
-            return Err(usage(
-                "There is no provider yet. Add one: devflow provider add",
-            ));
-        }
-        None => {
-            return Err(usage(
-                "Say which provider this project uses: devflow project set --provider NAME",
-            ));
-        }
-    };
-    let model = model
-        .or(project.model.clone())
-        .or(provider.default_model.clone())
-        .ok_or_else(|| usage("Name a model with --model."))?;
-    let settings = app.store.settings().await?;
-    Ok(NewTask {
+    let asked = NewRequest {
         project_id: project.id,
-        parent_id: None,
         prompt,
-        provider_id: provider.id,
         model,
-        token_limit: settings.token_limit,
-        cost_limit_microusd: match max_cost {
-            Some(dollars) => Some(microusd(dollars)?),
-            None => settings.cost_limit_microusd,
-        },
+        cost_limit_microusd: max_cost.map(microusd).transpose()?,
+        ..NewRequest::default()
+    };
+    app.engine.new_task(asked).await.map_err(|mut error| {
+        let how = match error.detail.as_deref() {
+            Some("provider") => " Run: devflow provider add",
+            Some("provider_id") => " Run: devflow project set --provider NAME",
+            Some("model") => " Name one with --model.",
+            _ => "",
+        };
+        error.message.push_str(how);
+        error
     })
 }
 
@@ -434,7 +419,7 @@ async fn provider(app: &App, command: ProviderCommand, out: &Out) -> Result<u8, 
                 usage(format!("Choose one of: {}.", known.join(", ")))
             })?;
             let url = url.unwrap_or_else(|| preset.base_url.into());
-            let address = check_base_url(&url)?;
+            check_base_url(&url)?;
             // `DEVFLOW_API_KEY` is for one run: it is not asked for and never stored.
             // A key is read before anything is saved, so that a bad one leaves no provider.
             let from_environment = std::env::var_os("DEVFLOW_API_KEY").is_some();
@@ -447,32 +432,18 @@ async fn provider(app: &App, command: ProviderCommand, out: &Out) -> Result<u8, 
             } else {
                 None
             };
-            let saved = app
-                .store
-                .save_provider(
-                    Provider {
-                        id: String::new(),
-                        kind: preset.kind,
-                        name: name.unwrap_or_else(|| preset.name.into()),
-                        base_url: url,
-                        needs_key: preset.needs_key,
-                        default_model: model,
-                        last_checked_at: None,
-                        last_check_error: None,
-                        created_at: 0,
-                    },
-                    app.keys.clone(),
-                )
-                .await?;
-            if let Some(key) = key
-                && let Err(error) = app.keys.set(&saved.id, &address, &key)
-            {
-                app.store
-                    .delete_provider(&saved.id, app.keys.clone())
-                    .await
-                    .ok();
-                return Err(error);
-            }
+            let provider = Provider {
+                id: String::new(),
+                kind: preset.kind,
+                name: name.unwrap_or_else(|| preset.name.into()),
+                base_url: url,
+                needs_key: preset.needs_key,
+                default_model: model,
+                last_checked_at: None,
+                last_check_error: None,
+                created_at: 0,
+            };
+            let saved = app.engine.add_provider(provider, key).await?.provider;
             out.say(format!("Added {}.", saved.name));
         }
         ProviderCommand::List => {

@@ -31,6 +31,10 @@ impl DataDir {
         Ok(dir)
     }
 
+    pub fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+
     pub fn database(&self) -> PathBuf {
         self.0.join("devflow.db")
     }

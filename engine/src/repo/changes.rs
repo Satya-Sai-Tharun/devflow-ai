@@ -37,7 +37,7 @@ pub enum ChangeKind {
     Renamed,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 pub struct FileDiff {
     pub path: String,
     /// A unified diff of this file.

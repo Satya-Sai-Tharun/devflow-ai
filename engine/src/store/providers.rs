@@ -15,7 +15,7 @@ words!(ProviderKind {
     OpenAiCompatible = "openai_compatible",
 });
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS, serde::Deserialize)]
 pub struct Provider {
     /// Empty for a provider that is not saved yet.
     pub id: String,

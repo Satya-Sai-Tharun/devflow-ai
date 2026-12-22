@@ -29,7 +29,7 @@ pub struct NewTask {
 }
 
 /// A row of `tasks`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 pub struct Task {
     pub id: String,
     pub project_id: String,
@@ -271,6 +271,18 @@ impl Store {
     }
 
     /// Newest first, at most 100. `before` is the id of the last task of the page before.
+    /// How many tasks of each project wait for the user.
+    pub async fn waiting(&self) -> Result<std::collections::HashMap<String, u32>, Error> {
+        let rows: Vec<(String, u32)> = sqlx::query_as(
+            "SELECT project_id, COUNT(*) FROM tasks
+             WHERE state IN ('needs_approval', 'blocked') GROUP BY project_id",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(failed)?;
+        Ok(rows.into_iter().collect())
+    }
+
     pub async fn tasks(
         &self,
         project: Option<&str>,

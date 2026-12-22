@@ -10,7 +10,7 @@ use super::providers::{bounded, conflict, failed, invalid, not_found};
 use super::{Store, new_id, now_ms};
 use crate::error::Error;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS, serde::Deserialize)]
 pub struct Project {
     /// Empty for a project that is not saved yet.
     pub id: String,
@@ -27,14 +27,14 @@ pub struct Project {
     pub checks: Vec<Check>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS, serde::Deserialize)]
 pub struct Check {
     pub name: String,
     pub command: String,
     pub timeout_s: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 pub struct CommandRule {
     pub id: String,
     pub project_id: String,

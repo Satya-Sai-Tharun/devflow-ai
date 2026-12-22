@@ -31,6 +31,7 @@ pub(crate) async fn run_checks(
     claim: &Claim,
     tree: &Worktree,
     checks: &[Check],
+    live: &tokio::sync::broadcast::Sender<(String, crate::wire::Live)>,
 ) -> Result<Option<Round>, Error> {
     let (round, ids) = store.start_round(claim, checks).await?;
     let mut runs = Vec::new();
@@ -47,7 +48,7 @@ pub(crate) async fn run_checks(
             &tree.path,
             limit,
             &claim.cancel,
-            &mut |_| {},
+            &mut crate::wire::output(live, &claim.task.id),
         )
         .await;
         die("checking");

@@ -137,7 +137,7 @@ pub struct Usage {
     pub estimated: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 pub struct ModelInfo {
     pub id: String,
     pub name: String,
