@@ -63,8 +63,7 @@ devflow-ai/
 ├── frontend/                the window's pages and components
 │   └── src-tauri/           thin commands that call the engine
 ├── evals/                   evaluation tasks and their results
-├── docs/
-└── backend/, agent/         version 0.2.0, frozen, removed in M5
+└── docs/
 ```
 
 Dependencies point one way: `frontend` → `src-tauri` → `engine`, and `cli` → `engine`. The engine knows neither.
@@ -144,18 +143,3 @@ Nothing else. [`docs/SECURITY.md`](docs/SECURITY.md) lists the rules, and [`docs
 | Tauri 2 | Small installers, and the shell exists already |
 | Next.js static export, shadcn/ui | The current screens and design system carry over |
 | `ts-rs` | TypeScript types generated from the engine's own |
-
-## 8. From 0.2.0 to this
-
-| 0.2.0 | Becomes |
-|---|---|
-| `backend/src/task.rs` | `engine/src/task.rs`, with new reasons |
-| Rest of `backend/`: HTTP API, accounts, tokens, roles, PostgreSQL | Removed |
-| `agent/`: Python, LangGraph, container runner | Rewritten in the engine. Its crash, approval and cancel tests are the checklist |
-| `cli/`: HTTP client | Rewritten on the engine |
-| `frontend/`: components, tokens, status badge, approval panel | Kept and extended |
-| `frontend/`: sign-in, tokens, connect and files pages | Removed |
-| `frontend/src-tauri/`: remote client | Replaced by engine commands |
-| `compose.yaml`, Dockerfiles, `start-dev.bat` | Removed |
-
-Until M5 finishes, both exist. Do not extend the old code.

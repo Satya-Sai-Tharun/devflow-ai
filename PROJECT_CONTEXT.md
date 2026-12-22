@@ -10,18 +10,9 @@ DevFlow's engine is a library, so other projects can use it.
 
 ## Where things stand
 
-There are two designs in this repository. Know which one you are looking at.
+The engine, the command line and the window are in this repository: `engine/`, `cli/` and `frontend/`. Nothing is released yet; [`PLAN.md`](PLAN.md) has what is left.
 
-| | Version 0.2.0 | The new product |
-|---|---|---|
-| Is | Built, frozen | The engine and the command line exist; the window does not |
-| Runs as | Server with PostgreSQL, Docker and accounts | Desktop app and CLI |
-| Agent | Python and LangGraph; answers questions, cannot open a repository | Rust; edits code in a worktree |
-| Models | Mock or local Ollama | The user's own key, or local |
-| Code | `backend/`, `agent/`, `frontend/`, `compose.yaml` | `engine/` and `cli/`, then `frontend/` |
-| Documents | Tag `v0.2.0` | Everything outside the [history folders](docs/DOCUMENTATION_INDEX.md#history-not-guidance) |
-
-Do not add features to 0.2.0 code. [`ARCHITECTURE.md`](ARCHITECTURE.md#8-from-020-to-this) says what happens to each part.
+Version 0.2.0, a server with a web app, was removed on 2026-12-22. Tag `v0.2.0` keeps all of it.
 
 ## Why it changed
 

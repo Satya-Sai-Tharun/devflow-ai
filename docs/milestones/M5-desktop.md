@@ -126,10 +126,12 @@ Done on 2026-12-22 except the check below, which needs a person at the window. T
 
 **Files:** delete `backend/`, `agent/`, `compose.yaml`, `.env.example`, `.dockerignore`, `start-dev.bat`, `docs/openapi.json`, `tools/backup.sh`, `tools/restore-drill.sh`, `tools/loadtest.js`, `tools/measure_*.py`; in `frontend/` the pages `connect`, `files`, `sign-in`, the token settings, `lib/api*.ts`, `lib/connect*.ts`, `src-tauri/src/client.rs`, and what only they use. Change `ci.yml`, `.gitignore`, `.githooks/`, `.github/`.
 
-- [ ] Ask the owner before deleting, and show the list. Tag `v0.2.0` keeps all of it.
-- [ ] Before `agent/tests/` goes, read each test name and note the new test that covers the same behaviour, or why it no longer applies. Put that table in the pull request.
-- [ ] Remove what describes two designs from `PROJECT_CONTEXT.md`, `AGENTS.md`, `CLAUDE.md`, `ARCHITECTURE.md` section 8, `CODE_STYLE.md`, `frontend/README.md` and the index.
+- [x] Ask the owner before deleting, and show the list. Tag `v0.2.0` keeps all of it.
+- [x] Before `agent/tests/` goes, read each test name and note the new test that covers the same behaviour, or why it no longer applies. Put that table in the pull request.
+- [x] Remove what describes two designs from `PROJECT_CONTEXT.md`, `AGENTS.md`, `CLAUDE.md`, `ARCHITECTURE.md` section 8, `CODE_STYLE.md`, `frontend/README.md` and the index.
 - [ ] The owner removes `backend`, `cli`, `agent` and `web` from the required checks and adds the new ones.
+
+Done on 2026-12-22; the test table is in the pull request. The required checks are the owner's.
 
 **Check:** `rg -i "postgres|langgraph|compose|DEVFLOW_DATABASE_URL"` finds only history folders, decisions and the changelog. A fresh clone builds with only Rust, Node and Git installed.
 
