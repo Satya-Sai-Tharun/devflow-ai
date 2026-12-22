@@ -60,6 +60,5 @@ Version 0.2.0 had a careful task engine around an agent that could not do the jo
 
 ## Open questions for the owner
 
-1. Whether to accept the failure rule for the [security scans](docs/TESTING.md#security-scans).
-2. Signing certificates and the update key, before M6.
-3. The pass mark for the evaluation set, after its first run.
+1. Signing certificates and the update key, before M6.
+2. The pass mark for the evaluation set, after its first run.
