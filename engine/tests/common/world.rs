@@ -41,6 +41,12 @@ impl Provider for Shared {
 
 pub struct Source(Arc<Fake>);
 
+impl Source {
+    pub fn new(fake: Arc<Fake>) -> Self {
+        Self(fake)
+    }
+}
+
 impl ProviderSource for Source {
     fn build(&self, _: &Saved) -> Result<Box<dyn Provider>, Error> {
         Ok(Box::new(Shared(self.0.clone())))

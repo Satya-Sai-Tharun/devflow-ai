@@ -96,10 +96,14 @@ impl Store {
                 "A decision does not leave the change open.",
             ));
         }
-        let row = sqlx::query(
+        // One statement, so that a follow-up cannot come between. A newer task's
+        // worktree holds this one's work too.
+        let newer = "EXISTS (SELECT 1 FROM tasks t JOIN tasks n
+             ON n.worktree_path = t.worktree_path AND n.rowid > t.rowid WHERE t.id = ?1)";
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE change_sets SET status = ?2, decided_at = ?3
-             WHERE task_id = ?1 AND status = 'open' RETURNING *",
-        )
+             WHERE task_id = ?1 AND status = 'open' AND NOT {newer} RETURNING *"
+        )))
         .bind(task_id)
         .bind(status.as_str())
         .bind(now_ms())
@@ -109,7 +113,10 @@ impl Store {
         match row {
             Some(row) => change_set_from(&row),
             None => {
-                self.change_set(task_id).await?;
+                if self.change_set(task_id).await?.status == ChangeStatus::Open {
+                    let message = "A newer task continues this work. Decide on that one.";
+                    return Err(conflict(message));
+                }
                 Err(conflict("The change was decided already."))
             }
         }

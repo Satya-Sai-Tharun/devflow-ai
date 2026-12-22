@@ -114,7 +114,7 @@ fn task_from(row: &SqliteRow) -> Result<Task, Error> {
     })
 }
 
-async fn read(db: &mut SqliteConnection, id: &str) -> Result<Task, Error> {
+pub(super) async fn read(db: &mut SqliteConnection, id: &str) -> Result<Task, Error> {
     let row = sqlx::query("SELECT * FROM tasks WHERE id = ?")
         .bind(id)
         .fetch_optional(db)
@@ -182,64 +182,69 @@ pub(crate) async fn transition(
     read(tx, task).await
 }
 
+/// A new `queued` task with its first event, and its id.
+pub(super) async fn insert(tx: &mut SqliteConnection, new: NewTask) -> Result<String, Error> {
+    let title = title(&new.prompt)
+        .filter(|_| new.prompt.chars().count() <= PROMPT_CHARS)
+        .ok_or_else(|| invalid("prompt", "Write a prompt of 1 to 20,000 characters."))?;
+    if new.token_limit <= 0 {
+        return Err(invalid("token_limit", "The token limit must be above 0."));
+    }
+    if new.cost_limit_microusd.is_some_and(|limit| limit <= 0) {
+        let message = "The cost limit must be above 0.";
+        return Err(invalid("cost_limit_microusd", message));
+    }
+
+    let id = new_id();
+    sqlx::query(
+        "INSERT INTO tasks (id, project_id, parent_id, title, prompt, provider_id, model,
+                            token_limit, cost_limit_microusd, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, nullif(?6, ''), ?7, ?8, ?9, ?10, ?10)",
+    )
+    .bind(&id)
+    .bind(new.project_id)
+    .bind(new.parent_id)
+    .bind(title)
+    .bind(new.prompt)
+    .bind(new.provider_id)
+    .bind(new.model)
+    .bind(new.token_limit)
+    .bind(new.cost_limit_microusd)
+    .bind(now_ms())
+    .execute(&mut *tx)
+    .await
+    .map_err(|error| {
+        let missing = error
+            .as_database_error()
+            .is_some_and(|e| e.is_foreign_key_violation());
+        if missing {
+            not_found("project, provider or parent task")
+        } else {
+            failed(error)
+        }
+    })?;
+    let created = EventKind::StatusChanged {
+        from: None,
+        to: State::Queued,
+        reason: None,
+    };
+    append(tx, &id, Actor::User, created).await?;
+    Ok(id)
+}
+
 impl Store {
     /// Stores a new task as `queued`, with its first event.
     pub async fn create_task(&self, new: NewTask) -> Result<Task, Error> {
-        let title = title(&new.prompt)
-            .filter(|_| new.prompt.chars().count() <= PROMPT_CHARS)
-            .ok_or_else(|| invalid("prompt", "Write a prompt of 1 to 20,000 characters."))?;
-        if new.token_limit <= 0 {
-            return Err(invalid("token_limit", "The token limit must be above 0."));
-        }
-        if new.cost_limit_microusd.is_some_and(|limit| limit <= 0) {
-            let message = "The cost limit must be above 0.";
-            return Err(invalid("cost_limit_microusd", message));
-        }
-
-        let id = new_id();
         let mut tx = self
             .pool
             .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(failed)?;
-        sqlx::query(
-            "INSERT INTO tasks (id, project_id, parent_id, title, prompt, provider_id, model,
-                                token_limit, cost_limit_microusd, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)",
-        )
-        .bind(&id)
-        .bind(new.project_id)
-        .bind(new.parent_id)
-        .bind(title)
-        .bind(new.prompt)
-        .bind(new.provider_id)
-        .bind(new.model)
-        .bind(new.token_limit)
-        .bind(new.cost_limit_microusd)
-        .bind(now_ms())
-        .execute(&mut *tx)
-        .await
-        .map_err(|error| {
-            let missing = error
-                .as_database_error()
-                .is_some_and(|e| e.is_foreign_key_violation());
-            if missing {
-                not_found("project, provider or parent task")
-            } else {
-                failed(error)
-            }
-        })?;
-        let created = EventKind::StatusChanged {
-            from: None,
-            to: State::Queued,
-            reason: None,
-        };
-        append(&mut tx, &id, Actor::User, created).await?;
+        let id = insert(&mut tx, new).await?;
         let task = read(&mut tx, &id).await?;
         tx.commit().await.map_err(failed)?;
         Ok(task)
     }
-
     pub async fn task(&self, id: &str) -> Result<Task, Error> {
         let mut db = self.pool.acquire().await.map_err(failed)?;
         read(&mut db, id).await

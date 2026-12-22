@@ -54,7 +54,7 @@ async fn check_held(tx: &mut SqliteConnection, claim: &Claim) -> Result<(), Erro
         .ok_or_else(|| conflict("Another DevFlow process is working on this task."))
 }
 
-async fn insert_message(
+pub(super) async fn insert_message(
     tx: &mut SqliteConnection,
     task: &str,
     role: Role,
@@ -73,6 +73,16 @@ async fn insert_message(
     .fetch_one(tx)
     .await
     .map_err(failed)
+}
+
+/// What is saved along with a reply.
+#[derive(Clone, Copy)]
+pub(crate) enum After<'a> {
+    Nothing,
+    /// The calls are not run, and this is their result.
+    NotRun(&'a str),
+    /// A message to the model.
+    Say(&'a str),
 }
 
 impl Store {
@@ -177,7 +187,14 @@ impl Store {
     }
 
     /// The model's message with a row for each tool call, all or nothing.
-    pub(crate) async fn append_reply(&self, claim: &Claim, content: &[Block]) -> Result<(), Error> {
+    /// `after` is what follows from how the reply stopped: in the same step, so
+    /// that a kill cannot leave the reply looking like a whole one.
+    pub(crate) async fn append_reply(
+        &self,
+        claim: &Claim,
+        content: &[Block],
+        after: After<'_>,
+    ) -> Result<(), Error> {
         let task = &claim.task.id;
         let mut tx = self.held_by(claim).await?;
         let seq = insert_message(&mut tx, task, Role::Assistant, content).await?;
@@ -188,9 +205,16 @@ impl Store {
                     append(&mut tx, task, Actor::Agent, kind).await?;
                 }
                 Block::ToolUse { id, name, input } => {
+                    let not_run = match after {
+                        After::NotRun(why) => Some(why),
+                        _ => None,
+                    };
                     sqlx::query(
-                        "INSERT INTO tool_calls (id, task_id, message_seq, call_id, tool, args)
-                         VALUES (?, ?, ?, ?, ?, ?)",
+                        "INSERT INTO tool_calls
+                             (id, task_id, message_seq, call_id, tool, args, output, status,
+                              finished_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7,
+                             iif(?7 IS NULL, 'pending', 'failed'), iif(?7 IS NULL, NULL, ?8))",
                     )
                     .bind(new_id())
                     .bind(task)
@@ -198,12 +222,18 @@ impl Store {
                     .bind(id)
                     .bind(name)
                     .bind(input.to_string())
+                    .bind(not_run)
+                    .bind(now_ms())
                     .execute(&mut *tx)
                     .await
                     .map_err(failed)?;
                 }
                 _ => {}
             }
+        }
+        if let After::Say(text) = after {
+            let go_on = [Block::Text { text: text.into() }];
+            insert_message(&mut tx, task, Role::User, &go_on).await?;
         }
         tx.commit().await.map_err(failed)
     }
@@ -366,10 +396,12 @@ async fn used(conn: &mut SqliteConnection, task: &str) -> Result<Used, Error> {
     .await
     .map_err(failed)?;
     let turns: u32 = sqlx::query_scalar(
-        "SELECT count(*) FROM messages WHERE task_id = ?1 AND role = 'assistant' AND at >
-             coalesce((SELECT max(at) FROM task_events WHERE task_id = ?1
-                 AND kind = 'status_changed' AND actor = 'user'
-                 AND data ->> 'from' = 'blocked' AND data ->> 'to' = 'queued'), 0)",
+        // Messages copied from a task this one follows are older than it.
+        "SELECT count(*) FROM messages WHERE task_id = ?1 AND role = 'assistant' AND at >=
+             coalesce((SELECT max(at) + 1 FROM task_events WHERE task_id = ?1
+                     AND kind = 'status_changed' AND actor = 'user'
+                     AND data ->> 'from' = 'blocked' AND data ->> 'to' = 'queued'),
+                 (SELECT created_at FROM tasks WHERE id = ?1))",
     )
     .bind(task)
     .fetch_one(conn)

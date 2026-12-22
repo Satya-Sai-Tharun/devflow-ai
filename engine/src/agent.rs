@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use url::Url;
 
 use crate::checks::{Round, run_checks};
+use crate::die::die;
 use crate::error::{Error, ErrorCode};
 use crate::limits;
 use crate::paths::DataDir;
@@ -20,7 +21,7 @@ use crate::repo::changes;
 use crate::repo::worktree::{self, Worktree};
 use crate::runner::{Claim, Ending, ProviderSource, Work};
 use crate::secrets::{KEYCHAIN_WAIT, bounded_call};
-use crate::store::messages::{ModelCall, StoredCall};
+use crate::store::messages::{After, ModelCall, StoredCall};
 use crate::store::projects::Project;
 use crate::store::providers::Provider as Saved;
 use crate::store::{EventKind, Stage, Store};
@@ -308,11 +309,22 @@ impl Agent {
     /// Saves a reply before anything of it is run.
     async fn keep(&self, job: &mut Job<'_>, reply: Reply) -> Result<Option<Ending>, Error> {
         let claim = job.claim;
-        self.store.append_reply(claim, &reply.content).await?;
         let calls = reply
             .content
             .iter()
             .any(|block| matches!(block, Block::ToolUse { .. }));
+        let after = match reply.stop {
+            Stop::MaxTokens if calls => {
+                After::NotRun("Not run: your reply was cut off. Work in smaller steps.")
+            }
+            Stop::MaxTokens => After::Say("Continue from where you stopped."),
+            Stop::Refused => After::NotRun("Not run: the model refused."),
+            Stop::EndTurn | Stop::ToolUse => After::Nothing,
+        };
+        self.store
+            .append_reply(claim, &reply.content, after)
+            .await?;
+        die("reply_saved");
         let text = reply
             .content
             .iter()
@@ -321,35 +333,12 @@ impl Agent {
                 _ => None,
             })
             .collect::<String>();
-        match reply.stop {
-            // A refusal is the end: nothing is given back to repair.
-            Stop::Refused => {
-                return match self.complete(job, &text, false).await? {
-                    Completion::Ended(ending) => Ok(Some(ending)),
-                    Completion::Repair(_) => Err(Error::internal("A refusal cannot be repaired.")),
-                };
-            }
-            Stop::MaxTokens if calls => {
-                let (seq, _) = self
-                    .store
-                    .conversation(&claim.task.id)
-                    .await?
-                    .pop()
-                    .ok_or_else(|| Error::internal("The reply was not saved."))?;
-                for call in self.store.calls(&claim.task.id, seq).await? {
-                    let output = "Not run: your reply was cut off. Work in smaller steps.";
-                    self.store
-                        .finish_call(claim, &call, &call.tool, "failed", output, None)
-                        .await?;
-                }
-            }
-            Stop::MaxTokens => {
-                let go_on = Block::Text {
-                    text: "Continue from where you stopped.".into(),
-                };
-                self.store.append_message(claim, &[go_on]).await?;
-            }
-            Stop::EndTurn | Stop::ToolUse => {}
+        // A refusal is the end: nothing is given back to repair.
+        if reply.stop == Stop::Refused {
+            return match self.complete(job, &text, false).await? {
+                Completion::Ended(ending) => Ok(Some(ending)),
+                Completion::Repair(_) => Err(Error::internal("A refusal cannot be repaired.")),
+            };
         }
         Ok(None)
     }
@@ -386,14 +375,21 @@ impl Agent {
             if claim.cancel.is_cancelled() {
                 return Ok(Some(Ending::Cancelled));
             }
-            if call.status == "pending" {
+            // A command that was cut off is not run a second time: nobody knows what
+            // it did. Reading, searching and editing are.
+            let cut_off = call.status == "running";
+            let command = matches!(
+                crate::tools::parse(&call.tool, &call.args),
+                Ok(ToolCall::RunCommand { .. })
+            );
+            if call.status == "pending" || (cut_off && !command) {
                 match self.gate(job, call).await? {
                     Gate::Go => self.call(job, call).await?,
                     Gate::Answered => {}
                     Gate::Wait => return Ok(Some(Ending::Waiting)),
                     Gate::Cancelled => return Ok(Some(Ending::Cancelled)),
                 }
-            } else if call.status == "running" {
+            } else if cut_off {
                 let output = "The app stopped while this ran. Whether it took effect is unknown.";
                 self.store
                     .finish_call(claim, call, &call.tool, "unknown", output, None)
@@ -484,16 +480,22 @@ impl Agent {
         let parsed = crate::tools::parse(&call.tool, &call.args);
         let description = describe(parsed.as_ref().ok(), &call.tool);
         self.store.start_call(claim, call, &description).await?;
+        die("call_started");
         let (status, mut output, exit_code) = match parsed {
             Ok(ToolCall::RunCommand { command, timeout_s }) => {
-                self.command(job, &command, timeout_s).await?
+                let ran = self.command(job, &command, timeout_s).await?;
+                die("command_done");
+                ran
             }
             Ok(ToolCall::UpdatePlan { steps }) => {
                 let plan = EventKind::PlanUpdated { steps };
                 self.store.record_event(claim, plan).await?;
                 ("succeeded", "The plan is shown.".into(), None)
             }
-            parsed => match parsed.and_then(|tool| file_tool(&mut job.ws, tool)) {
+            parsed => match parsed
+                .and_then(|tool| file_tool(&mut job.ws, tool))
+                .inspect(|_| die("file_done"))
+            {
                 Ok(done) => {
                     let status = if done.is_error { "failed" } else { "succeeded" };
                     (status, shorten(&done.text, RESULT_CHARS), done.exit_code)
@@ -508,7 +510,9 @@ impl Agent {
         }
         self.store
             .finish_call(claim, call, &description, status, &output, exit_code)
-            .await
+            .await?;
+        die("result_saved");
+        Ok(())
     }
 
     /// Runs a command that `gate` let through.
@@ -600,6 +604,7 @@ impl Agent {
         // The change is kept, whatever the checks said.
         self.store.set_summary(claim, &summary).await?;
         changes::commit_all(&job.tree, &claim.task.title).await?;
+        die("committed");
         let changed = changes::summary(&job.tree).await?;
         if !changed.is_empty() {
             let files = changed.len() as u32;
