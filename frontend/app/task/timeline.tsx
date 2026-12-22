@@ -1,6 +1,6 @@
 import { StatusBadge } from "../../components/status-badge";
 import type { Change } from "../../lib/follow";
-import { statusOf } from "../../lib/tasks";
+import { statusOf } from "../../lib/old-tasks";
 import { clean } from "../../lib/text";
 import { shortTime } from "../../lib/time";
 

@@ -20,7 +20,7 @@ The window calls a Tauri command by name with one JSON object, sent as `input`, 
 | `remove_project` | `project_id` | |
 | `list_rules`, `delete_rule` | `project_id`, or `rule_id` | rules |
 | `create_task` | `project_id`, `prompt`, optional model and limits | task |
-| `list_tasks` | optional `project_id`, `before`, `limit` up to 100 | tasks, newest first |
+| `list_tasks` | optional `project_id`, `before`, `limit` up to 100 | tasks, newest first, each with its change set or `null` |
 | `get_task` | `task_id` | task, open approval, latest checks, change set, usage |
 | `get_diff` | `task_id`, optional `path` | list of files, or one file's hunks |
 | `cancel_task` | `task_id` | task |

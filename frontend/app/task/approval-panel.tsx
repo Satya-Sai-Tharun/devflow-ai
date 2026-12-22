@@ -5,7 +5,7 @@ import { AgentText } from "../../components/agent-text";
 import { StatusBadge } from "../../components/status-badge";
 import { actionBar } from "../../components/shared";
 import { expiry } from "../../lib/expiry";
-import { statusOf, type Approval } from "../../lib/tasks";
+import { statusOf, type Approval } from "../../lib/old-tasks";
 import { clean } from "../../lib/text";
 import { fullTime } from "../../lib/time";
 import { Button } from "../../components/ui/button";

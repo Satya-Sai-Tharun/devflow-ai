@@ -20,7 +20,7 @@ export type Commands = {
   list_rules: { input: T.ProjectId; output: T.CommandRule[] };
   delete_rule: { input: T.RuleId; output: null };
   create_task: { input: T.NewRequest; output: T.Task };
-  list_tasks: { input: T.ListTasks; output: T.Task[] };
+  list_tasks: { input: T.ListTasks; output: T.TaskRow[] };
   get_task: { input: T.TaskId; output: T.TaskView };
   get_diff: { input: T.GetDiff; output: T.FileDiff[] };
   cancel_task: { input: T.TaskId; output: T.Task };

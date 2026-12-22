@@ -173,6 +173,10 @@ async fn a_task_is_seen_with_what_belongs_to_it() {
 
     assert_eq!(view.change.unwrap().files_changed, 1);
     assert!(view.approval.is_none() && view.used.tokens > 0);
+    // The list says whether a finished change is applied yet.
+    let rows = w.engine.task_rows(None, None, 100).await.unwrap();
+    assert_eq!(rows[0].task.id, task.id);
+    assert_eq!(rows[0].change.as_ref().unwrap().files_changed, 1);
     let status = w.engine.status("9.9.9").await.unwrap();
     assert!(status.setup_done && status.data_bytes > 0 && status.git_version.is_some());
     // What the window gets for an event: its kind beside its number.

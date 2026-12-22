@@ -170,6 +170,12 @@ git_version: string | null,
  */
 setup_done: boolean, };
 
+export type TaskRow = { change: ChangeSet | null, id: string, project_id: string, parent_id: string | null, title: string, prompt: string, 
+/**
+ * `None` once the provider was deleted.
+ */
+provider_id: string | null, model: string, state: State, terminal_reason: TerminalReason | null, block_reason: BlockReason | null, stage: Stage | null, summary: string | null, base_commit: string | null, branch: string | null, worktree_path: string | null, token_limit: number, cost_limit_microusd: number | null, cancel_requested_at: number | null, runner_id: string | null, heartbeat_at: number | null, created_at: number, updated_at: number, started_at: number | null, finished_at: number | null, };
+
 export type TaskView = { task: Task, approval: Approval | null, 
 /**
  * Every round, oldest first.

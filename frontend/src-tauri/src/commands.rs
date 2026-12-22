@@ -120,10 +120,10 @@ async fn create_task(engine: App<'_>, input: NewRequest) -> Result<Task> {
 }
 
 #[tauri::command]
-async fn list_tasks(engine: App<'_>, input: ListTasks) -> Result<Vec<Task>> {
+async fn list_tasks(engine: App<'_>, input: ListTasks) -> Result<Vec<TaskRow>> {
     let (project, before) = (input.project_id.as_deref(), input.before.as_deref());
     let limit = input.limit.unwrap_or(100);
-    engine.store().tasks(project, before, limit).await
+    engine.task_rows(project, before, limit).await
 }
 
 #[tauri::command]

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Dialog, ErrorNote, Spinner } from "../../components/shared";
 import { AppSignIn, useInApp } from "../../components/app-sign-in";
 import { api, ApiFailure, asFailure } from "../../lib/api";
-import { PROMPT_LIMIT, promptLength } from "../../lib/tasks";
+import { PROMPT_LIMIT, promptLength } from "../../lib/old-tasks";
 import { Button } from "../../components/ui/button";
 import { Textarea } from "../../components/ui/textarea";
 import { Label } from "../../components/ui/label";
