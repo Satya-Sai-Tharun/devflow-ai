@@ -1,14 +1,14 @@
 # Active task
 
 ```text
-Task:       M6 6.5, issue #96
-Branch:     feature/96-data-and-diagnostics
-Goal:       data is shown and deleted on request; diagnostics hold no content
-Done:       M5B 5B.1 to 5B.4 (real task in a Docker container with qwen3:8b on Windows); LF fix (#94); 6.5
-Evidence:   on Windows: fmt, clippy -D warnings, test --workspace, typecheck, lint, vitest, build, Playwright, docs validator
-Not tested: Podman; the window by hand
+Task:       M6 6.1, issue #102
+Branch:     feature/102-evals
+Goal:       the agent is measured with hidden checks, within a cost limit
+Done:       M5B; 6.4; 6.5; 6.1 harness and 20 tasks
+Evidence:   on Windows: fmt, clippy -D warnings, test --workspace, evals/test_run.py (6), run.py --verify (20 of 20), docs validator
+Not tested: Podman; the window by hand; hosted models
 Blocked by: nothing
-Next:       6.4 contributor files; 6.1 to 6.3 need the owner (money, signing, product name, pass mark)
+Next:       first local result (evals/results); 6.2 release workflow without tagging; hosted runs, signing, names, pass mark are the owner's
 M5 CI:      passed on the three systems, run 51134400886
 Open:       M2 "Finished when" hand checks; issue #23; M5 checks by hand
 ```
@@ -21,8 +21,8 @@ Open:       M2 "Finished when" hand checks; issue #23; M5 checks by hand
 Task:       milestone and number
 Branch:
 Goal:       one sentence
-Done:       steps finished
-Evidence:   commands run and their results
+Done:       M5B; 6.4; 6.5; 6.1 harness and 20 tasks
+Evidence:   on Windows: fmt, clippy -D warnings, test --workspace, evals/test_run.py (6), run.py --verify (20 of 20), docs validator
 Not tested:
 Blocked by:
 Next:

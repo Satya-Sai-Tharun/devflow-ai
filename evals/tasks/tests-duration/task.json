@@ -1,0 +1,8 @@
+{
+  "language": "python",
+  "kind": "tests",
+  "prompt": "Write tests in test_duration.py for seconds(text) in duration.py, including what it refuses. Do not change duration.py.",
+  "check": "python -m unittest -q",
+  "hidden": "python -m unittest -q hidden_test",
+  "held_out": true
+}

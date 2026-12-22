@@ -1,0 +1,7 @@
+{
+  "language": "rust",
+  "kind": "feature",
+  "prompt": "Add two methods to Stack: peek, which returns the top item without removing it (None when empty), and len.",
+  "check": "cargo test --offline -q",
+  "hidden": "cargo test --offline -q --test hidden"
+}

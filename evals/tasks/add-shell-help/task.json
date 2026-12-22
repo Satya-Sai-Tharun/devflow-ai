@@ -1,0 +1,7 @@
+{
+  "language": "shell",
+  "kind": "feature",
+  "prompt": "Make greet.sh print a usage line that starts with 'Usage:' and exit 0 when given --help. Without a name it must print an error to stderr and exit 2.",
+  "check": "sh test.sh",
+  "hidden": "sh hidden.sh"
+}

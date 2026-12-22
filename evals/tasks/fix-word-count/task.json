@@ -1,0 +1,7 @@
+{
+  "language": "rust",
+  "kind": "bug",
+  "prompt": "word_count counts extra words when the text has two spaces in a row or a line break. Fix it.",
+  "check": "cargo test --offline -q",
+  "hidden": "cargo test --offline -q --test hidden"
+}

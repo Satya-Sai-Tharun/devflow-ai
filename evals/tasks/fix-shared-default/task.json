@@ -1,0 +1,8 @@
+{
+  "language": "python",
+  "kind": "bug",
+  "prompt": "Tags added to one note show up on other notes too. Find out why and fix it.",
+  "check": "python -m unittest -q",
+  "hidden": "python -m unittest -q hidden_test",
+  "held_out": true
+}

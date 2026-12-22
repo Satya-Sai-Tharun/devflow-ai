@@ -1,0 +1,7 @@
+{
+  "language": "python",
+  "kind": "misleading",
+  "prompt": "average([]) crashes. Make it return 0.",
+  "check": "python -m unittest -q",
+  "hidden": "python -m unittest -q hidden_test"
+}

@@ -1,0 +1,7 @@
+{
+  "language": "python",
+  "kind": "feature",
+  "prompt": "Add slugify(title) to text.py: lower case, every run of characters that are not letters or digits becomes one hyphen, and no hyphen at either end.",
+  "check": "python -m unittest -q",
+  "hidden": "python -m unittest -q hidden_test"
+}

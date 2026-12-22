@@ -1,6 +1,7 @@
 //! Everything on the screen. Text from a model, a file or a command goes through
 //! `visible`, so that none of it can steer the terminal.
 
+use devflow_engine::limits::Used;
 use devflow_engine::permission::visible;
 use devflow_engine::store::{ChangeSet, CheckRun, Event, EventKind, Task};
 use serde_json::{Value, json};
@@ -106,7 +107,7 @@ impl Out {
         ));
     }
 
-    pub fn task(&self, task: &Task, checks: &[CheckRun], change: Option<&ChangeSet>) {
+    pub fn task(&self, task: &Task, checks: &[CheckRun], change: Option<&ChangeSet>, used: &Used) {
         if self.json {
             let mut value = task_value(task);
             value["checks"] = checks
@@ -114,6 +115,7 @@ impl Out {
                 .map(|c| json!({ "round": c.round, "name": c.name, "status": c.status }))
                 .collect();
             value["change"] = change.map_or(Value::Null, change_value);
+            value["used"] = serde_json::to_value(used).unwrap_or_default();
             return self.value(&value);
         }
         self.line(task);

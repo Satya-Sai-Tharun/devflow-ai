@@ -53,6 +53,12 @@ jobs:
       # Only the Linux runner has a container runtime for Linux images.
       - if: runner.os == 'Linux'
         run: cargo test -p devflow-engine --locked --test container --test agent_container -- --include-ignored
+      # The harness that measures the agent, with the scripted model. Linux has every tool its tasks need.
+      - if: runner.os == 'Linux'
+        run: |
+          cargo build -p devflow-cli --locked --features devflow-engine/fake-provider
+          python3 evals/test_run.py
+          python3 evals/run.py --verify
 
   security:
     runs-on: ubuntu-latest

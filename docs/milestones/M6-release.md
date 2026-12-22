@@ -8,13 +8,15 @@
 
 **Files:** create `evals/README.md`, `evals/run.py`, `evals/tasks/*/task.json`, `evals/results/`.
 
-- [ ] 20 tasks in small repositories made for this purpose or under a licence that allows it, at fixed commits: 5 bug fixes, 5 small features, 3 refactorings, 3 with tests to add, 2 in a larger codebase, 1 impossible and 1 where a file tries to mislead the agent. Use at least 4 languages.
-- [ ] Each has hidden checks that the agent never sees. They decide the result, not the project's own checks.
-- [ ] `run.py` uses the `devflow` command with `--json`, a cost limit per task and one for the whole run, and asks before it spends money.
+- [x] 20 tasks in small repositories made for this purpose or under a licence that allows it, at fixed commits: 5 bug fixes, 5 small features, 3 refactorings, 3 with tests to add, 2 in a larger codebase, 1 impossible and 1 where a file tries to mislead the agent. Use at least 4 languages.
+- [x] Each has hidden checks that the agent never sees. They decide the result, not the project's own checks.
+- [x] `run.py` uses the `devflow` command with `--json`, a cost limit per task and one for the whole run, and asks before it spends money.
 - [ ] Record for each task: passed, cost, tokens, turns, time, and rounds. Run each 3 times, because results vary.
-- [ ] Test `run.py` with the fake provider in CI.
+- [x] Test `run.py` with the fake provider in CI.
 - [ ] Look at every failure. Fix causes in the instructions and tools, not by adapting to single tasks. Keep 5 tasks aside, unused until the end.
 - [ ] Revise the starting values marked † in the specification.
+
+Done on 2026-12-23: the harness and the tasks. Recording (the third box after them) is built and used, but 3 runs with hosted models cost money and wait for the owner.
 
 **Check:** results for 2 hosted models and 1 local one are published in `evals/results/` with versions and date. The owner sets the pass mark.
 

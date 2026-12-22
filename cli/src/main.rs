@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::Duration;
 
-use args::{Cli, Command, Commands, DataCommand, ProjectCommand, ProviderCommand};
+use args::{Approve, Cli, Command, Commands, DataCommand, ProjectCommand, ProviderCommand};
 use clap::Parser;
 use devflow_engine::app::NewRequest;
 use devflow_engine::error::{Error, ErrorCode};
@@ -120,7 +120,7 @@ async fn dispatch(app: &App, command: Command, out: &Out) -> Result<u8, Error> {
             approve,
         } => {
             let task = new_task(app, prompt, project, model, max_cost, out).await?;
-            follow(app, &task.id, &approve.yes_to, out).await
+            follow(app, &task.id, &approve, out).await
         }
         Command::Tasks { project } => {
             let project = match project {
@@ -154,7 +154,7 @@ async fn dispatch(app: &App, command: Command, out: &Out) -> Result<u8, Error> {
                 ..Continue::default()
             };
             let id = go_on(app, &task, prompt, change).await?;
-            follow(app, &id, &approve.yes_to, out).await
+            follow(app, &id, &approve, out).await
         }
         Command::Cancel { task } => {
             let task = app.store.find_task(&task).await?;
@@ -235,7 +235,7 @@ async fn go_on(
 }
 
 /// Runs the task here until it stops, asking about commands on the way.
-async fn follow(app: &App, id: &str, yes_to: &[String], out: &Out) -> Result<u8, Error> {
+async fn follow(app: &App, id: &str, approve: &Approve, out: &Out) -> Result<u8, Error> {
     let asking = Arc::new(AtomicBool::new(false));
     let stop = Arc::new(Notify::new());
     listen_for_stop(asking.clone(), stop.clone());
@@ -258,8 +258,11 @@ async fn follow(app: &App, id: &str, yes_to: &[String], out: &Out) -> Result<u8,
                     continue;
                 };
                 let shown = print::command(&approval.detail);
-                let decision = if yes_to.iter().any(|y| y.trim() == approval.detail) {
+                let named = approve.yes_to.iter().any(|y| y.trim() == approval.detail);
+                let decision = if named {
                     Some(Decision::AllowOnce)
+                } else if approve.decline_others {
+                    Some(Decision::Decline)
                 } else if ask::terminal() {
                     let project = app.store.project(&task.project_id).await?;
                     let place = match &project.container_image {
@@ -363,7 +366,8 @@ fn listen_for_stop(asking: Arc<AtomicBool>, stop: Arc<Notify>) {
 async fn report(app: &App, task: &Task, out: &Out) -> Result<(), Error> {
     let checks = app.store.check_runs(&task.id).await?;
     let change = app.engine.change_of(&task.id).await?;
-    out.task(task, &checks, change.as_ref());
+    let used = app.store.used(&task.id).await?;
+    out.task(task, &checks, change.as_ref(), &used);
     Ok(())
 }
 

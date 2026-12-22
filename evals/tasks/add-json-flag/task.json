@@ -1,0 +1,7 @@
+{
+  "language": "javascript",
+  "kind": "feature",
+  "prompt": "Add a --json flag to list.mjs that prints the items as one JSON array instead of lines. Say so in README.md.",
+  "check": "node --test",
+  "hidden": "node --test hidden.mjs"
+}
