@@ -1,14 +1,14 @@
 # Active task
 
 ```text
-Task:       M3, all of it (the owner, 2026-12-22); now 3.5, issue #39
-Branch:     feature/39-commands (on top of feature/37-search)
+Task:       M3, all of it (the owner, 2026-12-22); now 3.6, issue #41
+Branch:     feature/41-changes (on top of feature/39-commands)
 Goal:       the engine works in its own copy and brings the result back
-Done:       3.1 merged; 3.2 to 3.5 code, tests, documents
+Done:       3.1 merged; 3.2 to 3.6 code, tests, documents
 Evidence:   on Windows: fmt, clippy -D warnings, test --workspace, docs validator
 Not tested: Linux and macOS (CI runs at the end of M3)
 Blocked by: nothing
-Next:       3.6; the owner approves the merges
+Next:       reviews of 3.3, 3.5 and 3.6; the owner approves the merges; then CI for M3
 Open:       M2 "Finished when": ask by hand with Anthropic, one other hosted provider and Ollama, and the tests
             with the network off; recordings for four servers (issue #23)
             before M4: newer Claude models refuse a history that was edited while thinking blocks are kept,

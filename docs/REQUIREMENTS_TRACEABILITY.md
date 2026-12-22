@@ -21,7 +21,7 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 | R9 | Checks and repair | 4.4 | | Not started |
 | R10 | Live activity | 4.2, 5.5 | | Not started |
 | R11 | Diff review | 5.6 | | Not started |
-| R12 | Apply, keep, discard | 3.6, 5.6 | | Not started |
+| R12 | Apply, keep, discard | 3.6, 5.6 | `apply_writes_uncommitted_edits`, `keeping_leaves_the_branch_with_the_work`, `a_change_set_is_decided_once` | Partial: engine only |
 | R13 | Follow-up tasks | 4.6, 5.6 | | Not started |
 | R14 | Limits | 2.5, 4.5 | `cost_counts_each_kind_of_token`, `an_unknown_model_has_no_cost` | Partial: prices only; no limit is enforced yet |
 | R15 | Cancel | 3.5, 4.1 | | Not started |
@@ -35,7 +35,7 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 
 | ID | Tasks | Evidence | Status |
 |---|---|---|---|
-| S1 | 3.2, 3.6 | `creating_leaves_the_users_folder_unchanged` | Partial: Apply is 3.6 |
+| S1 | 3.2, 3.6 | `creating_leaves_the_users_folder_unchanged`, `apply_writes_uncommitted_edits`, `a_failure_in_the_middle_restores_everything` | Done in the engine |
 | S2 | 3.3 | `refused_paths`, `a_symlink_out_of_the_tree_is_refused` | Done for the file tools |
 | S3, S4, S5 | 4.3 | | Not started |
 | S6, S7, S8 | 1.4, 1.5, 2.4, 6.5 | `http_is_only_allowed_for_this_computer`, `changing_the_address_removes_the_key`, `deleting_a_provider_deletes_its_key`, `turning_the_key_off_removes_it`, `a_provider_changed_meanwhile_is_a_conflict`, `a_key_never_prints`, `a_missing_key_is_provider_auth`, `a_local_server_is_asked_directly`, `a_redirect_is_not_followed`, `an_echoed_key_is_not_repeated` | Partial: keys are sent only by the provider code; no task uses it yet |

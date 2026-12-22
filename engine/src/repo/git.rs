@@ -57,6 +57,8 @@ pub(crate) struct Git {
     folder: PathBuf,
     /// Empty, so that Git finds no hook.
     hooks: PathBuf,
+    /// Works with this index, not the folder's.
+    index: Option<PathBuf>,
 }
 
 impl Drop for Git {
@@ -75,7 +77,18 @@ impl Git {
         Ok(Self {
             folder: folder.into(),
             hooks,
+            index: None,
         })
+    }
+
+    /// Where a short-lived file can be. No name of a hook.
+    pub fn scratch(&self, name: &str) -> PathBuf {
+        self.hooks.join(name)
+    }
+
+    /// From now on `add` and the like leave the index of the folder alone.
+    pub fn use_own_index(&mut self) {
+        self.index = Some(self.scratch("index"));
     }
 
     /// `run` for arguments that are text.
@@ -106,6 +119,11 @@ impl Git {
         settings.push(("lfs.url".into(), "http://127.0.0.1:0/".into()));
         settings.push(("http.proxy".into(), String::new()));
         settings.push(("lfs.skipdownloaderrors".into(), "true".into()));
+        // Who commits in a task's copy, whatever the user has configured.
+        for who in ["user", "author", "committer"] {
+            settings.push((format!("{who}.name"), "DevFlow".into()));
+            settings.push((format!("{who}.email"), "devflow@localhost".into()));
+        }
         // Not `-c`, which would split a filter name that has `=` in it.
         command.env("GIT_CONFIG_COUNT", settings.len().to_string());
         for (n, (key, value)) in settings.iter().enumerate() {
@@ -113,6 +131,9 @@ impl Git {
             command.env(format!("GIT_CONFIG_VALUE_{n}"), value);
         }
         command.arg("-C").arg(&self.folder);
+        if let Some(index) = &self.index {
+            command.env("GIT_INDEX_FILE", index);
+        }
         let mut hooks = std::ffi::OsString::from("core.hooksPath=");
         hooks.push(&self.hooks);
         command.arg("-c").arg(hooks);
