@@ -135,6 +135,14 @@ impl Agent {
             ws,
         };
 
+        // Never on this computer in its place (ADR 0024). Goes with task 5B.2.
+        if job.project.container_image.is_some() {
+            let summary = "This project runs its commands in a container, which is not built yet. \
+                           Clear its image to run them on this computer.";
+            store.set_summary(claim, summary).await?;
+            return Ok(Ending::Blocked(BlockReason::SetupFailed));
+        }
+
         // Setup is done once the conversation has begun.
         if store.conversation(&task.id).await?.is_empty() {
             if let Some(ending) = self.set_up(&job).await? {

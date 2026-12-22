@@ -294,3 +294,26 @@ async fn a_provider_that_stays_away_blocks_the_task() {
 
     assert_eq!(task.block_reason, Some(BlockReason::ProviderUnavailable));
 }
+
+#[tokio::test]
+async fn an_image_never_falls_back_to_this_computer() {
+    let w = world(
+        &[("a.txt", "one\n")],
+        vec![finish("ok")],
+        Some("echo x>> ran.log"),
+    )
+    .await;
+    let mut project = w.project.clone();
+    project.container_image = Some("node:24".into());
+    w.store.save_project(project).await.unwrap();
+
+    let task = w.run().await;
+
+    assert_eq!(task.state, State::Blocked, "{:?}", task.summary);
+    assert!(w.fake.requests().is_empty());
+    assert!(
+        !Path::new(&task.worktree_path.unwrap())
+            .join("ran.log")
+            .exists()
+    );
+}

@@ -136,6 +136,7 @@ pub async fn world(files: &[(&str, &str)], script: Vec<Step>, setup: Option<&str
             provider_id: None,
             model: None,
             setup_command: setup.map(Into::into),
+            container_image: None,
             created_at: 0,
             last_opened_at: 0,
             checks: Vec::new(),

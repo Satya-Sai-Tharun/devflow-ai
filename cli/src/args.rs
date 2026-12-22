@@ -116,6 +116,9 @@ pub struct Commands {
     /// NAME=COMMAND, run to verify a task. Can be repeated.
     #[arg(long = "check", value_name = "NAME=COMMAND")]
     pub checks: Vec<String>,
+    /// The container image the commands are to run in. An empty one is none.
+    #[arg(long, value_name = "IMAGE")]
+    pub image: Option<String>,
     #[arg(long)]
     pub provider: Option<String>,
     #[arg(long)]

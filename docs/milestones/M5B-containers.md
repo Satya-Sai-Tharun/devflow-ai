@@ -13,8 +13,10 @@ Containers stay an option. Without one, DevFlow still works as [ADR 0021](../dec
 **Files:** a migration; `engine/src/store/projects.rs`, `engine/src/app.rs`, `engine/src/wire.rs`, `cli/`.
 
 **Tests first**
-- [ ] `the_image_is_saved_with_the_project`; `an_empty_image_means_no_container`.
-- [ ] `an_image_name_cannot_be_an_option`: a name that starts with `-` or holds a space is refused.
+- [x] `the_image_is_saved_with_the_project`; `an_empty_image_means_no_container`.
+- [x] `an_image_name_cannot_be_an_option`: a name that starts with `-` or holds a space is refused.
+
+Done on 2026-12-23. The command line sets it with `--image`. Until 5B.2, a task of a project with an image stops before anything runs (`an_image_never_falls_back_to_this_computer`).
 
 ## 5B.2 Running one command inside
 

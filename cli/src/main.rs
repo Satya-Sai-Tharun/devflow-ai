@@ -498,6 +498,9 @@ async fn set(app: &App, project: &mut Project, commands: Commands) -> Result<(),
     if let Some(setup) = commands.setup {
         project.setup_command = Some(setup).filter(|s| !s.trim().is_empty());
     }
+    if let Some(image) = commands.image {
+        project.container_image = Some(image);
+    }
     if !commands.checks.is_empty() {
         project.checks = commands
             .checks
@@ -554,6 +557,7 @@ async fn add(
         provider_id: None,
         model: None,
         setup_command: info.setup.filter(|_| save),
+        container_image: None,
         created_at: 0,
         last_opened_at: 0,
         checks: if save { info.checks } else { Vec::new() },
@@ -590,6 +594,9 @@ async fn project(app: &App, command: ProjectCommand, out: &Out) -> Result<u8, Er
                 out.say(format!("{}  {}", p.name, p.path.display()));
                 if let Some(setup) = &p.setup_command {
                     out.say(format!("  setup: {setup}"));
+                }
+                if let Some(image) = &p.container_image {
+                    out.say(format!("  image: {image}"));
                 }
                 for check in &p.checks {
                     out.say(format!("  check {}: {}", check.name, check.command));

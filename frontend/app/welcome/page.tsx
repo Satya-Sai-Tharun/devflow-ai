@@ -95,6 +95,7 @@ export default function Welcome() {
                     provider_id: provider.id,
                     model: null,
                     setup_command: setup,
+                    container_image: null,
                     created_at: 0,
                     last_opened_at: 0,
                     checks,

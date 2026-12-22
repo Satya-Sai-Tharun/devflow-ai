@@ -164,7 +164,7 @@ impl World {
         let provider = self.ok("save_provider", json!({ "provider": provider, "key": KEY }));
         let project = json!({
             "id": "", "name": "r", "path": self.repo.path(), "provider_id": null, "model": null,
-            "setup_command": null, "created_at": 0, "last_opened_at": 0, "checks": [],
+            "setup_command": null, "container_image": null, "created_at": 0, "last_opened_at": 0, "checks": [],
         });
         let project = self.ok("add_project", json!({ "project": project }));
         let id = |value: &Value| value["id"].as_str().unwrap().to_owned();
