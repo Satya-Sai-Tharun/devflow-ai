@@ -1,14 +1,14 @@
 # Active task
 
 ```text
-Task:       M6 6.1, issue #102
-Branch:     feature/102-evals
-Goal:       the agent is measured with hidden checks, within a cost limit
-Done:       M5B; 6.4; 6.5; 6.1 harness and 20 tasks
-Evidence:   on Windows: fmt, clippy -D warnings, test --workspace, evals/test_run.py (6), run.py --verify (20 of 20), docs validator
-Not tested: Podman; the window by hand; hosted models
+Task:       M6 6.2, issue #104
+Branch:     feature/104-release
+Goal:       a version tag builds a draft release
+Done:       M5B; 6.4; 6.5; 6.1 harness and first local result; 6.2 workflow
+Evidence:   on Windows: fmt, clippy -D warnings, test --workspace, typecheck, vitest, tools/release.test.mjs (5), docs validator; Windows and Linux installers built on GitHub
+Not tested: macOS installer; installing any of them; a tag; Podman; the window by hand; hosted models
 Blocked by: nothing
-Next:       first local result (evals/results); 6.2 release workflow without tagging; hosted runs, signing, names, pass mark are the owner's
+Next:       what the owner decides: signing, update key, product name, pass mark, hosted runs, promotion to main
 M5 CI:      passed on the three systems, run 51134400886
 Open:       M2 "Finished when" hand checks; issue #23; M5 checks by hand
 ```
