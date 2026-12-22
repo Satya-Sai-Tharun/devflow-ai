@@ -12,7 +12,7 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
 use uuid::Uuid;
 
-use crate::error::Error;
+use crate::error::{Error, ErrorCode};
 
 const LIMIT: Duration = Duration::from_secs(120);
 /// The most bytes kept of each of stdout and stderr.
@@ -25,6 +25,22 @@ pub(crate) struct GitError {
     pub stderr: String,
     /// There is no `git` to run.
     pub missing: bool,
+}
+
+impl From<GitError> for Error {
+    fn from(failure: GitError) -> Self {
+        if failure.missing {
+            return Error {
+                code: ErrorCode::GitMissing,
+                message: "Git is not installed.".into(),
+                detail: None,
+            };
+        }
+        Error {
+            detail: Some(failure.stderr),
+            ..Error::internal("Git failed.")
+        }
+    }
 }
 
 impl GitError {
@@ -62,6 +78,12 @@ impl Git {
         })
     }
 
+    /// `run` for arguments that are text.
+    pub async fn text(&self, args: &[&str]) -> Result<Vec<u8>, GitError> {
+        let args: Vec<&OsStr> = args.iter().map(OsStr::new).collect();
+        self.run(&args).await
+    }
+
     /// What Git printed, or why it failed.
     pub async fn run(&self, args: &[&OsStr]) -> Result<Vec<u8>, GitError> {
         // Read each time: a command of a task can write `.git/config`.
@@ -76,9 +98,17 @@ impl Git {
             ));
         }
         let mut command = command();
+        let mut settings = filters;
+        // Git LFS downloads with its own client, which `GIT_ALLOW_PROTOCOL` does not
+        // stop. Content that is not on this computer stays a pointer file.
+        // A port nothing can listen on. It has to be `http`: Git LFS takes other
+        // schemes for SSH and starts the program that does it.
+        settings.push(("lfs.url".into(), "http://127.0.0.1:0/".into()));
+        settings.push(("http.proxy".into(), String::new()));
+        settings.push(("lfs.skipdownloaderrors".into(), "true".into()));
         // Not `-c`, which would split a filter name that has `=` in it.
-        command.env("GIT_CONFIG_COUNT", filters.len().to_string());
-        for (n, (key, value)) in filters.iter().enumerate() {
+        command.env("GIT_CONFIG_COUNT", settings.len().to_string());
+        for (n, (key, value)) in settings.iter().enumerate() {
             command.env(format!("GIT_CONFIG_KEY_{n}"), key);
             command.env(format!("GIT_CONFIG_VALUE_{n}"), value);
         }

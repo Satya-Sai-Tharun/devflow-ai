@@ -1,6 +1,6 @@
 //! What a folder holds. Everything here only reads.
 
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -46,7 +46,7 @@ pub async fn inspect(path: &Path) -> Result<FolderInfo, Error> {
         ));
     }
     let repo = Git::new(&root)?;
-    if !owns_its_data(&repo, &root).await.map_err(broken)? {
+    if !owns_its_data(&repo, &root).await? {
         return Err(error(
             ErrorCode::NotARepository,
             "The repository keeps its history in a folder that does not point back to it.",
@@ -60,14 +60,13 @@ pub async fn inspect(path: &Path) -> Result<FolderInfo, Error> {
         Ok(name) => Some(String::from_utf8_lossy(&line(name)).into_owned()),
         // Code 1 with `-q`: `HEAD` is detached.
         Err(GitError { code: Some(1), .. }) => None,
-        Err(e) => return Err(broken(e)),
+        Err(e) => return Err(e.into()),
     };
     let status = git(
         &repo,
         &["status", "--porcelain", "-z", "--untracked-files=all"],
     )
-    .await
-    .map_err(broken)?;
+    .await?;
 
     let name = root.file_name().unwrap_or(root.as_os_str());
     let (setup, checks) = suggestions(&root);
@@ -120,8 +119,7 @@ async fn owns_its_data(repo: &Git, root: &Path) -> Result<bool, GitError> {
 }
 
 async fn git(repo: &Git, args: &[&str]) -> Result<Vec<u8>, GitError> {
-    let args: Vec<&OsStr> = args.iter().map(OsStr::new).collect();
-    repo.run(&args).await
+    repo.text(args).await
 }
 
 fn error(code: ErrorCode, message: &str) -> Error {
@@ -135,21 +133,11 @@ fn error(code: ErrorCode, message: &str) -> Error {
 /// Git ran and said no, which here means `code`.
 fn refused(failure: GitError, code: ErrorCode, message: &str) -> Error {
     if failure.missing || failure.code.is_none() {
-        return broken(failure);
+        return failure.into();
     }
     Error {
         detail: Some(failure.stderr),
         ..error(code, message)
-    }
-}
-
-fn broken(failure: GitError) -> Error {
-    if failure.missing {
-        return error(ErrorCode::GitMissing, "Git is not installed.");
-    }
-    Error {
-        detail: Some(failure.stderr),
-        ..Error::internal("Git failed.")
     }
 }
 
