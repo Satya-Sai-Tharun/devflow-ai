@@ -119,6 +119,8 @@ fn hidden_characters_are_refused_without_asking() {
         "a\u{3000}b",
         "a\u{feff}b",
         "a\u{e0041}b",
+        "a\u{16fe4}b",
+        "a\u{1d159}b",
         "",
         "   ",
     ] {

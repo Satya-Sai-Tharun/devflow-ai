@@ -251,7 +251,10 @@ impl Engine {
         };
         let most = self.store.settings().await?.max_running;
         while !self.stopping.is_cancelled() {
-            let Some(task) = self.store.claim_next(&self.id, only, most).await? else {
+            // Never one whose last run here has not ended: its ending would be
+            // recorded for the new one.
+            let ours = self.running();
+            let Some(task) = self.store.claim_next(&self.id, only, most, &ours).await? else {
                 break;
             };
             self.launch(task);

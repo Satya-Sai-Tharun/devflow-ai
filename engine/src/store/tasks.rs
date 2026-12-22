@@ -295,6 +295,7 @@ impl Store {
         runner: &str,
         only: Option<&str>,
         most: u32,
+        held: &[String],
     ) -> Result<Option<Task>, Error> {
         // One transaction, so that two processes cannot take one task.
         let mut tx = self.begin().await?;
@@ -304,13 +305,16 @@ impl Store {
         .fetch_one(&mut *tx)
         .await
         .map_err(failed)?;
+        let held = serde_json::json!(held).to_string();
         // One that an answer set running again, and that no runner holds yet.
         let waiting: Option<String> = sqlx::query_scalar(
             "SELECT id FROM tasks
              WHERE state = 'running' AND runner_id IS NULL AND (?1 IS NULL OR id = ?1)
+             AND id NOT IN (SELECT value FROM json_each(?2))
              ORDER BY updated_at, id LIMIT 1",
         )
         .bind(only)
+        .bind(&held)
         .fetch_optional(&mut *tx)
         .await
         .map_err(failed)?;
@@ -322,9 +326,11 @@ impl Store {
             None => {
                 let next: Option<String> = sqlx::query_scalar(
                     "SELECT id FROM tasks WHERE state = 'queued' AND (?1 IS NULL OR id = ?1)
+                     AND id NOT IN (SELECT value FROM json_each(?2))
                      ORDER BY created_at, id LIMIT 1",
                 )
                 .bind(only)
+                .bind(&held)
                 .fetch_optional(&mut *tx)
                 .await
                 .map_err(failed)?;
