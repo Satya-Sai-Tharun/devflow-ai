@@ -465,3 +465,10 @@ async fn a_silent_failure_still_says_something() {
     assert_eq!(content[0]["content"], "(no output)");
     assert_eq!(content[1]["content"], "");
 }
+
+/// Some compatible servers have no list: the user then types a model's name.
+#[tokio::test]
+async fn a_server_without_a_model_list_still_works() {
+    let (url, _) = serve(http("404 Not Found", "", "<html>no</html>")).await;
+    assert_eq!(client(url).models().await, Ok(Vec::new()));
+}
