@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Dialog } from "../../components/shared";
 import { StatusBadge } from "../../components/status-badge";
@@ -12,8 +13,12 @@ import type { ContinueTask, Decision, FollowEvent, Settings, Task, TaskView as S
 import { statusOf, whyStopped } from "../../lib/tasks";
 import { clean } from "../../lib/text";
 import { dollars, microusd } from "../settings/values";
+import { ActionBar, askForMore, discardQuestion, needsWarning } from "./action-bar";
 import { ActivityView, empty, next, type Activity } from "./activity";
 import { ApprovalPanel, decider, needsNotice } from "./approval-panel";
+import { Changes, diffVersion, followUpOf } from "./changes";
+import { Checks } from "./checks";
+import { Textarea } from "../../components/ui/textarea";
 
 type Limits = Omit<ContinueTask, "task_id">;
 
@@ -108,7 +113,18 @@ const spent = ({ tokens, cost_microusd }: Used) => {
   return `${tokens >= 1000 ? `${Math.round(tokens / 1000)}k` : tokens} tokens · ${money}`;
 };
 
+const TABS = ["activity", "changes", "checks"] as const;
+type Tab = (typeof TABS)[number];
+
 export function TaskView({ id }: { id: string }) {
+  const router = useRouter();
+  const [tab, setTab] = useState<Tab>("activity");
+  const [files, setFiles] = useState<number>();
+  const [next_task, setNextTask] = useState<string>();
+  const [refused, setRefused] = useState<{ code: string; message: string } | null>(null);
+  const [discarding, setDiscarding] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [more, setMore] = useState("");
   const [seen, setSeen] = useState<Seen>();
   const [activity, setActivity] = useState<Activity>(empty);
   const [project, setProject] = useState("");
@@ -176,6 +192,47 @@ export function TaskView({ id }: { id: string }) {
     void call("get_settings").then(setSettings, () => {});
   }, [projectId, providerId]);
 
+  const state = seen?.task.state;
+  useEffect(() => {
+    if (!projectId) return;
+    // A follow-up takes the work over, so the change here is no longer the one to decide.
+    void call("list_tasks", { project_id: projectId }).then((all) => setNextTask(followUpOf(all, id)), () => {});
+  }, [id, projectId, state]);
+
+  useEffect(() => {
+    // Links such as "See checks" and Ctrl or ⌘ with 1, 2 or 3 switch the tab.
+    const go = () => {
+      const wanted = TABS.find((name) => window.location.hash === `#${name}`);
+      if (wanted) setTab(wanted);
+    };
+    const keys = (event: KeyboardEvent) => {
+      const wanted = TABS[Number(event.key) - 1];
+      if (wanted && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        setTab(wanted);
+      }
+    };
+    window.addEventListener("hashchange", go);
+    window.addEventListener("keydown", keys);
+    return () => {
+      window.removeEventListener("hashchange", go);
+      window.removeEventListener("keydown", keys);
+    };
+  }, []);
+
+  /** Apply, keep or discard. A refusal is shown beside the buttons. */
+  const decideChange = (command: "apply_changes" | "keep_branch" | "discard_changes") => {
+    setRefused(null);
+    void act(async () => {
+      try {
+        await call(command, { task_id: id });
+      } catch (error) {
+        if (!(error instanceof EngineError)) throw error;
+        setRefused(error);
+      }
+    });
+  };
+
   async function act(work: () => Promise<unknown>) {
     setBusy(true);
     setProblem("");
@@ -208,7 +265,10 @@ export function TaskView({ id }: { id: string }) {
   };
 
   if (!seen) return <p role={problem ? "alert" : "status"}>{problem || "Loading…"}</p>;
-  const { task, approval, used } = seen;
+  const { task, approval, used, change, checks } = seen;
+  const warn = needsWarning(task, checks);
+  const count = change?.files_changed ?? files;
+  const version = diffVersion(activity, change?.status);
   const view = statusOf(task);
   const over = ["completed", "failed", "cancelled"].includes(task.state);
 
@@ -244,8 +304,116 @@ export function TaskView({ id }: { id: string }) {
         onContinue={(limits) => void act(() => call("continue_task", { task_id: id, ...limits }))}
         onCancel={() => setCancelling(true)}
       />
-      <ActivityView activity={activity} />
+      <div role="tablist" aria-label="Task" className="flex gap-1 border-b">
+        {TABS.map((name) => (
+          <button
+            key={name}
+            type="button"
+            role="tab"
+            aria-selected={tab === name}
+            className={`min-h-11 border-b-2 px-3 text-sm font-medium capitalize ${tab === name ? "border-brand-strong" : "border-transparent"}`}
+            onClick={() => setTab(name)}
+          >
+            {name}
+            {name === "changes" && count ? ` ${count}` : ""}
+            {name === "checks" && checks.length ? ` ${checks.length}` : ""}
+          </button>
+        ))}
+      </div>
+      {/* Kept while hidden, so that the scroll position stays. */}
+      <div role="tabpanel" hidden={tab !== "activity"}>
+        <ActivityView activity={activity} />
+      </div>
+      {tab === "changes" && (
+        <div role="tabpanel" id="changes">
+          {change?.status === "discarded" || change?.status === "branch_kept" ? (
+            <p className="text-muted-foreground">The copy of this task was removed.</p>
+          ) : (
+            <Changes taskId={id} version={version} onCount={setFiles} />
+          )}
+        </div>
+      )}
+      {tab === "checks" && (
+        <div role="tabpanel" id="checks">
+          <Checks checks={checks} />
+        </div>
+      )}
       <ApprovalPanel approval={approval} project={project} now={now} busy={busy} onDecide={choose} />
+      {next_task ? (
+        <p className="text-sm">
+          A follow-up continues this task:{" "}
+          <Link href={`/task/?id=${encodeURIComponent(next_task)}`} className="underline">
+            open it
+          </Link>
+        </p>
+      ) : (
+        <>
+          {change && over && (
+            <ActionBar
+              change={change}
+              project={project}
+              branch={task.branch}
+              warn={warn}
+              busy={busy}
+              problem={refused}
+              onApply={() => (warn ? setApplying(true) : decideChange("apply_changes"))}
+              onKeep={() => decideChange("keep_branch")}
+              onDiscard={() => setDiscarding(true)}
+            />
+          )}
+          {over && change?.status !== "discarded" && change?.status !== "branch_kept" && (
+            <form
+              id="ask"
+              className="space-y-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void act(async () => router.push(await askForMore(id, more)));
+              }}
+            >
+              <Label htmlFor="more">Ask for more</Label>
+              <Textarea id="more" rows={2} value={more} onChange={(event) => setMore(event.target.value)} />
+              <Button type="submit" variant="outline" disabled={busy || !more.trim()}>
+                Send
+              </Button>
+            </form>
+          )}
+        </>
+      )}
+      <Dialog open={applying} onClose={() => setApplying(false)} title="Apply although the checks did not pass?">
+        <p className="mt-2 text-sm">The change will be written into your folder as uncommitted edits. It may not work.</p>
+        <div className="mt-6 flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={() => setApplying(false)}>
+            Go back
+          </Button>
+          <Button
+            type="button"
+            onClick={() => {
+              setApplying(false);
+              decideChange("apply_changes");
+            }}
+          >
+            Apply anyway
+          </Button>
+        </div>
+      </Dialog>
+      <Dialog open={discarding} onClose={() => setDiscarding(false)} title="Discard this change?">
+        <p className="mt-2 text-sm">{discardQuestion(change?.files_changed ?? 0)}</p>
+        <div className="mt-6 flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={() => setDiscarding(false)}>
+            Keep it
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={() => {
+              setDiscarding(false);
+              decideChange("discard_changes");
+            }}
+          >
+            Discard
+          </Button>
+        </div>
+      </Dialog>
 
       <Dialog open={!!asking} onClose={() => setAsking(undefined)} title="Allow commands on your computer?">
         <p className="mt-2 text-sm">
