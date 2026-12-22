@@ -9,7 +9,7 @@
 [`docs/DOCUMENTATION_INDEX.md`](docs/DOCUMENTATION_INDEX.md) says which document owns each subject. You do not need to read all of them.
 
 ## Two designs in one repository
-`backend/`, `agent/`, `compose.yaml` and the present `cli/` and `frontend/` are version 0.2.0. They are frozen: do not extend or fix them unless a task says so. New work goes where the milestone task says. [M5](docs/milestones/M5-desktop.md) removes the old code.
+`backend/`, `agent/`, `compose.yaml` and the present `frontend/` are version 0.2.0. They are frozen: do not extend or fix them unless a task says so. New work goes where the milestone task says. [M5](docs/milestones/M5-desktop.md) removes the old code.
 
 Work that depends on a decision marked **Proposed** in [`docs/decisions/`](docs/decisions/README.md) does not start until the owner accepts it.
 

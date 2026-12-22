@@ -65,3 +65,11 @@ fn hides(c: char) -> bool {
             | '\u{feff}' | '\u{ffa0}' | '\u{fff0}'..='\u{fffb}' | '\u{1bca0}'..='\u{1bca3}'
             | '\u{16fe4}' | '\u{1d159}' | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}')
 }
+
+/// Text from a model, a file or a command, made safe to print: nothing in it can
+/// move the cursor, change colours or turn the direction of the line.
+pub fn visible(text: &str) -> String {
+    text.chars()
+        .filter(|c| matches!(c, '\n' | '\t') || *c == ' ' || !hides(*c))
+        .collect()
+}

@@ -4,7 +4,14 @@ An open-source app that does coding tasks in your repository, on your computer, 
 
 You describe a change. DevFlow works on a separate copy of your project, runs your tests, and shows you the diff. Your files stay as they are until you press Apply.
 
-> **Status: being rebuilt.** The app described here is designed but not built yet. The code on this branch is version 0.2.0, an earlier server-based design that cannot open your repository. Follow the work in [`PLAN.md`](PLAN.md).
+> **Status: being rebuilt.** The work towards 0.3.0 runs from a terminal: add a model, add a repository, run a task, read the diff and apply it ([how](docs/USER_GUIDE.md#from-the-terminal)). There is no window, no installer and no released build yet, so you build it from source. It has been tested with a scripted model and local test servers, not yet on real tasks with a hosted or local model. The old server-based code of version 0.2.0 is still in this repository until it is removed. Follow the work in [`PLAN.md`](PLAN.md).
+
+To try it, with [Git](https://git-scm.com) and [Rust](https://rustup.rs) installed (on Linux also `pkg-config` and the D-Bus development package):
+
+```sh
+cargo install --path cli --locked
+devflow --help
+```
 
 ## How it will work
 

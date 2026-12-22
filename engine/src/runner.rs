@@ -124,6 +124,7 @@ pub struct Engine {
 }
 
 /// An engine that gives its tasks to `work`.
+#[cfg(feature = "fake-provider")]
 pub async fn engine(
     options: EngineOptions,
     work: Arc<dyn Work>,

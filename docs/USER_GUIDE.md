@@ -90,16 +90,28 @@ Each task shows its tokens, and its cost when DevFlow knows the model's price. T
 
 ## From the terminal
 
+This part works today, from a build of the source (see the README). The window described above does not exist yet.
+
 ```text
-devflow provider add
+devflow provider add anthropic --model MODEL
 cd my-project
 devflow project add
 devflow run "Add a --json flag to export and test it"
-devflow show 3f2a --diff
-devflow apply 3f2a
+devflow show 9c41ab3e --diff
+devflow apply 9c41ab3e
 ```
 
-`devflow --help` lists everything. The app and the command share the same tasks.
+**Add a model.** The choices are `anthropic`, `openai`, `gemini`, `openrouter`, `ollama` and `lmstudio`. A key is asked for and not shown; it is never an argument. `devflow provider test NAME` lists the models the provider offers. Without `--model` here, name one with `devflow run --model`.
+
+**Add a repository.** `devflow project add` shows the commands it suggests and asks before saving them, because saved commands run without asking. In a script, `--accept` saves them. Set your own with `--setup "COMMAND"` and `--check NAME=COMMAND`, later also with `devflow project set`.
+
+**Run a task.** `devflow run` shows progress and stays until the task ends. When the agent wants to run a command you have not allowed, answer `y` (once), `a` (always), `n` (decline) or `s` (stop the task). Without a terminal it stops and tells you how to go on; `--yes-to "COMMAND"` allows exactly that command for this run. Ctrl+C pauses the task, a second Ctrl+C ends at once, and `devflow continue TASK` goes on.
+
+**Look and decide.** `devflow tasks` lists them, newest first. The short id at the start of each line is enough. `devflow show TASK --diff` prints the change. Then `apply`, `keep` (as a branch), `discard` (asks first; `--yes` in a script) or `continue TASK "what else"`. `devflow cancel TASK` stops a task and keeps what it changed.
+
+Exit codes: 0 completed with every check passed or none configured, 1 failed or cancelled, 2 wrong usage, 3 paused or waiting for you. `--json` prints one JSON object per line. Where there is no keychain, such as in CI, `DEVFLOW_API_KEY` supplies the key for that run only.
+
+`devflow --help` lists everything.
 
 ## Your data
 

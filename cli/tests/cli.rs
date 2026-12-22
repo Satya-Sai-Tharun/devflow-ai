@@ -1,379 +1,351 @@
-//! Runs the built `devflow` binary. The PostgreSQL tests serve the real router on an ephemeral
-//! port and need `DATABASE_URL` for a role that may create databases:
-//! `cargo test -- --include-ignored`
-use std::io::{Read, Write};
-use std::net::TcpListener;
+//! Runs the built `devflow` with a scripted model, a data folder of its own and
+//! a real repository.
+
+use std::io::Write;
+use std::path::Path;
 use std::process::{Command, Output, Stdio};
-use std::time::Duration;
 
-use devflow_api::{auth, http};
-use serde_json::Value;
-use sqlx::PgPool;
+use serde_json::{Value, json};
+use tempfile::TempDir;
 
-const PASSWORD: &str = "correct horse battery";
+struct World {
+    data: TempDir,
+    repo: TempDir,
+}
 
-fn devflow(url: &str, token: Option<&str>, stdin: &str, args: &[&str]) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_devflow"));
-    command
+fn git(folder: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(folder)
         .args(args)
-        .env("DEVFLOW_API_URL", url)
-        .env_remove("DEVFLOW_TOKEN")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    if let Some(token) = token {
-        command.env("DEVFLOW_TOKEN", token);
-    }
-    let mut child = command.spawn().unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(stdin.as_bytes())
+        .output()
         .unwrap();
-    child.wait_with_output().unwrap()
+    assert!(out.status.success(), "{args:?}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+fn call(name: &str, input: Value) -> Value {
+    json!({ "calls": [{ "name": name, "input": input }] })
+}
+
+fn write(path: &str) -> Value {
+    call("write_file", json!({ "path": path, "content": "x\n" }))
+}
+
+fn finish(summary: &str) -> Value {
+    call("finish", json!({ "summary": summary }))
+}
+
+fn run_command(command: &str) -> Value {
+    call("run_command", json!({ "command": command }))
 }
 
 fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
-fn json(output: &Output) -> Value {
-    assert!(output.status.success(), "{}", text(&output.stderr));
-    serde_json::from_slice(&output.stdout).unwrap()
+impl World {
+    /// A repository with one commit, a local provider and a project for it.
+    fn new(check: Option<&str>) -> Self {
+        let world = Self {
+            data: tempfile::tempdir().unwrap(),
+            repo: tempfile::tempdir().unwrap(),
+        };
+        let repo = world.repo.path();
+        git(repo, &["init", "-q"]);
+        git(repo, &["config", "user.name", "t"]);
+        git(repo, &["config", "user.email", "t@example.invalid"]);
+        std::fs::write(repo.join("a.txt"), "one\n").unwrap();
+        git(repo, &["add", "-A"]);
+        git(repo, &["commit", "-qm", "first"]);
+        world.ok(&["provider", "add", "ollama", "--model", "m"]);
+        match check {
+            Some(check) => world.ok(&["project", "add", "--check", &format!("t={check}")]),
+            None => world.ok(&["project", "add"]),
+        };
+        world
+    }
+
+    fn command(&self, args: &[&str], script: &[Value]) -> Command {
+        let path = self.data.path().join("script.json");
+        std::fs::write(&path, serde_json::to_string(script).unwrap()).unwrap();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_devflow"));
+        command
+            .args(args)
+            .current_dir(self.repo.path())
+            .env("DEVFLOW_DATA_DIR", self.data.path().join("data"))
+            .env("DEVFLOW_FAKE_SCRIPT", path)
+            .env_remove("DEVFLOW_API_KEY")
+            .stdin(Stdio::null());
+        command
+    }
+
+    fn run(&self, args: &[&str], script: &[Value]) -> Output {
+        self.command(args, script).output().unwrap()
+    }
+
+    fn ok(&self, args: &[&str]) -> String {
+        let out = self.run(args, &[]);
+        assert!(out.status.success(), "{args:?}: {}", text(&out.stderr));
+        text(&out.stdout)
+    }
+
+    /// The short id of the newest task.
+    fn last(&self) -> String {
+        let tasks = self.ok(&["tasks"]);
+        tasks.split_whitespace().next().unwrap().to_owned()
+    }
+
+    #[cfg(unix)]
+    fn state(&self) -> String {
+        let tasks = self.ok(&["--json", "tasks"]);
+        let task: Value = serde_json::from_str(tasks.lines().next().unwrap()).unwrap();
+        task["state"].as_str().unwrap().to_owned()
+    }
 }
 
-fn fails_with(output: &Output, code: &str) {
-    assert!(!output.status.success());
-    assert!(
-        text(&output.stderr).contains(code),
-        "{}",
-        text(&output.stderr)
-    );
+fn code(out: &Output) -> i32 {
+    out.status.code().unwrap()
 }
 
 #[test]
-fn a_missing_token_sends_nothing_and_a_dotenv_file_is_ignored() {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.set_nonblocking(true).unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let dir = std::env::temp_dir().join(format!("devflow-cli-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(
-        dir.join(".env"),
-        format!("DEVFLOW_TOKEN=dfp_{}\n", "0".repeat(64)),
-    )
-    .unwrap();
+fn run_completes_and_exits_0() {
+    let w = World::new(Some("exit 0"));
 
-    let output = Command::new(env!("CARGO_BIN_EXE_devflow"))
-        .arg("list")
-        .current_dir(&dir)
-        .env("DEVFLOW_API_URL", &url)
-        .env_remove("DEVFLOW_TOKEN")
+    let out = w.run(&["run", "Add b"], &[write("b.txt"), finish("Added b")]);
+
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    let said = text(&out.stdout);
+    assert!(
+        said.contains("Added b") && said.contains("completed_verified"),
+        "{said}"
+    );
+    assert!(!w.repo.path().join("b.txt").exists());
+}
+
+#[test]
+fn a_failed_task_exits_1() {
+    let w = World::new(Some("exit 1"));
+
+    let out = w.run(&["run", "x"], &[finish("1"), finish("2"), finish("3")]);
+
+    assert_eq!(code(&out), 1, "{}", text(&out.stdout));
+}
+
+#[test]
+fn wrong_usage_exits_2() {
+    let w = World::new(None);
+    for args in [
+        &["run"][..],
+        &["nonsense"],
+        &["run", "x", "--max-cost", "-1"],
+        &["provider", "add", "nobody"],
+    ] {
+        let out = w.run(args, &[]);
+        assert_eq!(code(&out), 2, "{args:?}: {}", text(&out.stderr));
+    }
+}
+
+#[test]
+fn a_paused_task_exits_3() {
+    let w = World::new(None);
+
+    let out = w.run(&["run", "x"], &[write("b.txt"), json!({ "error": true })]);
+
+    assert_eq!(code(&out), 3, "{}", text(&out.stderr));
+    assert!(text(&out.stderr).contains("devflow continue"));
+}
+
+#[test]
+fn without_a_terminal_an_approval_exits_3_and_says_how_to_continue() {
+    let w = World::new(None);
+
+    let out = w.run(&["run", "x"], &[run_command("echo hi> made.txt")]);
+
+    assert_eq!(code(&out), 3, "{}", text(&out.stderr));
+    let told = text(&out.stderr);
+    assert!(told.contains("echo hi> made.txt"), "{told}");
+    assert!(told.contains("devflow continue"), "{told}");
+
+    let id = w.last();
+    let out = w.run(
+        &["continue", &id, "--yes-to", "echo hi> made.txt"],
+        &[finish("done")],
+    );
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+}
+
+#[test]
+fn yes_to_allows_exactly_that_command_for_this_run_and_saves_no_rule() {
+    let w = World::new(None);
+    let script = [run_command("echo hi> made.txt"), finish("done")];
+    let other = w.run(&["run", "x", "--yes-to", "echo hi>made.txt"], &script);
+    assert_eq!(code(&other), 3);
+
+    let out = w.run(&["run", "x", "--yes-to", "echo hi> made.txt"], &script);
+
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    // The next run is asked again.
+    let again = w.run(&["run", "x"], &script);
+    assert_eq!(code(&again), 3);
+}
+
+#[test]
+fn json_prints_one_object_per_line() {
+    let w = World::new(Some("exit 0"));
+
+    let out = w.run(&["--json", "run", "x"], &[write("b.txt"), finish("done")]);
+
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    let lines: Vec<Value> = text(&out.stdout)
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap_or_else(|_| panic!("{line}")))
+        .collect();
+    assert!(lines.len() > 3);
+    let last = lines.last().unwrap();
+    assert_eq!(last["kind"], "task");
+    assert_eq!(last["terminal_reason"], "completed_verified");
+}
+
+#[test]
+fn the_key_is_read_from_the_input_and_never_taken_as_an_argument() {
+    let w = World::new(None);
+    let out = w.run(&["provider", "add", "openai", "--key", "sk-secret"], &[]);
+    assert_eq!(code(&out), 2);
+
+    let mut child = w
+        .command(&["provider", "add", "openai"], &[])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"sk-secret\n")
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    let printed = text(&out.stdout) + &text(&out.stderr);
+    assert!(!printed.contains("sk-secret"), "{printed}");
+}
+
+#[test]
+fn a_short_id_that_fits_two_tasks_is_refused() {
+    let w = World::new(None);
+    for _ in 0..2 {
+        w.run(&["run", "x"], &[finish("done")]);
+    }
+
+    // Both ids are of this time, so they begin alike.
+    let out = w.run(&["show", "0"], &[]);
+
+    assert_ne!(code(&out), 0);
+    let told = text(&out.stderr);
+    assert!(told.contains("More than one"), "{told}");
+}
+
+#[test]
+fn apply_and_discard_say_what_they_did_and_discard_asks_first() {
+    let w = World::new(None);
+    w.run(&["run", "Add b"], &[write("b.txt"), finish("done")]);
+    let first = w.last();
+    assert!(w.ok(&["show", &first, "--diff"]).contains("+x"));
+
+    let out = w.run(&["discard", &first], &[]);
+    assert_eq!(code(&out), 2, "{}", text(&out.stderr));
+
+    let said = w.ok(&["apply", &first]);
+    assert!(said.contains("Applied"), "{said}");
+    assert!(w.repo.path().join("b.txt").exists());
+
+    w.run(&["run", "Add c"], &[write("c.txt"), finish("done")]);
+    let second = w.last();
+    let said = w.ok(&["discard", &second, "--yes"]);
+    assert!(said.contains("Discarded"), "{said}");
+    assert!(!w.repo.path().join("c.txt").exists());
+}
+
+#[test]
+fn a_cancelled_task_keeps_what_it_changed() {
+    let w = World::new(None);
+    w.run(&["run", "x"], &[write("b.txt"), run_command("echo hi")]);
+    let id = w.last();
+
+    w.ok(&["cancel", &id]);
+    let said = w.ok(&["keep", &id]);
+
+    assert!(said.contains("devflow/"), "{said}");
+    assert!(git(w.repo.path(), &["branch", "--list", "devflow/*"]).contains("devflow/"));
+}
+
+#[test]
+fn text_from_the_model_cannot_control_the_terminal() {
+    let w = World::new(None);
+    let evil = "\u{1b}[2J\u{1b}]0;owned\u{7}hi\u{202e}there";
+    let script = [json!({ "text": evil, "calls": [
+        { "name": "finish", "input": { "summary": evil } }
+    ] })];
+
+    let out = w.run(&["run", "x"], &script);
+
+    let printed = text(&out.stdout) + &text(&out.stderr);
+    assert!(printed.contains("hi"), "{printed}");
+    assert!(
+        !printed.contains(['\u{1b}', '\u{7}', '\u{202e}']),
+        "{printed:?}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn ctrl_c_pauses_the_task() {
+    use std::io::Read;
+
+    let w = World::new(None);
+    let mut child = w
+        .command(&["run", "x"], &[json!({ "hang": true })])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // Until the model is being asked.
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    assert_eq!(w.state(), "running");
+
+    let sent = Command::new("kill")
+        .args(["-INT", &child.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(sent.success());
+
+    let status = child.wait().unwrap();
+    let mut told = String::new();
+    child
+        .stderr
+        .take()
+        .unwrap()
+        .read_to_string(&mut told)
+        .unwrap();
+    assert_eq!(status.code(), Some(3), "{told}");
+    assert!(told.contains("devflow continue"), "{told}");
+    assert_eq!(w.state(), "blocked");
+}
+
+#[test]
+fn a_key_from_the_environment_is_not_asked_for() {
+    let w = World::new(None);
+
+    let out = w
+        .command(&["provider", "add", "openai"], &[])
+        .env("DEVFLOW_API_KEY", "sk-from-ci")
         .output()
         .unwrap();
-    std::fs::remove_dir_all(&dir).unwrap();
 
-    fails_with(&output, "DEVFLOW_TOKEN");
-    assert!(listener.accept().is_err(), "a request was sent");
-}
-
-#[test]
-fn a_redirect_is_not_followed() {
-    let elsewhere = TcpListener::bind("127.0.0.1:0").unwrap();
-    elsewhere.set_nonblocking(true).unwrap();
-    let target = format!("http://{}/api/v1/tasks", elsewhere.local_addr().unwrap());
-    let server = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}", server.local_addr().unwrap());
-    // Not joined: a client that never connects must fail the test, not hang it.
-    std::thread::spawn(move || {
-        let (mut stream, _) = server.accept().unwrap();
-        let mut buffer = [0; 4096];
-        let _ = stream.read(&mut buffer).unwrap();
-        let reply = format!(
-            "HTTP/1.1 302 Found\r\nLocation: {target}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-        );
-        stream.write_all(reply.as_bytes()).unwrap();
-    });
-
-    let token = format!("dfp_{}", "0".repeat(64));
-    let output = devflow(&url, Some(&token), "", &["list"]);
-
-    fails_with(&output, "302");
-    assert!(elsewhere.accept().is_err(), "the redirect was followed");
-    assert!(!text(&output.stderr).contains(&token));
-}
-
-#[test]
-fn a_stream_that_drops_before_the_task_ends_fails() {
-    let server = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}", server.local_addr().unwrap());
-    // Not joined, as above.
-    std::thread::spawn(move || {
-        let (mut stream, _) = server.accept().unwrap();
-        let mut buffer = [0; 4096];
-        let _ = stream.read(&mut buffer).unwrap();
-        let reply = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n\
-            : keepalive\n\nid: 1\nevent: task.status_changed\ndata: {\"seq\":1}\n\n";
-        stream.write_all(reply.as_bytes()).unwrap();
-    });
-
-    let token = format!("dfp_{}", "0".repeat(64));
-    let (done, finished) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let id = format!("task_{}", "0".repeat(32));
-        let _ = done.send(devflow(&url, Some(&token), "", &["watch", &id]));
-    });
-    let output = finished
-        .recv_timeout(Duration::from_secs(30))
-        .expect("watch did not finish within 30 s");
-
-    assert_eq!(text(&output.stdout), "{\"seq\":1}\n");
-    fails_with(&output, "stream");
-}
-
-#[test]
-fn an_insecure_api_url_is_refused() {
-    let output = devflow("http://example.com", None, "", &["list"]);
-    fails_with(&output, "DEVFLOW_API_URL");
-}
-
-/// The command list is `'static`, so a returned ID is leaked for the life of the test.
-fn id_of(task: &Value) -> &'static str {
-    Box::leak(
-        task["task_id"]
-            .as_str()
-            .unwrap()
-            .to_owned()
-            .into_boxed_str(),
-    )
-}
-
-#[sqlx::test(migrator = "devflow_api::db::MIGRATOR")]
-#[ignore = "needs PostgreSQL"]
-async fn the_cli_drives_the_api(pool: PgPool) {
-    auth::create_user(&pool, "alice", PASSWORD).await.unwrap();
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let db = pool.clone();
-    tokio::spawn(async move { axum::serve(listener, http::router(pool)).await });
-    // The server runs on this runtime, so the blocking child process waits elsewhere.
-    let run = |token: Option<String>, stdin: &'static str, args: Vec<&'static str>| {
-        let url = url.clone();
-        tokio::task::spawn_blocking(move || devflow(&url, token.as_deref(), stdin, &args))
-    };
-
-    let wrong = run(None, "wrong password\n", vec!["login", "alice"]);
-    fails_with(&wrong.await.unwrap(), "unauthenticated");
-
-    let login = run(None, "correct horse battery\n", vec!["login", "alice"]);
-    let login = login.await.unwrap();
-    assert!(login.status.success(), "{}", text(&login.stderr));
-    let stdout = text(&login.stdout);
-    let token = stdout.trim_end().to_owned();
-    assert_eq!(stdout, format!("{token}\n"));
-    assert!(token.starts_with("dfp_") && token.len() == 68);
-    let stderr = text(&login.stderr);
-    assert!(stderr.contains("token_") && stderr.contains("write") && !stderr.contains(&token));
-    let mut words = stderr.split_whitespace();
-    words.find(|word| *word == "token_id").unwrap();
-    let token_id = words.next().unwrap().to_owned();
-    let open: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions WHERE revoked_at IS NULL")
-        .fetch_one(&db)
-        .await
-        .unwrap();
-    assert_eq!(open, 0, "login left its session open");
-    let auth = || Some(token.clone());
-
-    let submitted = json(&run(auth(), "", vec!["submit", "hello"]).await.unwrap());
-    assert_eq!(submitted["status"], "queued");
-    let task_id = submitted["task_id"].as_str().unwrap().to_owned();
-    let first = json(
-        &run(auth(), "", vec!["submit", "again", "--key", "k1"])
-            .await
-            .unwrap(),
-    );
-    let replay = json(
-        &run(auth(), "", vec!["submit", "again", "--key", "k1"])
-            .await
-            .unwrap(),
-    );
-    assert_eq!(first["task_id"], replay["task_id"]);
-    let reused = run(auth(), "", vec!["submit", "different", "--key", "k1"])
-        .await
-        .unwrap();
-    fails_with(&reused, "conflict_idempotency_key_reuse");
-    assert!(text(&reused.stderr).contains("k1"));
-
-    let file = std::env::temp_dir().join(format!("devflow-check-{}.py", std::process::id()));
-    std::fs::write(&file, "assert answer\n").unwrap();
-    let file: &'static str = Box::leak(file.to_str().unwrap().to_owned().into_boxed_str());
-    let checked = json(
-        &run(auth(), "", vec!["submit", "with a check", "--check", file])
-            .await
-            .unwrap(),
-    );
-    let shown = json(&run(auth(), "", vec!["get", id_of(&checked)]).await.unwrap());
-    assert_eq!(shown["check"], "assert answer\n");
-    std::fs::remove_file(file).unwrap();
-    let gone = run(auth(), "", vec!["submit", "x", "--check", file])
-        .await
-        .unwrap();
-    fails_with(&gone, "cannot read the file");
-
-    // No worker runs here, so the failure is written directly.
-    let lost = id_of(&first);
-    sqlx::query(
-        "UPDATE tasks SET state = 'failed', terminal_reason = 'approval_rejected', \
-         finished_at = now() WHERE description = 'again'",
-    )
-    .execute(&db)
-    .await
-    .unwrap();
-    let retried = json(
-        &run(auth(), "", vec!["retry", lost, "--key", "r1"])
-            .await
-            .unwrap(),
-    );
-    assert_eq!(retried["status"], "queued");
-    assert_eq!(retried["retry_of"], lost);
-    let early = run(auth(), "", vec!["retry", id_of(&retried)])
-        .await
-        .unwrap();
-    fails_with(&early, "conflict_invalid_transition");
-
-    // A gate, as the worker would open it.
-    let paused = json(&run(auth(), "", vec!["submit", "gated"]).await.unwrap());
-    let gate: String = sqlx::query_scalar(
-        "WITH t AS (UPDATE tasks SET state = 'needs_approval', started_at = now() \
-             WHERE description = 'gated' RETURNING id) \
-         INSERT INTO approvals (public_id, task_id, requested_action, requested_scope, \
-             requested_by_type, expires_at) \
-         SELECT gen_random_uuid(), id, 'Apply patch', '\"tool:repository.write\"', 'worker', \
-             now() + interval '1 hour' FROM t \
-         RETURNING 'appr_' || replace(public_id::text, '-', '')",
-    )
-    .fetch_one(&db)
-    .await
-    .unwrap();
-    let gate: &'static str = Box::leak(gate.into_boxed_str());
-    let approved = json(
-        &run(auth(), "", vec!["approve", id_of(&paused), gate])
-            .await
-            .unwrap(),
-    );
-    assert_eq!(approved["status"], "running");
-    assert_eq!(approved["approval"]["decision"], "approve");
-
-    let listed = json(&run(auth(), "", vec!["list"]).await.unwrap());
-    assert!(
-        listed["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|t| t["task_id"] == task_id.as_str())
-    );
-    let id: &'static str = Box::leak(task_id.clone().into_boxed_str());
-    let got = json(&run(auth(), "", vec!["get", id]).await.unwrap());
-    assert_eq!(got["task_id"], task_id.as_str());
-
-    let unknown = format!("appr_{}", "0".repeat(32));
-    let unknown: &'static str = Box::leak(unknown.into_boxed_str());
-    let rejected = run(auth(), "", vec!["reject", id, unknown, "--reason", "no"]);
-    fails_with(&rejected.await.unwrap(), "conflict_approval_not_pending");
-
-    let cancelled = json(
-        &run(auth(), "", vec!["cancel", id, "--reason", "stop"])
-            .await
-            .unwrap(),
-    );
-    assert_eq!(cancelled["cancellation"]["requested"], true);
-
-    // The task is cancelled now, so the server replays its events and closes.
-    let watch = run(auth(), "", vec!["watch", id]);
-    let watched = tokio::time::timeout(Duration::from_secs(30), watch)
-        .await
-        .expect("watch did not finish within 30 s")
-        .unwrap();
-    assert!(watched.status.success(), "{}", text(&watched.stderr));
-    let lines: Vec<Value> = text(&watched.stdout)
-        .lines()
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect();
-    assert_eq!(lines[0]["event"], "task.snapshot");
-    assert_eq!(lines[0]["status"], "cancelled");
-    let seqs: Vec<i64> = lines[1..]
-        .iter()
-        .map(|e| e["seq"].as_i64().unwrap())
-        .collect();
-    assert_eq!(seqs, [1, 2, 3, 4]);
-    assert_eq!(lines[4]["event"], "task.cancelled");
-
-    // Once retention has taken its events, the terminal snapshot alone ends the watch.
-    sqlx::query("UPDATE tasks SET finished_at = now() - interval '100 days' WHERE is_terminal")
-        .execute(&db)
-        .await
-        .unwrap();
-    let windows = devflow_api::retention::Windows::default();
-    devflow_api::retention::prune(&db, &windows, true, 100)
-        .await
-        .unwrap();
-    let watch = run(auth(), "", vec!["watch", id]);
-    let watched = tokio::time::timeout(Duration::from_secs(30), watch)
-        .await
-        .expect("watch did not finish within 30 s")
-        .unwrap();
-    assert!(watched.status.success(), "{}", text(&watched.stderr));
-    assert_eq!(text(&watched.stdout).lines().count(), 1);
-    let nobody = format!("task_{}", "0".repeat(32));
-    let nobody: &'static str = Box::leak(nobody.into_boxed_str());
-    let missing = run(auth(), "", vec!["watch", nobody]);
-    fails_with(&missing.await.unwrap(), "not_found");
-
-    let token_id: &'static str = Box::leak(token_id.into_boxed_str());
-    let revoked = run(auth(), "", vec!["revoke", token_id]).await.unwrap();
-    assert!(revoked.status.success(), "{}", text(&revoked.stderr));
-    fails_with(
-        &run(auth(), "", vec!["list"]).await.unwrap(),
-        "unauthenticated",
-    );
-}
-
-#[test]
-fn watch_reconnects_from_the_last_event_when_the_server_expires_the_stream() {
-    let server = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}", server.local_addr().unwrap());
-    let (seen, requests) = std::sync::mpsc::channel();
-    // Not joined, as above.
-    std::thread::spawn(move || {
-        for events in [
-            "id: 1\nevent: task.status_changed\ndata: {\"seq\":1}\n\n\
-             event: task.stream_error\ndata: {\"code\":\"stream_expired\"}\n\n",
-            "id: 2\nevent: task.completed\ndata: {\"seq\":2}\n\n",
-        ] {
-            let (mut stream, _) = server.accept().unwrap();
-            let mut buffer = [0; 4096];
-            let read = stream.read(&mut buffer).unwrap();
-            seen.send(text(&buffer[..read]).to_lowercase()).unwrap();
-            let head =
-                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
-            stream
-                .write_all(format!("{head}{events}").as_bytes())
-                .unwrap();
-        }
-    });
-
-    let token = format!("dfp_{}", "0".repeat(64));
-    let (done, finished) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let id = format!("task_{}", "0".repeat(32));
-        let _ = done.send(devflow(&url, Some(&token), "", &["watch", &id]));
-    });
-    let output = finished
-        .recv_timeout(Duration::from_secs(30))
-        .expect("watch did not finish within 30 s");
-
-    assert!(output.status.success(), "{}", text(&output.stderr));
-    assert!(!requests.recv().unwrap().contains("last-event-id"));
-    assert!(requests.recv().unwrap().contains("last-event-id: 1\r\n"));
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    let printed = text(&out.stdout) + &text(&out.stderr);
+    assert!(!printed.contains("sk-from-ci"), "{printed}");
 }

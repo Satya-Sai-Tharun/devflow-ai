@@ -7,6 +7,8 @@ use super::providers::{conflict, failed, invalid, not_found};
 use super::{Store, now_ms};
 use crate::error::Error;
 
+const NEWER: &str = "A newer task continues this work. Decide on that one.";
+
 words!(ChangeStatus {
     Open = "open",
     Applied = "applied",
@@ -84,6 +86,40 @@ impl Store {
         change_set_from(&row)
     }
 
+    /// Refuses a change that was decided, or that a newer task goes on from.
+    pub(crate) async fn decidable(&self, task_id: &str, status: ChangeStatus) -> Result<(), Error> {
+        if status != ChangeStatus::Open {
+            return Err(conflict("The change was decided already."));
+        }
+        let newer: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM tasks t JOIN tasks n
+                 ON n.worktree_path = t.worktree_path AND n.rowid > t.rowid WHERE t.id = ?)",
+        )
+        .bind(task_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(failed)?;
+        if newer {
+            return Err(conflict(NEWER));
+        }
+        Ok(())
+    }
+
+    /// The change is in the user's folder now.
+    pub(crate) async fn record_applied(&self, task_id: &str) -> Result<ChangeSet, Error> {
+        let row = sqlx::query(
+            "UPDATE change_sets SET status = 'applied', decided_at = ?2
+             WHERE task_id = ?1 AND status = 'open' RETURNING *",
+        )
+        .bind(task_id)
+        .bind(now_ms())
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(failed)?
+        .ok_or_else(|| conflict("The change was decided already."))?;
+        change_set_from(&row)
+    }
+
     /// Applied, kept or discarded: once.
     pub async fn decide_change_set(
         &self,
@@ -114,8 +150,7 @@ impl Store {
             Some(row) => change_set_from(&row),
             None => {
                 if self.change_set(task_id).await?.status == ChangeStatus::Open {
-                    let message = "A newer task continues this work. Decide on that one.";
-                    return Err(conflict(message));
+                    return Err(conflict(NEWER));
                 }
                 Err(conflict("The change was decided already."))
             }

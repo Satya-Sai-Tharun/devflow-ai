@@ -1,537 +1,644 @@
-//! `devflow`: a client of the DevFlow API. It only speaks HTTP and holds no business logic.
-//! Configuration comes from the process environment only. No file is written, and the only files
-//! read are the ones `upload` and `submit --check` name.
-use std::io::{BufRead, BufReader, IsTerminal, Read};
-use std::net::IpAddr;
+//! `devflow`: the engine on the command line. It holds no rules of its own: it
+//! reads what was typed, asks the engine and prints.
+
+mod args;
+mod ask;
+mod print;
+
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::Duration;
 
-use serde_json::{Value, json};
-use ureq::http::{Request, Uri, header};
+use args::{Cli, Command, Commands, ProjectCommand, ProviderCommand};
+use clap::Parser;
+use devflow_engine::error::{Error, ErrorCode};
+use devflow_engine::paths::DataDir;
+use devflow_engine::provider::presets::{build, presets};
+use devflow_engine::repo::inspect;
+use devflow_engine::secrets::{ApiKey, KeyStore};
+use devflow_engine::store::projects::{Check, Project};
+use devflow_engine::store::providers::{Provider, check_base_url};
+use devflow_engine::store::{NewTask, Store, Task};
+use devflow_engine::task::State;
+use devflow_engine::{Continue, Decision, Engine, EngineOptions, Scope};
+use print::{Out, short};
+use tokio::sync::Notify;
 
-const USAGE: &str = "usage:
-  devflow login USERNAME [--scope read|write] [--days N]
-  devflow submit PROMPT [--check FILE.py] [--key KEY]
-  devflow list
-  devflow get TASK_ID
-  devflow watch TASK_ID
-  devflow cancel TASK_ID [--reason TEXT]
-  devflow retry TASK_ID [--key KEY]
-  devflow approve|reject TASK_ID APPROVAL_ID [--reason TEXT]
-  devflow revoke TOKEN_ID
-  devflow files
-  devflow upload PATH [--name NAME]
-  devflow remove-file FILE_ID
-environment: DEVFLOW_TOKEN (from login), DEVFLOW_API_URL (default http://127.0.0.1:8000)";
+/// A check that is added without a limit of its own.
+const CHECK_SECONDS: u32 = 600;
 
-fn main() -> ExitCode {
-    match run(std::env::args().skip(1).collect()) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(message) => {
-            eprintln!("devflow: {message}");
-            ExitCode::FAILURE
+#[tokio::main]
+async fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let out = Out { json: cli.json };
+    match run(cli.command, &out).await {
+        Ok(code) => ExitCode::from(code),
+        Err(error) => {
+            eprintln!("devflow: {}", error.message);
+            ExitCode::from(match error.code {
+                ErrorCode::InvalidInput => 2,
+                _ => 1,
+            })
         }
     }
 }
 
-fn run(mut args: Vec<String>) -> Result<(), String> {
-    if args.is_empty() {
-        return Err(USAGE.into());
+struct App {
+    engine: Arc<Engine>,
+    keys: Arc<dyn KeyStore>,
+    store: Store,
+}
+
+fn usage(message: impl Into<String>) -> Error {
+    Error {
+        code: ErrorCode::InvalidInput,
+        message: message.into(),
+        detail: None,
     }
-    let command = args.remove(0);
-    let api = Api::new(base_url(std::env::var("DEVFLOW_API_URL").ok().as_deref())?);
-    let reason = |args: &mut Vec<String>| take(args, "--reason");
-    let output = match command.as_str() {
-        "login" => {
-            let scope = take(&mut args, "--scope")?.unwrap_or_else(|| "write".into());
-            let days = match take(&mut args, "--days")? {
-                Some(days) => Some(days.parse::<u32>().map_err(|_| USAGE)?),
+}
+
+async fn run(command: Command, out: &Out) -> Result<u8, Error> {
+    let data_dir = DataDir::resolve()?;
+    let _log = devflow_engine::logging::init_logging(&data_dir)?;
+    let (keys, providers) = devflow_engine::system::keys_and_providers()?;
+    let engine = Engine::open(EngineOptions {
+        data_dir,
+        keys: keys.clone(),
+        providers,
+    })
+    .await?;
+    let app = App {
+        store: engine.store().clone(),
+        engine,
+        keys,
+    };
+    let code = dispatch(&app, command, out).await;
+    app.engine.shutdown().await;
+    code
+}
+
+async fn dispatch(app: &App, command: Command, out: &Out) -> Result<u8, Error> {
+    match command {
+        Command::Provider(command) => provider(app, command, out).await,
+        Command::Project(command) => project(app, command, out).await,
+        Command::Run {
+            prompt,
+            project,
+            model,
+            max_cost,
+            approve,
+        } => {
+            let new = new_task(app, prompt, project, model, max_cost, out).await?;
+            let task = app.store.create_task(new).await?;
+            follow(app, &task.id, &approve.yes_to, out).await
+        }
+        Command::Tasks { project } => {
+            let project = match project {
+                Some(path) => Some(known(app, Some(path)).await?.id),
                 None => None,
             };
-            let [username] = positional(args)?;
-            return login(&api, &username, &scope, days);
-        }
-        "submit" => {
-            let key = take(&mut args, "--key")?.unwrap_or_else(random_key);
-            let check = take(&mut args, "--check")?;
-            let [prompt] = positional(args)?;
-            let headers = [("Idempotency-Key", key.as_str())];
-            let mut body = json!({"prompt": prompt});
-            if let Some(path) = check {
-                body["check"] = read_text(&path, 16 * 1024, "the check is over 16 KiB")?.into();
+            for task in app.store.tasks(project.as_deref(), None, 100).await? {
+                out.line(&task);
             }
-            api.call("POST", "/api/v1/tasks", &token()?, &headers, Some(body))
-                .map_err(|error| {
-                    format!("{error} (Idempotency-Key {key}; retry with --key {key})")
-                })?
+            Ok(0)
         }
-        "retry" => {
-            let key = take(&mut args, "--key")?.unwrap_or_else(random_key);
-            let [task] = positional(args)?;
-            let path = format!("/api/v1/tasks/{}/retry", id(&task)?);
-            let headers = [("Idempotency-Key", key.as_str())];
-            api.call("POST", &path, &token()?, &headers, Some(json!({})))
-                .map_err(|error| {
-                    format!("{error} (Idempotency-Key {key}; retry with --key {key})")
-                })?
-        }
-        "list" => {
-            let [] = positional(args)?;
-            api.call("GET", "/api/v1/tasks", &token()?, &[], None)?
-        }
-        "get" => {
-            let [task] = positional(args)?;
-            let path = format!("/api/v1/tasks/{}", id(&task)?);
-            api.call("GET", &path, &token()?, &[], None)?
-        }
-        "watch" => {
-            let [task] = positional(args)?;
-            let path = format!("/api/v1/tasks/{}/events", id(&task)?);
-            return watch(&api, &path, &token()?);
-        }
-        "cancel" => {
-            let reason = reason(&mut args)?;
-            let [task] = positional(args)?;
-            let path = format!("/api/v1/tasks/{}/cancel", id(&task)?);
-            let body = reason.map_or_else(|| json!({}), |reason| json!({"reason": reason}));
-            api.call("POST", &path, &token()?, &[], Some(body))?
-        }
-        "approve" | "reject" => {
-            let reason = reason(&mut args)?;
-            let [task, approval] = positional(args)?;
-            let path = format!("/api/v1/tasks/{}/approval", id(&task)?);
-            let mut body = json!({"approval_id": id(&approval)?, "decision": command});
-            if let Some(reason) = reason {
-                body["reason"] = reason.into();
+        Command::Show { task, diff } => {
+            let task = app.store.find_task(&task).await?;
+            report(app, &task, out).await?;
+            if diff {
+                show_diff(app, &task, out).await?;
             }
-            api.call("POST", &path, &token()?, &[], Some(body))?
+            Ok(0)
         }
-        "files" => {
-            let [] = positional(args)?;
-            api.call("GET", "/api/v1/files", &token()?, &[], None)?
+        Command::Continue {
+            task,
+            prompt,
+            max_cost,
+            max_tokens,
+            approve,
+        } => {
+            let task = app.store.find_task(&task).await?;
+            let change = Continue {
+                token_limit: max_tokens,
+                cost_limit_microusd: max_cost.map(microusd).transpose()?.map(Some),
+                ..Continue::default()
+            };
+            let id = go_on(app, &task, prompt, change).await?;
+            follow(app, &id, &approve.yes_to, out).await
         }
-        "upload" => {
-            let name = take(&mut args, "--name")?;
-            let [path] = positional(args)?;
-            let body = upload(&path, name)?;
-            api.call("POST", "/api/v1/files", &token()?, &[], Some(body))?
+        Command::Cancel { task } => {
+            let task = app.store.find_task(&task).await?;
+            let task = app.engine.cancel_task(&task.id).await?;
+            out.line(&task);
+            Ok(0)
         }
-        "remove-file" => {
-            let [file_id] = positional(args)?;
-            let path = format!("/api/v1/files/{}", id(&file_id)?);
-            api.call("DELETE", &path, &token()?, &[], None)?
+        Command::Apply { task } => {
+            let task = app.store.find_task(&task).await?;
+            let change = app.engine.apply_changes(&task.id).await?;
+            done(out, &change, "Applied to your folder, not committed.");
+            Ok(0)
         }
-        "revoke" => {
-            let [token_id] = positional(args)?;
-            let path = format!("/api/v1/tokens/{}", id(&token_id)?);
-            api.call("DELETE", &path, &token()?, &[], None)?
+        Command::Keep { task } => {
+            let task = app.store.find_task(&task).await?;
+            let change = app.engine.keep_branch(&task.id).await?;
+            let branch = task.branch.as_deref().unwrap_or_default();
+            done(out, &change, &format!("Kept as the branch {branch}."));
+            Ok(0)
         }
-        _ => return Err(USAGE.into()),
-    };
-    if !output.body.is_null() {
-        println!("{}", printable(&format!("{:#}", output.body)));
+        Command::Discard { task, yes } => {
+            let task = app.store.find_task(&task).await?;
+            if !yes {
+                if !ask::terminal() {
+                    return Err(usage("Discarding cannot be undone. Add --yes to do it."));
+                }
+                let question = format!("Throw away the changes of \"{}\"?", task.title);
+                if !ask::yes(&devflow_engine::permission::visible(&question)) {
+                    out.say("Nothing was removed.");
+                    return Ok(0);
+                }
+            }
+            let change = app.engine.discard_changes(&task.id).await?;
+            done(out, &change, "Discarded: the copy and its branch are gone.");
+            Ok(0)
+        }
     }
-    Ok(())
 }
 
-/// Signs in, creates a token, and always ends the session again.
-fn login(api: &Api, username: &str, scope: &str, days: Option<u32>) -> Result<(), String> {
-    let password = if std::io::stdin().is_terminal() {
-        rpassword::prompt_password("Password: ").map_err(|_| "could not read the password")?
-    } else {
-        let mut line = String::new();
-        std::io::stdin()
-            .read_line(&mut line)
-            .map_err(|_| "could not read the password")?;
-        line.trim_end_matches(['\r', '\n']).to_owned()
-    };
-    let body = json!({"username": username, "password": password});
-    let signed_in = api.call("POST", "/api/v1/session", "", &[], Some(body))?;
-    let cookie = signed_in
-        .headers
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok()?.split(';').next())
-        .find(|pair| pair.starts_with("session="))
-        .ok_or("sign-in returned no session")?
-        .to_owned();
-    let session = [("Cookie", cookie.as_str())];
-    let mut body = json!({"name": "devflow cli", "scope": scope});
-    if let Some(days) = days {
-        body["expires_in_days"] = days.into();
+fn done(out: &Out, change: &devflow_engine::store::ChangeSet, said: &str) {
+    if out.json {
+        out.value(&print::change_value(change));
     }
-    let created = api.call("POST", "/api/v1/tokens", "", &session, Some(body));
-    if let Err(error) = api.call("DELETE", "/api/v1/session", "", &session, None) {
-        eprintln!("devflow: warning: the sign-in session was not ended: {error}");
+    out.say(said);
+}
+
+fn microusd(dollars: f64) -> Result<i64, Error> {
+    if !(dollars > 0.0 && dollars < 1_000_000.0) {
+        return Err(usage("The cost limit must be above 0."));
     }
-    let created = created?.body;
-    let token = created["token"]
-        .as_str()
-        .ok_or("no token in the response")?;
-    let field = |name: &str| created[name].as_str().unwrap_or("?").to_owned();
-    eprintln!(
-        "token_id {} scope {} expires_at {}",
-        field("token_id"),
-        field("scope"),
-        field("expires_at")
+    Ok((dollars * 1_000_000.0).round() as i64)
+}
+
+/// The task to follow after `continue`.
+async fn go_on(
+    app: &App,
+    task: &Task,
+    prompt: Option<String>,
+    change: Continue,
+) -> Result<String, Error> {
+    let ended = matches!(
+        task.state,
+        State::Completed | State::Failed | State::Cancelled
     );
-    println!("{token}");
+    match (ended, prompt) {
+        (true, Some(prompt)) => Ok(app.engine.follow_up(&task.id, &prompt).await?.id),
+        (true, None) => Err(usage("This task has ended. Say what to do next.")),
+        (false, Some(_)) => Err(usage(
+            "Only a task that has ended takes a new request. Continue it without one.",
+        )),
+        (false, None) => {
+            if task.state == State::Blocked {
+                app.engine.continue_task(&task.id, change).await?;
+            }
+            Ok(task.id.clone())
+        }
+    }
+}
+
+/// Runs the task here until it stops, asking about commands on the way.
+async fn follow(app: &App, id: &str, yes_to: &[String], out: &Out) -> Result<u8, Error> {
+    let asking = Arc::new(AtomicBool::new(false));
+    let stop = Arc::new(Notify::new());
+    listen_for_stop(asking.clone(), stop.clone());
+
+    let before = app.store.events_after(id, 0).await?;
+    let mut seq = before.last().map_or(0, |event| event.seq);
+    out.say(format!("Task {}", short(id)));
+    app.engine.start(Scope::Task(id.to_owned()));
+    loop {
+        for event in app.store.events_after(id, seq).await? {
+            seq = event.seq;
+            out.event(&event);
+        }
+        let task = app.store.task(id).await?;
+        match task.state {
+            State::Queued | State::Running => {}
+            State::NeedsApproval => {
+                let Some(approval) = app.store.open_approval(id).await? else {
+                    continue;
+                };
+                let shown = print::command(&approval.detail);
+                let decision = if yes_to.iter().any(|y| y.trim() == approval.detail) {
+                    Some(Decision::AllowOnce)
+                } else if ask::terminal() {
+                    asking.store(true, SeqCst);
+                    let answer = ask::line(&format!(
+                        "\nThe agent wants to run:\n  {shown}\n\
+                         [y] once, [a] always, [n] no, [s] stop the task:"
+                    ));
+                    asking.store(false, SeqCst);
+                    Some(match answer.as_str() {
+                        "y" => Decision::AllowOnce,
+                        "a" => Decision::AllowAlways,
+                        "s" => Decision::Stop,
+                        _ => Decision::Decline,
+                    })
+                } else {
+                    None
+                };
+                let Some(decision) = decision else {
+                    report(app, &task, out).await?;
+                    eprintln!(
+                        "Waiting for your approval of:\n  {shown}\n\
+                         Answer with: devflow continue {0}\n\
+                         Or allow it: devflow continue {0} --yes-to \"{shown}\"",
+                        short(id)
+                    );
+                    return Ok(3);
+                };
+                app.engine.decide_approval(&approval.id, decision).await?;
+                continue;
+            }
+            _ => break,
+        }
+        tokio::select! {
+            () = tokio::time::sleep(Duration::from_millis(100)) => {}
+            () = stop.notified() => {
+                // Ends the commands and marks the task as interrupted.
+                app.engine.shutdown().await;
+                eprintln!("Paused. Go on with: devflow continue {}", short(id));
+                return Ok(3);
+            }
+        }
+    }
+    // What was written between the last look and the end.
+    for event in app.store.events_after(id, seq).await? {
+        out.event(&event);
+    }
+    let task = app.store.task(id).await?;
+    report(app, &task, out).await?;
+    Ok(match task.state {
+        State::Completed => {
+            out.say(format!(
+                "\ndevflow show {0} --diff\ndevflow apply {0}",
+                short(id)
+            ));
+            0
+        }
+        State::Blocked => {
+            eprintln!("Go on with: devflow continue {}", short(id));
+            3
+        }
+        _ => 1,
+    })
+}
+
+/// The first Ctrl+C pauses the task, the second ends at once.
+fn listen_for_stop(asking: Arc<AtomicBool>, stop: Arc<Notify>) {
+    tokio::spawn(async move {
+        if tokio::signal::ctrl_c().await.is_err() {
+            return;
+        }
+        // At a question nothing is running, and the read cannot be given up.
+        if asking.load(SeqCst) {
+            std::process::exit(3);
+        }
+        stop.notify_one();
+        if tokio::signal::ctrl_c().await.is_ok() {
+            std::process::exit(130);
+        }
+    });
+}
+
+async fn report(app: &App, task: &Task, out: &Out) -> Result<(), Error> {
+    let checks = app.store.check_runs(&task.id).await?;
+    let change = app.engine.change_of(&task.id).await?;
+    out.task(task, &checks, change.as_ref());
     Ok(())
 }
 
-/// JSON from the server holds model output. Control and text-direction characters are written as
-/// `\uXXXX`, which means the same in JSON and cannot move the cursor or reorder the line.
-fn printable(json: &str) -> String {
-    let mut out = String::with_capacity(json.len());
-    for c in json.chars() {
-        let hidden = matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
-        if hidden || (c.is_control() && c != '\n') {
-            out.push_str(&format!("\\u{:04x}", u32::from(c)));
-        } else {
-            out.push(c);
+async fn show_diff(app: &App, task: &Task, out: &Out) -> Result<(), Error> {
+    for mut diff in app.engine.diff_of(&task.id).await? {
+        if diff.truncated {
+            diff.text.push_str("\n[the rest is left out]");
         }
-    }
-    out
-}
-
-/// Prints each event's `data` line. Succeeds only if the stream ends after a terminal event,
-/// or after nothing but a terminal snapshot.
-fn watch(api: &Api, path: &str, token: &str) -> Result<(), String> {
-    let dropped = "the event stream dropped before the task finished";
-    let mut resume = String::new();
-    'connect: loop {
-        let headers = [("Last-Event-ID", resume.clone())];
-        let headers: Vec<(&str, &str)> = headers
-            .iter()
-            .filter(|(_, id)| !id.is_empty())
-            .map(|(name, id)| (*name, id.as_str()))
-            .collect();
-        let response = api.send("GET", path, token, &headers, None, false)?;
-        let (mut event, mut last) = (String::new(), String::new());
-        for line in BufReader::new(response.into_body().into_reader()).lines() {
-            let line = line.map_err(|_| dropped)?;
-            if let Some(name) = line.strip_prefix("event:") {
-                event = name.trim_start().to_owned();
-            } else if let Some(id) = line.strip_prefix("id:") {
-                resume = id.trim().to_owned();
-            } else if let Some(data) = line.strip_prefix("data:") {
-                let data = data.strip_prefix(' ').unwrap_or(data);
-                println!("{}", printable(data));
-                // A task whose events retention pruned streams only its snapshot.
-                if event == "task.snapshot" {
-                    let snapshot: Value = serde_json::from_str(data).unwrap_or(Value::Null);
-                    if let Some(status) = snapshot["status"].as_str() {
-                        event = format!("task.{status}");
-                    }
-                }
-                if event == "task.stream_error" {
-                    let error: Value = serde_json::from_str(data).unwrap_or(Value::Null);
-                    let field = |name: &str| error[name].as_str().unwrap_or("?").to_owned();
-                    // The server ends every stream at a maximum age; carry on from here.
-                    if field("code") == "stream_expired" {
-                        continue 'connect;
-                    }
-                    return Err(format!("{}: {}", field("code"), field("message")));
-                }
-            } else if line.is_empty() {
-                last = std::mem::take(&mut event);
-            }
-        }
-        return match last.as_str() {
-            "task.completed" | "task.failed" | "task.cancelled" => Ok(()),
-            _ => Err(dropped.into()),
-        };
-    }
-}
-
-fn token() -> Result<String, String> {
-    std::env::var("DEVFLOW_TOKEN")
-        .ok()
-        .filter(|token| !token.is_empty())
-        .ok_or_else(|| "DEVFLOW_TOKEN is not set; create a token with `devflow login`".into())
-}
-
-/// A text file the user named, of at most `limit` bytes.
-fn read_text(path: &str, limit: u64, too_big: &str) -> Result<String, String> {
-    let failed = |error: std::io::Error| format!("cannot read the file: {error}");
-    let mut content = Vec::new();
-    // Bounded here too: the path could name something endless.
-    std::fs::File::open(path)
-        .map_err(failed)?
-        .take(limit + 1)
-        .read_to_end(&mut content)
-        .map_err(failed)?;
-    if content.len() as u64 > limit {
-        return Err(too_big.into());
-    }
-    String::from_utf8(content).map_err(|_| "the file is not UTF-8 text".into())
-}
-
-/// The body for `POST /api/v1/files`: the file's text, under its own name unless given one.
-fn upload(path: &str, name: Option<String>) -> Result<Value, String> {
-    let content = read_text(path, 1024 * 1024, "the file is over 1 MiB")?;
-    let own = std::path::Path::new(path)
-        .file_name()
-        .and_then(|name| name.to_str());
-    let name = name
-        .or_else(|| own.map(str::to_owned))
-        .ok_or("give the file a name with --name")?;
-    Ok(json!({"name": name, "content": content}))
-}
-
-/// Removes `--name VALUE` from `args`.
-fn take(args: &mut Vec<String>, name: &str) -> Result<Option<String>, String> {
-    let Some(at) = args.iter().position(|arg| arg == name) else {
-        return Ok(None);
-    };
-    if at + 1 >= args.len() {
-        return Err(USAGE.into());
-    }
-    args.remove(at);
-    Ok(Some(args.remove(at)))
-}
-
-/// Exactly `N` arguments are left and none is an unknown option.
-fn positional<const N: usize>(args: Vec<String>) -> Result<[String; N], String> {
-    if args.iter().any(|arg| arg.starts_with("--")) {
-        return Err(USAGE.into());
-    }
-    args.try_into().map_err(|_| USAGE.into())
-}
-
-fn id(raw: &str) -> Result<&str, String> {
-    if valid_id(raw) {
-        Ok(raw)
-    } else {
-        Err("an ID may hold only letters, digits and `_`".into())
-    }
-}
-
-/// IDs go into the path, so nothing that could change it is allowed.
-fn valid_id(id: &str) -> bool {
-    (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-}
-
-/// `https://HOST[:PORT]`, or `http://` to a loopback host. The value is never echoed: it
-/// could hold a password.
-fn base_url(raw: Option<&str>) -> Result<String, String> {
-    let bad = || "DEVFLOW_API_URL must be https://HOST[:PORT], or http:// to a loopback host";
-    let uri: Uri = raw
-        .unwrap_or("http://127.0.0.1:8000")
-        .parse()
-        .map_err(|_| bad())?;
-    let authority = uri.authority().ok_or_else(bad)?;
-    if authority.as_str().contains('@') || !matches!(uri.path(), "" | "/") || uri.query().is_some()
-    {
-        return Err(bad().into());
-    }
-    let host = authority
-        .host()
-        .trim_start_matches('[')
-        .trim_end_matches(']');
-    let loopback = host.eq_ignore_ascii_case("localhost")
-        || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback());
-    match uri.scheme_str() {
-        Some("https") => {}
-        Some("http") if loopback => {}
-        _ => return Err(bad().into()),
-    }
-    Ok(format!(
-        "{}://{authority}",
-        uri.scheme_str().unwrap_or_default()
-    ))
-}
-
-fn random_key() -> String {
-    let mut bytes = [0u8; 16];
-    getrandom::fill(&mut bytes).expect("the system random source failed");
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-struct Reply {
-    headers: ureq::http::HeaderMap,
-    body: Value,
-}
-
-struct Api {
-    agent: ureq::Agent,
-    base: String,
-}
-
-impl Api {
-    fn new(base: String) -> Self {
-        let agent = ureq::Agent::config_builder()
-            .http_status_as_error(false)
-            .max_redirects(0)
-            // A proxy from the environment would see every token.
-            .proxy(None)
-            .timeout_global(Some(Duration::from_secs(30)))
-            .build()
-            .into();
-        Self { agent, base }
-    }
-
-    fn call(
-        &self,
-        method: &str,
-        path: &str,
-        token: &str,
-        headers: &[(&str, &str)],
-        body: Option<Value>,
-    ) -> Result<Reply, String> {
-        let mut response = self.send(method, path, token, headers, body, true)?;
-        let text = response.body_mut().read_to_string().unwrap_or_default();
-        Ok(Reply {
-            headers: response.headers().clone(),
-            body: serde_json::from_str(&text).unwrap_or(Value::Null),
-        })
-    }
-
-    /// Any status but 2xx, redirects included, is an error. Without `bounded`, the
-    /// request has no overall deadline, for a stream that stays open.
-    fn send(
-        &self,
-        method: &str,
-        path: &str,
-        token: &str,
-        headers: &[(&str, &str)],
-        body: Option<Value>,
-        bounded: bool,
-    ) -> Result<ureq::http::Response<ureq::Body>, String> {
-        let mut request = Request::builder()
-            .method(method)
-            .uri(format!("{}{path}", self.base));
-        if !token.is_empty() {
-            request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
-        }
-        for (name, value) in headers {
-            request = request.header(*name, *value);
-        }
-        let sent = match body {
-            Some(body) => self.agent.run(
-                request
-                    .header(header::CONTENT_TYPE, "application/json")
-                    .body(body.to_string())
-                    .map_err(|_| "invalid request")?,
-            ),
-            None => {
-                let request = request.body(()).map_err(|_| "invalid request")?;
-                if bounded {
-                    self.agent.run(request)
-                } else {
-                    let request = self
-                        .agent
-                        .configure_request(request)
-                        .timeout_global(None)
-                        .build();
-                    self.agent.run(request)
-                }
-            }
-        };
-        let mut response = sent.map_err(|error| format!("request failed: {error}"))?;
-        let status = response.status();
-        if !status.is_success() {
-            let text = response.body_mut().read_to_string().unwrap_or_default();
-            let body: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
-            let error = &body["error"];
-            return Err(match (error["code"].as_str(), error["message"].as_str()) {
-                (Some(code), Some(message)) => format!(
-                    "{code}: {message} (HTTP {}, request {})",
-                    status.as_u16(),
-                    error["request_id"].as_str().unwrap_or("unknown")
-                ),
-                _ => format!("unexpected HTTP {}", status.as_u16()),
+        if out.json {
+            let value = serde_json::json!({
+                "kind": "diff", "path": diff.path, "patch": diff.text,
             });
+            out.value(&value);
         }
-        Ok(response)
+        out.say(diff.text);
+    }
+    Ok(())
+}
+
+/// The saved project of a folder, or `None`. The folder has to be a repository.
+async fn find(app: &App, path: &Path) -> Result<Option<Project>, Error> {
+    let root = inspect(path).await?.root;
+    let same =
+        |other: &Path| std::fs::canonicalize(other).ok() == std::fs::canonicalize(&root).ok();
+    Ok(app
+        .store
+        .projects()
+        .await?
+        .into_iter()
+        .find(|project| same(Path::new(&project.path))))
+}
+
+fn folder(path: Option<PathBuf>) -> Result<PathBuf, Error> {
+    match path {
+        Some(path) => Ok(path),
+        None => std::env::current_dir().map_err(|_| usage("The current folder cannot be read.")),
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+async fn known(app: &App, path: Option<PathBuf>) -> Result<Project, Error> {
+    find(app, &folder(path)?)
+        .await?
+        .ok_or_else(|| usage("This folder is not a project yet. Add it: devflow project add"))
+}
 
-    #[test]
-    fn only_https_or_loopback_http_is_accepted() {
-        for good in [
-            "https://api.example.com",
-            "https://api.example.com:8443/",
-            "http://127.0.0.1:8000",
-            "http://localhost:8000",
-            "http://[::1]:8000",
-        ] {
-            assert!(base_url(Some(good)).is_ok(), "{good}");
+async fn new_task(
+    app: &App,
+    prompt: String,
+    path: Option<PathBuf>,
+    model: Option<String>,
+    max_cost: Option<f64>,
+    out: &Out,
+) -> Result<NewTask, Error> {
+    let path = folder(path)?;
+    let project = match find(app, &path).await? {
+        Some(project) => project,
+        None if ask::terminal() => add(app, &path, false, None, out).await?,
+        None => {
+            return Err(usage(
+                "This folder is not a project yet. Add it: devflow project add",
+            ));
         }
-        assert_eq!(base_url(None).unwrap(), "http://127.0.0.1:8000");
-        assert_eq!(
-            base_url(Some("http://localhost:1/")).unwrap(),
-            "http://localhost:1"
-        );
-        for bad in [
-            "http://example.com",
-            "http://127.0.0.1.evil.example",
-            "http://localhost@evil.example",
-            "https://user:pass@api.example.com",
-            "http://10.0.0.1:8000",
-            "ftp://127.0.0.1",
-            "https://api.example.com/prefix",
-            "https://api.example.com/?x=1",
-            "127.0.0.1:8000",
-            "",
-        ] {
-            let error = base_url(Some(bad)).unwrap_err();
-            assert!(!bad.contains("pass") || !error.contains("pass"), "{bad}");
+    };
+    let mut providers = app.store.providers().await?;
+    let provider = match &project.provider_id {
+        Some(id) => app.store.provider(id).await?,
+        None if providers.len() == 1 => providers.remove(0),
+        None if providers.is_empty() => {
+            return Err(usage(
+                "There is no provider yet. Add one: devflow provider add",
+            ));
+        }
+        None => {
+            return Err(usage(
+                "Say which provider this project uses: devflow project set --provider NAME",
+            ));
+        }
+    };
+    let model = model
+        .or(project.model.clone())
+        .or(provider.default_model.clone())
+        .ok_or_else(|| usage("Name a model with --model."))?;
+    let settings = app.store.settings().await?;
+    Ok(NewTask {
+        project_id: project.id,
+        parent_id: None,
+        prompt,
+        provider_id: provider.id,
+        model,
+        token_limit: settings.token_limit,
+        cost_limit_microusd: match max_cost {
+            Some(dollars) => Some(microusd(dollars)?),
+            None => settings.cost_limit_microusd,
+        },
+    })
+}
+
+async fn named(app: &App, name: &str) -> Result<Provider, Error> {
+    app.store
+        .providers()
+        .await?
+        .into_iter()
+        .find(|p| p.name.eq_ignore_ascii_case(name))
+        .ok_or_else(|| usage(format!("There is no provider named \"{name}\".")))
+}
+
+async fn provider(app: &App, command: ProviderCommand, out: &Out) -> Result<u8, Error> {
+    match command {
+        ProviderCommand::Add {
+            preset,
+            name,
+            url,
+            model,
+        } => {
+            let preset = presets().iter().find(|p| p.id == preset).ok_or_else(|| {
+                let known: Vec<_> = presets().iter().map(|p| p.id).collect();
+                usage(format!("Choose one of: {}.", known.join(", ")))
+            })?;
+            let url = url.unwrap_or_else(|| preset.base_url.into());
+            let address = check_base_url(&url)?;
+            // `DEVFLOW_API_KEY` is for one run: it is not asked for and never stored.
+            // A key is read before anything is saved, so that a bad one leaves no provider.
+            let from_environment = std::env::var_os("DEVFLOW_API_KEY").is_some();
+            let key = if preset.needs_key && !from_environment {
+                if let Some(page) = preset.key_page {
+                    eprintln!("Make a key at {page}");
+                }
+                let text = ask::key().map_err(|_| usage("The key could not be read."))?;
+                Some(ApiKey::new(&text)?)
+            } else {
+                None
+            };
+            let saved = app
+                .store
+                .save_provider(
+                    Provider {
+                        id: String::new(),
+                        kind: preset.kind,
+                        name: name.unwrap_or_else(|| preset.name.into()),
+                        base_url: url,
+                        needs_key: preset.needs_key,
+                        default_model: model,
+                        last_checked_at: None,
+                        last_check_error: None,
+                        created_at: 0,
+                    },
+                    app.keys.clone(),
+                )
+                .await?;
+            if let Some(key) = key
+                && let Err(error) = app.keys.set(&saved.id, &address, &key)
+            {
+                app.store
+                    .delete_provider(&saved.id, app.keys.clone())
+                    .await
+                    .ok();
+                return Err(error);
+            }
+            out.say(format!("Added {}.", saved.name));
+        }
+        ProviderCommand::List => {
+            for p in app.store.providers().await? {
+                let model = p.default_model.as_deref().unwrap_or("no default model");
+                if out.json {
+                    out.value(&serde_json::json!({
+                        "name": p.name, "base_url": p.base_url, "model": p.default_model,
+                    }));
+                }
+                out.say(format!("{}  {}  {model}", p.name, p.base_url));
+            }
+        }
+        ProviderCommand::Test { name } => {
+            let saved = named(app, &name).await?;
+            let client = build(&saved, &*app.keys)?;
+            let models = client.models().await.map_err(|e| Error {
+                code: ErrorCode::ProviderUnavailable,
+                message: e.to_string(),
+                detail: None,
+            })?;
+            out.say(format!("It answers, with {} model(s).", models.len()));
+            for model in models {
+                out.say(format!("  {}", model.id));
+            }
+        }
+        ProviderCommand::Remove { name } => {
+            let saved = named(app, &name).await?;
+            app.store
+                .delete_provider(&saved.id, app.keys.clone())
+                .await?;
+            out.say(format!("Removed {}.", saved.name));
         }
     }
+    Ok(0)
+}
 
-    #[test]
-    fn server_text_cannot_drive_the_terminal() {
-        let body = json!({"summary": "a\u{9b}31m\u{202e}b\u{2066}c\u{7f}d é"});
-        let out = printable(&format!("{body:#}"));
-        assert_eq!(
-            out,
-            "{\n  \"summary\": \"a\\u009b31m\\u202eb\\u2066c\\u007fd é\"\n}"
-        );
-        assert_eq!(serde_json::from_str::<Value>(&out).unwrap(), body);
+fn check(text: &str) -> Result<Check, Error> {
+    let (name, command) = text
+        .split_once('=')
+        .filter(|(name, command)| !name.trim().is_empty() && !command.trim().is_empty())
+        .ok_or_else(|| usage("Write a check as NAME=COMMAND."))?;
+    Ok(Check {
+        name: name.trim().into(),
+        command: command.trim().into(),
+        timeout_s: CHECK_SECONDS,
+    })
+}
+
+/// Puts what was typed over what the project has.
+async fn set(app: &App, project: &mut Project, commands: Commands) -> Result<(), Error> {
+    if let Some(setup) = commands.setup {
+        project.setup_command = Some(setup).filter(|s| !s.trim().is_empty());
     }
-
-    #[test]
-    fn an_upload_is_bounded_utf8_under_its_file_name() {
-        let dir = std::env::temp_dir().join(format!("devflow-{}", random_key()));
-        std::fs::create_dir(&dir).unwrap();
-        let path = dir.join("notes.md");
-        let path = path.to_str().unwrap();
-        std::fs::write(path, "plum").unwrap();
-        assert_eq!(
-            upload(path, None).unwrap(),
-            json!({"name": "notes.md", "content": "plum"})
-        );
-        assert_eq!(
-            upload(path, Some("docs/a".into())).unwrap()["name"],
-            "docs/a"
-        );
-        std::fs::write(path, [0xff, 0xfe]).unwrap();
-        assert!(upload(path, None).unwrap_err().contains("UTF-8"));
-        std::fs::write(path, vec![b'x'; 1024 * 1024 + 1]).unwrap();
-        assert!(upload(path, None).unwrap_err().contains("1 MiB"));
-        std::fs::remove_dir_all(dir).unwrap();
+    if !commands.checks.is_empty() {
+        project.checks = commands
+            .checks
+            .iter()
+            .map(|c| check(c))
+            .collect::<Result<_, _>>()?;
     }
+    if let Some(name) = commands.provider {
+        project.provider_id = Some(named(app, &name).await?.id);
+    }
+    if let Some(model) = commands.model {
+        project.model = Some(model);
+    }
+    Ok(())
+}
 
-    #[test]
-    fn ids_cannot_change_the_path() {
-        assert!(valid_id("task_0123456789abcdef0123456789abcdef"));
-        assert!(valid_id("appr_0123456789abcdef0123456789abcdef"));
-        for bad in [
-            "",
-            "a/b",
-            "a?b",
-            "..",
-            "a%2Fb",
-            "a b",
-            "a#b",
-            &"x".repeat(65),
-        ] {
-            assert!(!valid_id(bad), "{bad}");
+/// Adds a folder. Suggested commands run later without asking, so they are saved
+/// only when the user says so.
+async fn add(
+    app: &App,
+    path: &Path,
+    accept: bool,
+    commands: Option<Commands>,
+    out: &Out,
+) -> Result<Project, Error> {
+    let info = inspect(path).await?;
+    let typed = commands
+        .as_ref()
+        .is_some_and(|c| c.setup.is_some() || !c.checks.is_empty());
+    let mut save = accept;
+    if !typed && (info.setup.is_some() || !info.checks.is_empty()) {
+        out.say(format!("Suggested for {}:", info.name));
+        if let Some(setup) = &info.setup {
+            out.say(format!("  setup: {}", print::command(setup)));
+        }
+        for check in &info.checks {
+            out.say(format!(
+                "  check {}: {}",
+                check.name,
+                print::command(&check.command)
+            ));
+        }
+        if !accept && ask::terminal() {
+            save = ask::yes("Save these? DevFlow will run them without asking.");
+        }
+        if !save {
+            out.say("They are not saved. Add your own with devflow project set --check.");
         }
     }
+    let mut project = Project {
+        id: String::new(),
+        name: info.name,
+        path: info.root,
+        provider_id: None,
+        model: None,
+        setup_command: info.setup.filter(|_| save),
+        created_at: 0,
+        last_opened_at: 0,
+        checks: if save { info.checks } else { Vec::new() },
+    };
+    if let Some(commands) = commands {
+        set(app, &mut project, commands).await?;
+    }
+    let project = app.store.save_project(project).await?;
+    out.say(format!("Added {}.", project.name));
+    Ok(project)
+}
+
+async fn project(app: &App, command: ProjectCommand, out: &Out) -> Result<u8, Error> {
+    match command {
+        ProjectCommand::Add {
+            path,
+            accept,
+            commands,
+        } => {
+            let path = folder(path)?;
+            if let Some(there) = find(app, &path).await? {
+                return Err(usage(format!(
+                    "{} is a project already. Change it with devflow project set.",
+                    there.name
+                )));
+            }
+            add(app, &path, accept, Some(commands), out).await?;
+        }
+        ProjectCommand::List => {
+            for p in app.store.projects().await? {
+                if out.json {
+                    out.value(&serde_json::json!({ "name": p.name, "path": p.path }));
+                }
+                out.say(format!("{}  {}", p.name, p.path.display()));
+                if let Some(setup) = &p.setup_command {
+                    out.say(format!("  setup: {setup}"));
+                }
+                for check in &p.checks {
+                    out.say(format!("  check {}: {}", check.name, check.command));
+                }
+            }
+        }
+        ProjectCommand::Set { path, commands } => {
+            let mut project = known(app, path).await?;
+            set(app, &mut project, commands).await?;
+            app.store.save_project(project).await?;
+            out.say("Saved.");
+        }
+        ProjectCommand::Remove { path } => {
+            let project = known(app, path).await?;
+            app.store.delete_project(&project.id).await?;
+            out.say(format!(
+                "Removed {}. The repository is as it was.",
+                project.name
+            ));
+        }
+    }
+    Ok(0)
 }
