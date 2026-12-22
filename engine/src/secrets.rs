@@ -1,6 +1,7 @@
 //! API keys (docs/SECURITY.md, S6 to S8). A key is in the system keychain and in memory only.
 
 use std::fmt;
+use std::time::Duration;
 
 use keyring::{Entry, Error as KeyringError};
 
@@ -8,6 +9,8 @@ use crate::error::{Error, ErrorCode};
 
 const SERVICE: &str = "DevFlow";
 const MOST: usize = 1000;
+/// Long enough for a person to unlock a keyring.
+pub(crate) const KEYCHAIN_WAIT: Duration = Duration::from_secs(60);
 
 /// A key that cannot be printed or serialised by accident.
 pub struct ApiKey(String);
@@ -73,9 +76,38 @@ impl KeyStore for Keychain {
     }
 }
 
-// The keyring error is dropped on purpose: some of its variants hold the secret.
+/// Runs a keychain call, which blocks, off the async threads and gives up after `limit`.
+/// A call that is given up on cannot be stopped, and may still finish later.
+pub(crate) async fn bounded_call<T: Send + 'static>(
+    limit: Duration,
+    call: impl FnOnce() -> Result<T, Error> + Send + 'static,
+) -> Result<T, Error> {
+    match tokio::time::timeout(limit, tokio::task::spawn_blocking(call)).await {
+        Ok(Ok(result)) => result,
+        Ok(Err(_)) => Err(Error::internal("The system keychain call failed.")),
+        Err(_) => Err(unavailable("The system keychain did not answer.")),
+    }
+}
+
+// The keyring errors are dropped on purpose: some of their variants hold the secret.
 fn entry(provider_id: &str) -> Result<Entry, Error> {
-    Entry::new(SERVICE, provider_id).map_err(|_| unavailable("There is no system keychain."))
+    let missing = |_| unavailable("There is no system keychain.");
+    #[cfg(not(windows))]
+    let entry = Entry::new(SERVICE, provider_id).map_err(missing)?;
+    // The default on Windows copies a key to the user's other domain computers (S6).
+    #[cfg(windows)]
+    let entry = {
+        // Sets up the store that the entry is built in.
+        Entry::store_status()
+            .as_ref()
+            .map_err(|_| unavailable("There is no system keychain."))?;
+        let local = std::collections::HashMap::from([("persistence", "Local")]);
+        Entry {
+            inner: keyring_core::Entry::new_with_modifiers(SERVICE, provider_id, &local)
+                .map_err(missing)?,
+        }
+    };
+    Ok(entry)
 }
 
 /// The key of `DEVFLOW_API_KEY`: read-only, for this process only.
@@ -111,5 +143,23 @@ fn unavailable(message: &str) -> Error {
         code: ErrorCode::KeychainUnavailable,
         message: message.into(),
         detail: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    #[tokio::test]
+    async fn a_keychain_that_never_answers_is_given_up_on() {
+        let (release, held) = mpsc::channel::<()>();
+        let call = move || {
+            let _ = held.recv();
+            Ok(())
+        };
+        let error = bounded_call(Duration::from_millis(20), call).await;
+        assert_eq!(error.unwrap_err().code, ErrorCode::KeychainUnavailable);
+        drop(release);
     }
 }

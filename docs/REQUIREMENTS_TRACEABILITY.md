@@ -38,7 +38,7 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 | S1 | 3.2, 3.6 | | Not started |
 | S2 | 3.3 | | Not started |
 | S3, S4, S5 | 4.3 | | Not started |
-| S6, S7, S8 | 1.4, 1.5, 2.4, 6.5 | `http_is_only_allowed_for_this_computer`, `changing_the_address_removes_the_key`, `deleting_a_provider_deletes_its_key`, `a_key_never_prints` | Partial: no key is sent yet |
+| S6, S7, S8 | 1.4, 1.5, 2.4, 6.5 | `http_is_only_allowed_for_this_computer`, `changing_the_address_removes_the_key`, `deleting_a_provider_deletes_its_key`, `turning_the_key_off_removes_it`, `a_provider_changed_meanwhile_is_a_conflict`, `a_key_never_prints` | Partial: no key is sent yet |
 | S9 | 3.3, 3.5, 4.5 | | Not started |
 | S10 | 3.5 | | Not started |
 | S11, S12 | 5.1, 5.5 | | Not started |

@@ -162,7 +162,7 @@ pub struct Keychain;                    // crate `keyring`, service "DevFlow"
 pub struct OneKey(ApiKey);              // DEVFLOW_API_KEY: read-only, this process only; new(ApiKey)
 pub fn init_logging(dir: &DataDir) -> Result<LogGuard, Error>;
 // On `Store`, changed from 1.4 so that no caller can forget the key:
-//   save_provider(provider, keys: &dyn KeyStore), delete_provider(id, keys: &dyn KeyStore)
+//   save_provider(provider, keys: Arc<dyn KeyStore>), delete_provider(id, keys: Arc<dyn KeyStore>)
 ```
 
 **Tests first**
@@ -179,7 +179,10 @@ pub fn init_logging(dir: &DataDir) -> Result<LogGuard, Error>;
 
 **Behaviour**
 - The key is removed before the row changes, so a failure never leaves it with a new address.
-- A provider with `needs_key` off can be changed and deleted where there is no keychain.
+- Turning `needs_key` off removes the key too. A provider with it off can be changed and deleted where there is no keychain.
+- A save gives `conflict`, and keeps the key, when the new name is taken. It also gives `conflict` when the address or `needs_key` changed while it was saving.
+- Keychain calls run with `spawn_blocking` and are given up on after 60 seconds. Later tasks that call `get` or `set` must do the same.
+- On Windows a key is kept on this computer only, not in the roaming profile.
 - `OneKey` refuses `set` and `delete` with `keychain_unavailable`.
 - Only records from targets that start with `devflow` are logged; libraries are left out.
 
@@ -188,5 +191,5 @@ pub fn init_logging(dir: &DataDir) -> Result<LogGuard, Error>;
 ## Finished when
 
 - [ ] CI is green on three systems.
-- [ ] A second person or session reviewed 1.5.
+- [x] A second person or session reviewed 1.5.
 - [ ] `DATABASE.md` matches the code.

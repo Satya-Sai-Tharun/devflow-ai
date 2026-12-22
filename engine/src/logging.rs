@@ -61,6 +61,19 @@ mod tests {
         tracing::error!(target: "some_library", "marker-library");
         drop(guard);
 
+        // A daily file is named `devflow.YYYY-MM-DD.log`.
+        let ours = std::fs::read_dir(dir.logs())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| {
+                std::fs::read_to_string(path)
+                    .unwrap()
+                    .contains("marker-ours")
+            })
+            .unwrap();
+        let name = ours.file_name().unwrap().to_str().unwrap();
+        assert_eq!(name.len(), "devflow.2000-01-01.log".len(), "{name}");
+
         let texts: Vec<String> = std::fs::read_dir(dir.logs())
             .unwrap()
             .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())

@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use devflow_engine::error::{Error, ErrorCode};
 use devflow_engine::paths::DataDir;
@@ -193,7 +194,10 @@ fn http_is_only_allowed_for_this_computer() {
 #[tokio::test]
 async fn a_provider_is_saved_listed_and_changed() {
     let (_tmp, _dir, store) = open().await;
-    let saved = store.save_provider(provider("b"), &NoKeys).await.unwrap();
+    let saved = store
+        .save_provider(provider("b"), Arc::new(NoKeys))
+        .await
+        .unwrap();
     assert!(!saved.id.is_empty());
     assert!(saved.created_at > 0);
     assert_eq!(saved.base_url, "https://api.example.com/");
@@ -203,11 +207,17 @@ async fn a_provider_is_saved_listed_and_changed() {
     changed.kind = ProviderKind::OpenAiCompatible;
     changed.needs_key = false;
     changed.created_at = 1;
-    let changed = store.save_provider(changed, &NoKeys).await.unwrap();
+    let changed = store
+        .save_provider(changed, Arc::new(NoKeys))
+        .await
+        .unwrap();
     assert_eq!(changed.created_at, saved.created_at);
     assert_eq!(changed.kind, ProviderKind::OpenAiCompatible);
 
-    store.save_provider(provider("a"), &NoKeys).await.unwrap();
+    store
+        .save_provider(provider("a"), Arc::new(NoKeys))
+        .await
+        .unwrap();
     let names: Vec<_> = store
         .providers()
         .await
@@ -221,31 +231,40 @@ async fn a_provider_is_saved_listed_and_changed() {
 #[tokio::test]
 async fn a_wrong_provider_is_refused() {
     let (_tmp, _dir, store) = open().await;
-    store.save_provider(provider("a"), &NoKeys).await.unwrap();
+    store
+        .save_provider(provider("a"), Arc::new(NoKeys))
+        .await
+        .unwrap();
 
     let taken = store
-        .save_provider(provider("a"), &NoKeys)
+        .save_provider(provider("a"), Arc::new(NoKeys))
         .await
         .unwrap_err();
     assert_eq!(taken.code, ErrorCode::Conflict);
     for name in ["".to_owned(), "n".repeat(101)] {
         let error = store
-            .save_provider(provider(&name), &NoKeys)
+            .save_provider(provider(&name), Arc::new(NoKeys))
             .await
             .unwrap_err();
         assert_eq!(error.code, ErrorCode::InvalidInput);
     }
     let mut plain = provider("b");
     plain.base_url = "http://example.com".into();
-    let error = store.save_provider(plain, &NoKeys).await.unwrap_err();
+    let error = store
+        .save_provider(plain, Arc::new(NoKeys))
+        .await
+        .unwrap_err();
     assert_eq!(error.code, ErrorCode::InvalidInput);
 
     let mut gone = provider("c");
     gone.id = "no-such-id".into();
-    let error = store.save_provider(gone, &NoKeys).await.unwrap_err();
+    let error = store
+        .save_provider(gone, Arc::new(NoKeys))
+        .await
+        .unwrap_err();
     assert_eq!(error.code, ErrorCode::NotFound);
     let error = store
-        .delete_provider("no-such-id", &NoKeys)
+        .delete_provider("no-such-id", Arc::new(NoKeys))
         .await
         .unwrap_err();
     assert_eq!(error.code, ErrorCode::NotFound);
@@ -255,7 +274,10 @@ async fn a_wrong_provider_is_refused() {
 #[tokio::test]
 async fn a_provider_in_use_can_be_deleted() {
     let (tmp, dir, store) = open().await;
-    let used = store.save_provider(provider("a"), &NoKeys).await.unwrap();
+    let used = store
+        .save_provider(provider("a"), Arc::new(NoKeys))
+        .await
+        .unwrap();
     let mut new = project(&folder(&tmp, "repo"));
     new.provider_id = Some(used.id.clone());
     let saved = store.save_project(new).await.unwrap();
@@ -271,7 +293,10 @@ async fn a_provider_in_use_can_be_deleted() {
     .await
     .unwrap();
 
-    store.delete_provider(&used.id, &NoKeys).await.unwrap();
+    store
+        .delete_provider(&used.id, Arc::new(NoKeys))
+        .await
+        .unwrap();
 
     assert_eq!(store.project(&saved.id).await.unwrap().provider_id, None);
     let left: i64 =

@@ -421,6 +421,7 @@ name = "devflow-engine"
 version = "0.3.0"
 dependencies = [
  "keyring",
+ "keyring-core",
  "serde",
  "serde_json",
  "sqlx",
