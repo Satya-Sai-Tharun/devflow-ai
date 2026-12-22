@@ -2,7 +2,7 @@
 
 The pages and components of the desktop app: a Next.js static export with React, Tailwind CSS and shadcn/ui, shown by the Tauri shell in `src-tauri/`.
 
-**Today** this is the 0.2.0 web app, which talks to the old server. [M5](../docs/milestones/M5-desktop.md) turns it into the new app. Until then change nothing here.
+**Today** the pages are still the 0.2.0 web app, which talks to the old server, while the shell in `src-tauri/` already holds the engine and `lib/engine.ts` talks to it. [M5](../docs/milestones/M5-desktop.md) rewrites the pages one task at a time. Change only what an M5 task names.
 
 | Command | Does |
 |---|---|

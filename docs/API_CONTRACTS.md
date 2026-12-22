@@ -2,7 +2,7 @@
 
 **Status:** target. How the desktop window talks to the engine. There is no network API. The old HTTP API is described by [`openapi.json`](openapi.json) until M5 removes it.
 
-The window calls a Tauri command by name with one JSON object and gets one back. Types are Rust structs in `engine/src/wire.rs`, exported to `frontend/lib/engine-types.ts` with `ts-rs`. **Those structs are the source for field names;** this document is the source for behaviour. The CLI calls the same `Engine` methods.
+The window calls a Tauri command by name with one JSON object, sent as `input`, and gets one back. Types are Rust structs in `engine/src/wire.rs`, exported to `frontend/lib/engine-types.ts` with `ts-rs`. **Those structs are the source for field names;** this document is the source for behaviour. The CLI calls the same `Engine` methods.
 
 ## Commands
 
@@ -75,8 +75,8 @@ A key travels from the window to the engine once, in `save_provider`. No command
 | `changes_updated` | Files changed, lines added and removed |
 | `conversation_compacted` | Number of messages replaced |
 
-**Not stored,** without a `seq`, sent only while they happen: `text_delta` (a piece of the reply being written) and `command_output` (a piece of a running command's output). Losing one does no harm: the stored event that follows holds the final text.
+**Not stored,** without a `seq`, sent only while they happen: `text_delta` (a piece of the reply being written), `text_restart` (the call is made again: drop those pieces) and `command_output` (a piece of a running command's output). Losing one does no harm: the stored event that follows holds the final text.
 
 ## Changing this contract
 
-Change the Rust type, run `cargo test -p devflow-engine export_types`, and commit the generated file with it. CI fails when they differ. The app and its engine ship together, so there are no versions to support.
+Change the Rust type, run `DEVFLOW_EXPORT_TYPES=1 cargo test -p devflow-engine types_are_up_to_date`, and commit the generated file with it. CI fails when they differ. The app and its engine ship together, so there are no versions to support.

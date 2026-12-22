@@ -21,17 +21,19 @@ export function follow(taskId: string, afterSeq: number, on: (event: FollowEvent
 ```
 
 **Tests first**
-- [ ] Rust `each_command_reaches_the_engine`, with the fake provider; `an_error_keeps_its_code`; `no_command_returns_a_key`.
-- [ ] `an_empty_model_list_is_not_connected`: `models()` gives an empty list for a 404, so `test_provider` must not report success from it, and some servers list models without checking the key.
-- [ ] Rust `following_replays_then_continues_without_gaps`: events are added while the replay runs. `a_closed_window_ends_the_follow`.
-- [ ] Rust `types_are_up_to_date`: the generated file equals the one in Git.
-- [ ] TypeScript `a_missing_number_reloads_the_task`; `text_pieces_are_joined_per_frame`.
+- [x] Rust `each_command_reaches_the_engine`, with the fake provider; `an_error_keeps_its_code`; `no_command_returns_a_key`.
+- [x] `an_empty_model_list_is_not_connected`: `models()` gives an empty list for a 404, so `test_provider` must not report success from it, and some servers list models without checking the key.
+- [x] Rust `following_replays_then_continues_without_gaps`: events are added while the replay runs. `a_closed_window_ends_the_follow`.
+- [x] Rust `types_are_up_to_date`: the generated file equals the one in Git.
+- [x] TypeScript `a_missing_number_reloads_the_task`; `text_pieces_are_joined_per_frame`.
 
 **Build**
-- [ ] `ts-rs` for types. Remove `openapi-typescript`.
-- [ ] One running program per user: a second start brings the window to the front (`tauri-plugin-single-instance`).
-- [ ] Capabilities: only these commands, the folder and save dialogs, and notifications. No shell, file system or HTTP plugin. `withGlobalTauri` is off. Keep the strict content policy and allow no remote address.
-- [ ] `open_key_page` opens only an address in the presets.
+- [x] `ts-rs` for types. Remove `openapi-typescript`.
+- [x] One running program per user: a second start brings the window to the front (`tauri-plugin-single-instance`).
+- [x] Capabilities: only these commands, the folder and save dialogs, and notifications. No shell, file system or HTTP plugin. `withGlobalTauri` is off. Keep the strict content policy and allow no remote address.
+- [x] `open_key_page` opens only an address in the presets.
+
+Done on 2026-12-22 except the check below: the pages that would show `app_status` are written in 5.2 and 5.3. The rules the window shares with the command line are in `engine/src/app.rs`. `src-tauri/src/client.rs` is no longer compiled and is deleted with 5.7.
 
 **Check:** `npx tauri dev` opens, and `app_status` is shown.
 

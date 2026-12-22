@@ -16,7 +16,7 @@ use crate::task::{Outcome, State, TerminalReason};
 /// Nobody deciding for this long fails the task (SPEC.md section 3).
 const WAIT_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 pub struct Approval {
     pub id: String,
     pub task_id: String,

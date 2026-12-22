@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use tokio::sync::Notify;
+use tokio::sync::{Notify, broadcast};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -19,9 +19,12 @@ use crate::secrets::KeyStore;
 use crate::store::providers::Provider as Saved;
 use crate::store::{Store, Task, new_id, now_ms};
 use crate::task::{BlockReason, State, TerminalReason};
+use crate::wire::Live;
 
 /// How long `shutdown` waits for work to stop on its own.
 const STOP: Duration = Duration::from_secs(4);
+/// A follower that is this far behind loses pieces, never stored events.
+const LIVE: usize = 256;
 
 pub struct EngineOptions {
     pub data_dir: DataDir,
@@ -53,7 +56,8 @@ pub struct Continue {
 }
 
 /// The user's answer to a question about a command.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
 pub enum Decision {
     AllowOnce,
     AllowAlways,
@@ -117,6 +121,8 @@ pub struct Engine {
     id: String,
     work: Arc<dyn Work>,
     timing: Timing,
+    /// Pieces of replies and output, to whoever follows a task.
+    pub(crate) live: broadcast::Sender<(String, Live)>,
     wake: Notify,
     stopping: CancellationToken,
     runs: Mutex<HashMap<String, Run>>,
@@ -131,7 +137,8 @@ pub async fn engine(
     timing: Timing,
 ) -> Result<Arc<Engine>, Error> {
     let store = Store::open(&options.data_dir).await?;
-    Ok(assemble(options, store, work, timing))
+    let live = broadcast::Sender::new(LIVE);
+    Ok(assemble(options, store, work, timing, live))
 }
 
 fn assemble(
@@ -139,6 +146,7 @@ fn assemble(
     store: Store,
     work: Arc<dyn Work>,
     timing: Timing,
+    live: broadcast::Sender<(String, Live)>,
 ) -> Arc<Engine> {
     Arc::new(Engine {
         options,
@@ -146,6 +154,7 @@ fn assemble(
         id: new_id(),
         work,
         timing,
+        live,
         wake: Notify::new(),
         stopping: CancellationToken::new(),
         runs: Default::default(),
@@ -161,12 +170,18 @@ fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Engine {
     pub async fn open(options: EngineOptions) -> Result<Arc<Engine>, Error> {
         let store = Store::open(&options.data_dir).await?;
+        let live = broadcast::Sender::new(LIVE);
         let agent = Arc::new(Agent {
             store: store.clone(),
             data_dir: options.data_dir.clone(),
             providers: options.providers.clone(),
+            live: live.clone(),
         });
-        Ok(assemble(options, store, agent, Timing::default()))
+        Ok(assemble(options, store, agent, Timing::default(), live))
+    }
+
+    pub fn data_dir(&self) -> &DataDir {
+        &self.options.data_dir
     }
 
     pub fn store(&self) -> &Store {

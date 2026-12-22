@@ -1,14 +1,14 @@
 # Active task
 
 ```text
-Task:       the remaining milestone tasks, each merged once its local checks pass (the owner, 2026-12-22); now M4 4.8, issue #60
-Branch:     feature/60-command-line
+Task:       the remaining milestone tasks, each merged once its local checks pass (the owner, 2026-12-22); now M5 5.1, issue #66
+Branch:     feature/66-app-commands
 Goal:       `devflow run` completes a real task (M4)
-Done:       M3 merged and its CI passed on the three systems (PR #44, run 51082676346); M4 4.1 to 4.7 merged
+Done:       M3 merged and its CI passed on the three systems (PR #44, run 51082676346); M4 4.1 to 4.8 and its threat model tests merged
 Evidence:   on Windows: fmt, clippy -D warnings, test --workspace, docs validator; on Linux (Docker): test --workspace
-Not tested: macOS since M3 (CI runs at the end of M4)
+Not tested: a hosted provider with a real key; the window by hand
 Blocked by: nothing
-Next:       the M4 threat model tests, the M4 CI run, then M5
+Next:       5.2 first start
 Open:       M2 "Finished when": ask by hand with Anthropic, one other hosted provider and Ollama, and the tests
             with the network off; recordings for four servers (issue #23)
 ```

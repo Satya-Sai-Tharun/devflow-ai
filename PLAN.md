@@ -9,7 +9,7 @@ The order of work to version 1.0. Each milestone has a file with tasks written s
 | [M2 Providers](docs/milestones/M2-providers.md) | (nothing new) The engine can talk to every supported model | | In progress: 2.1 to 2.5 merged; CI passes on three systems; no hosted provider answered with a real key yet |
 | [M3 Workspace and tools](docs/milestones/M3-workspace.md) | (nothing new) The engine can change and test code in isolation | | In progress: 3.1 to 3.6 merged; CI passes on three systems |
 | [M4 Agent and command line](docs/milestones/M4-agent.md) | **Complete a real task in their repository from a terminal** | 0.3.0 | Tasks 4.1 to 4.8 merged; "Finished when" still open |
-| [M5 Desktop app](docs/milestones/M5-desktop.md) | **Do everything in a window** | 0.4.0 | Not started |
+| [M5 Desktop app](docs/milestones/M5-desktop.md) | **Do everything in a window** | 0.4.0 | In progress: 5.1 |
 | [M6 Release](docs/milestones/M6-release.md) | **Download, install and trust it** | 1.0.0 | Not started |
 | [M7 After 1.0](docs/milestones/M7-after-1.0.md) | Containers, MCP, pull requests | 1.x | Not designed |
 

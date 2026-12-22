@@ -18,7 +18,8 @@ words!(ErrorCode {
     Internal = "internal",
 });
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+#[ts(rename = "ErrorData")]
 pub struct Error {
     pub code: ErrorCode,
     /// Can be shown to a person.

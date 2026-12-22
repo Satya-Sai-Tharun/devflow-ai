@@ -6,7 +6,7 @@ use crate::store::Task;
 /// Model turns a task may take before it pauses, counted from the last continue.
 const MAX_TURNS: u32 = 100;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 pub struct Used {
     /// Input and output together, cached input included.
     pub tokens: i64,

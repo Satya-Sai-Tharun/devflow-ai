@@ -22,16 +22,18 @@ words!(Stage {
     Checking = "checking",
 });
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 pub struct Event {
     pub seq: i64,
     pub at: i64,
+    #[serde(flatten)]
+    #[ts(flatten)]
     pub kind: EventKind,
     pub actor: Actor,
 }
 
 /// A step of the agent's plan.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(deny_unknown_fields)]
 pub struct PlanStep {
     pub text: String,
@@ -39,7 +41,7 @@ pub struct PlanStep {
 }
 
 /// The stored kinds. The variant name goes in `task_events.kind`, its fields in `data`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "kind", content = "data", rename_all = "snake_case")]
 pub enum EventKind {
     /// `from` is `None` when the task is created. `reason` is a terminal or block reason.

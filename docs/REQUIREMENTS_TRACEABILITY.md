@@ -25,8 +25,8 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 | R13 | Follow-up tasks | 4.6, 5.6 | `a_follow_up_has_the_worktree_and_the_conversation`, `only_the_newest_task_can_be_applied` | Partial: in the engine only |
 | R14 | Limits | 2.5, 4.5 | `cost_counts_each_kind_of_token`, `reaching_the_token_limit_pauses`, `an_unknown_price_uses_only_tokens` | Partial: the engine pauses at a limit; nothing shows the usage yet |
 | R15 | Cancel | 3.5, 4.1 | `timeout_ends_the_whole_tree`, `cancel_stops_running_work_and_records_it_after_it_stopped`, `cancel_is_immediate_when_nobody_holds_the_task` | Partial: engine only; no command of a task is cancelled yet |
-| R16 | Continue after a crash | 4.1, 4.6 | `a_stale_heartbeat_becomes_interrupted`, `shutdown_marks_running_tasks_interrupted_within_5_seconds`, `killed_at_every_step`, `an_interrupted_command_is_not_repeated` | Partial: tried on Windows; the other systems at the end of M4 |
-| R17 | Command line | 4.8 | `cli/tests/cli.rs`: exit codes, `without_a_terminal_an_approval_exits_3_and_says_how_to_continue`, `json_prints_one_object_per_line`, `text_from_the_model_cannot_control_the_terminal`, `ctrl_c_pauses_the_task` | Partial: small real tasks with a local model on Windows and Linux; macOS not tried |
+| R16 | Continue after a crash | 4.1, 4.6 | `a_stale_heartbeat_becomes_interrupted`, `shutdown_marks_running_tasks_interrupted_within_5_seconds`, `killed_at_every_step`, `an_interrupted_command_is_not_repeated` | Verified by tests on Windows, Linux and macOS (M4 CI run) |
+| R17 | Command line | 4.8 | `cli/tests/cli.rs`: exit codes, `without_a_terminal_an_approval_exits_3_and_says_how_to_continue`, `json_prints_one_object_per_line`, `text_from_the_model_cannot_control_the_terminal`, `ctrl_c_pauses_the_task` | Partial: tests on three systems; small real tasks with a local model on Windows and Linux |
 | R18 | Deleting data | 3.2, 6.5 | | Not started |
 | R19 | Accessibility, themes | 5.8 | | Not started |
 | R20 | Signed updates | 6.3 | | Not started |
@@ -41,7 +41,7 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 | S6, S7, S8 | 1.4, 1.5, 2.4, 6.5 | `http_is_only_allowed_for_this_computer`, `changing_the_address_removes_the_key`, `deleting_a_provider_deletes_its_key`, `turning_the_key_off_removes_it`, `a_provider_changed_meanwhile_is_a_conflict`, `a_key_never_prints`, `a_missing_key_is_provider_auth`, `a_local_server_is_asked_directly`, `a_redirect_is_not_followed`, `an_echoed_key_is_not_repeated` | Partial: keys are sent only by the provider code; no task uses it yet |
 | S9 | 3.3, 3.5, 4.5 | `endless_output_is_limited` | Partial: commands |
 | S10 | 3.5 | `timeout_ends_the_whole_tree`, `cancel_ends_the_whole_tree` | Partial: commands |
-| S11, S12 | 5.1, 5.5 | | Not started |
+| S11, S12 | 5.1, 5.5 | `frontend/src-tauri/capabilities/default.json`, `tauri.conf.json` | Partial: the shell may only use DevFlow's commands, the dialogs and notifications; how text is shown is 5.5 |
 | S13 | 3.1 | `hooks_and_external_programs_do_not_run`, `a_diff_runs_no_external_program`, `filters_of_the_repository_do_not_run`, `filters_of_a_submodule_do_not_run`, `git_lfs_keeps_working`, `a_partial_clone_fetches_nothing`, `a_filter_name_that_is_not_utf8_is_refused`, `hooks_named_in_the_repository_do_not_run`, `a_repository_cannot_point_at_another_folder`, `a_repository_cannot_borrow_another_history` | Done for the Git commands of 3.1 |
 | S14 | 6.3 | | Not started |
 | S15 | 4.4 | | Not started |

@@ -48,6 +48,10 @@ impl Engine {
     /// The changed files with their differences, from where the work began.
     pub async fn diff_of(&self, task_id: &str) -> Result<Vec<FileDiff>, Error> {
         let task = self.store().task(task_id).await?;
+        // Nothing was changed before there is a copy.
+        if task.started_at.is_none() {
+            return Ok(Vec::new());
+        }
         let gone = || missing("The copy of this task is gone, so its changes cannot be shown.");
         let tree = tree(&task)
             .filter(|tree| tree.path.join(".git").exists())

@@ -17,7 +17,7 @@ words!(ChangeStatus {
 });
 
 /// A row of `change_sets`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 pub struct ChangeSet {
     pub task_id: String,
     pub head_commit: String,

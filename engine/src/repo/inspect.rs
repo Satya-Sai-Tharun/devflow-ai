@@ -10,7 +10,7 @@ use crate::error::{Error, ErrorCode};
 use crate::store::projects::Check;
 
 /// What a folder holds, read without running anything of it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 pub struct FolderInfo {
     pub root: PathBuf,
     pub name: String,

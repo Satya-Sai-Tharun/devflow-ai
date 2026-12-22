@@ -9,7 +9,7 @@ use crate::error::Error;
 use crate::runner::Claim;
 use crate::store::projects::Check;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 pub struct CheckRun {
     pub id: String,
     /// 1 for the first time the checks ran in this task.
