@@ -573,3 +573,17 @@ async fn keeping_keeps_a_rename_that_only_changes_case() {
     let names = output(&f.tree.path, &["ls-tree", "--name-only", "HEAD"]);
     assert_eq!(names.trim(), "name.txt");
 }
+
+#[tokio::test]
+async fn a_folder_renamed_only_by_case_has_one_name() {
+    let f = fixture(&[("Dir/x.txt", "one\n")]).await;
+    fs::rename(f.tree.path.join("Dir"), f.tree.path.join("dir")).unwrap();
+
+    let changes = summary(&f.tree).await.unwrap();
+    commit_all(&f.tree, "m").await.unwrap();
+
+    let renamed: Vec<_> = changes.iter().map(|c| (c.kind, c.path.as_str())).collect();
+    assert_eq!(renamed, [(ChangeKind::Renamed, "dir/x.txt")]);
+    let names = output(&f.tree.path, &["ls-tree", "-r", "--name-only", "HEAD"]);
+    assert_eq!(names.trim(), "dir/x.txt");
+}
