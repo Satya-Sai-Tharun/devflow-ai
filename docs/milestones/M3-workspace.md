@@ -118,17 +118,19 @@ pub fn parse(name: &str, input: &serde_json::Value) -> Result<ToolCall, ToolErro
 **Interface:** `pub fn list_files(ws: &Workspace, path: &str, glob: Option<&str>) -> Result<ToolOutput, ToolError>;` and `search(ws, pattern, glob)`.
 
 **Tests first**
-- [ ] `ignored_files_are_left_out`, including `.git` and nested `.gitignore` files; `secret_files_are_left_out`.
-- [ ] `results_are_sorted_and_use_forward_slashes`.
-- [ ] `results_are_limited_and_say_so`: 1,000 files, 200 matches, 300 characters of a line.
-- [ ] `a_bad_pattern_is_invalid_with_the_reason`.
-- [ ] `a_costly_pattern_ends_in_time`: `(a+)+$` on a long line.
-- [ ] `links_are_not_followed`.
+- [x] `ignored_files_are_left_out`, including `.git` and nested `.gitignore` files; `secret_files_are_left_out`.
+- [x] `results_are_sorted_and_use_forward_slashes`.
+- [x] `results_are_limited_and_say_so`: 1,000 files, 200 matches, 300 characters of a line.
+- [x] `a_bad_pattern_is_invalid_with_the_reason`.
+- [x] `a_costly_pattern_ends_in_time`: `(a+)+$` on a long line.
+- [x] `links_are_not_followed`.
 
 **Build**
-- [ ] Crates `ignore` and `regex`. No external program.
+- [x] Crates `ignore` and `regex`. No external program.
 
 **Check:** the tests; search in this repository takes under 1 s.
+
+A glob without a slash matches the file name. Files over 1 MiB and files that are not text are not searched. A call gives up after 20 s or 100,000 files and says so.
 
 ## 3.5 Running commands
 

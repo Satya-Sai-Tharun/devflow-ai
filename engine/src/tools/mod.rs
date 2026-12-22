@@ -2,6 +2,7 @@
 
 pub mod files;
 mod path;
+pub mod search;
 
 use std::collections::HashMap;
 use std::path::PathBuf;

@@ -8,7 +8,6 @@ use std::path::{Component, Path, PathBuf};
 use super::ToolError;
 
 /// Where `given` leads, with every link followed. It may not exist yet.
-#[allow(dead_code)] // list_files and search use it (M3 3.4).
 pub(crate) fn guard(root: &Path, given: &str) -> Result<PathBuf, ToolError> {
     Ok(resolve(root, given)?.real)
 }
