@@ -45,7 +45,7 @@ A folder with files of two kinds gets the setup commands of both, joined with `&
 
 A `filter.*` program named in the repository's own configuration is replaced by the user's setting of the same name, or turned off; the standard `git lfs` commands stay. `status` and `diff` do not look inside submodules (`--ignore-submodules=dirty`), where other filters would apply. Turning a filter off needs Git 2.31 or newer; older Git refuses such a repository. Config hooks of the repository are disabled the same way, and a setting that is not UTF-8 refuses the repository. Nothing is fetched (`GIT_NO_LAZY_FETCH`, `GIT_ALLOW_PROTOCOL=none`), and a folder that `core.worktree` places elsewhere is refused. So is one whose Git data is outside it and does not point back (linked worktrees and submodules do; `git init --separate-git-dir` does not).
 
-**For 3.2:** links inside `.git` (`objects`, `refs`) can still reach another repository. checking out runs smudge filters, which can use the network: test `.lfsconfig`, `lfs.url` and `core.sshCommand` of a repository first. `status` lets Git LFS write copies into its store, which a repository can place elsewhere with `lfs.storage`.
+Links inside `.git` (`objects`, `refs`) can still reach another repository. `status` lets Git LFS write copies into its store, which a repository can place elsewhere with `lfs.storage`.
 
 **Check:** `cargo test -p devflow-engine --test inspect`.
 
@@ -63,15 +63,17 @@ pub async fn sweep(dir: &DataDir, known: &HashSet<PathBuf>) -> Result<u32, Error
 ```
 
 **Tests first**
-- [ ] `creating_leaves_the_users_folder_unchanged`: compare every file, the index, the branch and `git status`, with dirty and untracked files present.
-- [ ] `untracked_files_are_not_copied`: a `.env` in the project is absent.
-- [ ] `the_branch_name_is_safe`: titles in Japanese, with `../`, `~^:`, a trailing `.lock`, and only symbols. `git check-ref-format` accepts every result.
-- [ ] `a_taken_branch_name_gets_a_number`.
-- [ ] `create_after_a_crash_starts_clean`: a half-made folder of the same task is replaced.
-- [ ] `remove_works_when_the_folder_is_already_gone`; `remove_can_keep_the_branch`.
-- [ ] `sweep_only_deletes_unknown_folders_in_worktrees`: it follows no symlink.
+- [x] `creating_leaves_the_users_folder_unchanged`: compare every file, the index, the branch and `git status`, with dirty and untracked files present.
+- [x] `untracked_files_are_not_copied`: a `.env` in the project is absent.
+- [x] `the_branch_name_is_safe`: titles in Japanese, with `../`, `~^:`, a trailing `.lock`, and only symbols. `git check-ref-format` accepts every result.
+- [x] `a_taken_branch_name_gets_a_number`.
+- [x] `create_after_a_crash_starts_clean`: a half-made folder of the same task is replaced.
+- [x] `remove_works_when_the_folder_is_already_gone`; `remove_can_keep_the_branch`.
+- [x] `sweep_only_deletes_unknown_folders_in_worktrees`: it follows no symlink.
 
 **Check:** the tests; then measure `create` on a repository of about 10,000 files and record it in [`PERFORMANCE.md`](../PERFORMANCE.md).
+
+The branch uses the last 8 characters of the task id. Git LFS content that is not on this computer stays a pointer file: nothing is downloaded.
 
 ## 3.3 Path guard and file tools
 

@@ -1,7 +1,8 @@
-//! The user's repository: how Git is run, and what a folder holds.
+//! The user's repository: how Git is run, what a folder holds, and a task's copy.
 
 mod git;
 mod inspect;
+pub mod worktree;
 
 pub use git::git_version;
 pub use inspect::{FolderInfo, inspect};
