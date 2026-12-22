@@ -10,7 +10,7 @@ import { api, ApiFailure, asFailure } from "../../lib/api";
 import { openStream } from "../../lib/transport";
 import { follow, type Change, type Connection } from "../../lib/follow";
 import { reasonText } from "../../lib/reasons";
-import { isTerminal, statusOf, type Task } from "../../lib/tasks";
+import { isTerminal, statusOf, type Task } from "../../lib/old-tasks";
 import { clean } from "../../lib/text";
 import { fullTime, shortTime } from "../../lib/time";
 import { ApprovalPanel } from "./approval-panel";

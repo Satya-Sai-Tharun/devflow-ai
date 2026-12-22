@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { follow, type Connection, type Change } from "./follow";
-import type { Task } from "./tasks";
+import type { Task } from "./old-tasks";
 
 class Source {
   static all: Source[] = [];

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { appendPage, isTerminal, mergeFirstPage, promptLength, statusOf, type TaskItem } from "./tasks";
+import { appendPage, isTerminal, mergeFirstPage, promptLength, statusOf, type TaskItem } from "./old-tasks";
 
 const item = (id: string, status = "queued") => ({ task_id: id, status }) as TaskItem;
 

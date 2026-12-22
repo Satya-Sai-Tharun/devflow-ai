@@ -17,7 +17,7 @@ use crate::repo::git_version;
 use crate::secrets::ApiKey;
 use crate::store::providers::{Provider, check_base_url};
 use crate::store::{NewTask, Task, now_ms};
-use crate::wire::{AppStatus, FollowEvent, ProjectView, ProviderView, TaskView};
+use crate::wire::{AppStatus, FollowEvent, ProjectView, ProviderView, TaskRow, TaskView};
 
 /// How often a follower looks for stored events, also those another program wrote.
 const FOLLOW: Duration = Duration::from_millis(200);
@@ -217,6 +217,26 @@ impl Engine {
             })
             .await?;
         Ok(task)
+    }
+
+    pub async fn task_rows(
+        &self,
+        project: Option<&str>,
+        before: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<TaskRow>, Error> {
+        let mut rows = Vec::new();
+        // ponytail: one query for each task of the page; join them if a list gets slow.
+        for task in self.store().tasks(project, before, limit).await? {
+            // Only what is recorded: a list asked for every second runs no Git.
+            let change = match self.store().change_set(&task.id).await {
+                Ok(change) => Some(change),
+                Err(e) if e.code == ErrorCode::NotFound => None,
+                Err(e) => return Err(e),
+            };
+            rows.push(TaskRow { task, change });
+        }
+        Ok(rows)
     }
 
     pub async fn task_view(&self, id: &str) -> Result<TaskView, Error> {

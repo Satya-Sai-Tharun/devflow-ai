@@ -1,59 +1,114 @@
-/** What the UI derives from the API's task shapes, which are generated from docs/openapi.json. */
-import type { components } from "./api-types";
+// How the window names and orders tasks (Design-system.md §§ 2.3 and 3).
+import { call } from "./engine";
+import type { ChangeStatus, Task, TaskRow } from "./engine-types";
 
-type Schemas = components["schemas"];
-export type TaskItem = Schemas["TaskListItem"];
-export type Approval = Schemas["PendingApproval"];
-export type Task = Schemas["Task"];
-export type TaskPage = Schemas["TaskList"];
+export type { TaskRow };
 
 export type Tone = "success" | "warning" | "danger" | "info" | "attention" | "neutral";
-export type Icon = "clock" | "dot" | "shield" | "check" | "cross" | "ban" | "pause" | "loader" | "warning";
+export type Icon = "clock" | "circle" | "dot" | "shield" | "check" | "cross" | "ban" | "pause" | "loader" | "warning";
 
-const STATES: Record<string, { label: string; tone: Tone; icon: Icon }> = {
-  queued: { label: "Queued", tone: "neutral", icon: "clock" },
-  running: { label: "Running", tone: "info", icon: "dot" },
-  needs_approval: { label: "Needs approval", tone: "attention", icon: "shield" },
-  // Neutral until a passed check is seen.
-  completed: { label: "Completed", tone: "neutral", icon: "check" },
-  failed: { label: "Failed", tone: "danger", icon: "cross" },
-  cancelled: { label: "Cancelled", tone: "neutral", icon: "ban" },
-  blocked: { label: "Blocked", tone: "warning", icon: "pause" },
-};
+type Look = { label: string; tone: Tone; icon: Icon };
+const look = (label: string, icon: Icon, tone: Tone): Look => ({ label, icon, tone });
 
-type Seen = {
-  status: string;
-  cancellation?: { requested: boolean; confirmed: boolean };
-  result?: { verification: { status: string } } | null;
-};
+type Seen = Partial<Pick<Task, "stage" | "terminal_reason" | "block_reason" | "cancel_requested_at">> & Pick<Task, "state">;
 
-export function statusOf({ status, cancellation, result }: Seen): { label: string; tone: Tone; icon: Icon } {
-  if (status === "running" && cancellation?.requested && !cancellation.confirmed) {
-    return { label: "Cancelling", tone: "neutral", icon: "loader" };
+const STAGES = { preparing: "Preparing", working: "Working", checking: "Checking" };
+
+export function statusOf({ state, stage, terminal_reason, cancel_requested_at }: Seen): Look {
+  switch (state) {
+    case "queued":
+      return look("Waiting", "clock", "neutral");
+    case "running":
+      return cancel_requested_at
+        ? look("Stopping", "loader", "neutral")
+        : look(STAGES[stage ?? "working"], "loader", "info");
+    case "needs_approval":
+      return look("Needs you", "shield", "attention");
+    case "blocked":
+      return look("Paused", "pause", "warning");
+    case "completed":
+      // Green is used only for checks that passed.
+      return terminal_reason === "completed_verified"
+        ? look("Checks passed", "check", "success")
+        : look("Not checked", "circle", "neutral");
+    case "failed":
+      return terminal_reason === "verification_failed"
+        ? look("Checks failed", "warning", "warning")
+        : look("Failed", "cross", "danger");
+    case "cancelled":
+      return look("Cancelled", "ban", "neutral");
+    default:
+      return look(state, "dot", "neutral");
   }
-  if (status === "completed" && result?.verification.status === "passed") return { ...STATES.completed, tone: "success" };
-  if (status === "completed" && result?.verification.status === "failed") {
-    return { label: "Completed, checks failed", tone: "warning", icon: "warning" };
-  }
-  if (status === "completed" && result?.verification.status === "not_run") {
-    return { ...STATES.completed, label: "Completed, not checked" };
-  }
-  return Object.hasOwn(STATES, status) ? STATES[status] : { label: status, tone: "neutral", icon: "dot" };
 }
 
-export const isTerminal = (status: string) => status === "completed" || status === "failed" || status === "cancelled";
+const CHANGES: Record<ChangeStatus, string> = {
+  open: "Not applied",
+  applied: "Applied",
+  branch_kept: "Kept as branch",
+  discarded: "Discarded",
+};
 
-export function mergeFirstPage(fresh: TaskItem[], loaded: TaskItem[]): TaskItem[] {
-  const seen = new Set(fresh.map((task) => task.task_id));
-  return [...fresh, ...loaded.filter((task) => !seen.has(task.task_id))];
+export const changeLabel = (status: ChangeStatus) => CHANGES[status];
+
+/** Why a task stopped, and what can be done about it. `null` when nothing needs saying. */
+export function whyStopped(task: Seen, provider: string): { text: string; actions: string[] } | null {
+  const why = (text: string, ...actions: string[]) => ({ text, actions });
+  switch (task.block_reason ?? task.terminal_reason) {
+    case "verification_failed":
+      return why("The agent could not make the checks pass.", "See checks", "Ask for more");
+    case "approval_rejected":
+      return why("You stopped the task.", "Ask for more");
+    case "approval_expired":
+      return why("Nobody answered for 7 days.", "Ask for more");
+    case "retries_exhausted":
+      return why("The model kept sending replies DevFlow could not use.", "Ask for more", "Choose another model");
+    case "internal_error":
+      return why("Something went wrong in DevFlow.", "Create diagnostics file");
+    case "provider_auth":
+      return why(`${provider} refused the key.`, "Replace key");
+    case "provider_credit":
+      return why(`${provider} says there is no credit left.`, "Continue", "Choose another model");
+    case "provider_unavailable":
+      return why(`${provider} is not answering.`, "Continue", "Choose another model");
+    case "budget_reached":
+      return why("The task reached its limit.", "Raise limit and continue");
+    case "interrupted":
+      return why("DevFlow was closed while working.", "Continue");
+    case "setup_failed":
+      return why("The setup command failed.", "See output", "Edit command");
+    case "workspace_missing":
+      return why("The task's copy was deleted.", "Cancel task");
+    default:
+      return null;
+  }
 }
 
-export const PROMPT_LIMIT = 10_000;
-/** Code points, which is what the server counts. */
-export const promptLength = (prompt: string) => [...prompt].length;
+const rank = ({ state }: TaskRow) =>
+  state === "needs_approval" || state === "blocked" ? 0 : state === "running" ? 1 : 2;
 
-/** The next page, without rows a first-page refresh had already brought back. */
-export const appendPage = (loaded: TaskItem[], next: TaskItem[]) => [
-  ...loaded,
-  ...next.filter((item) => !loaded.some((seen) => seen.task_id === item.task_id)),
-];
+/** What needs the user first, then what runs, then the newest. */
+export const sortTasks = (rows: TaskRow[]) =>
+  [...rows].sort((a, b) => rank(a) - rank(b) || b.created_at - a.created_at);
+
+/** Asked again and again, so that what the terminal does shows up within 2 s. */
+export function watchTasks(project: string, on: (rows: TaskRow[]) => void, failed?: (message: string) => void) {
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout>;
+  const load = async () => {
+    try {
+      // ponytail: the newest 100; page with `before` when a project has more.
+      const rows = await call("list_tasks", { project_id: project });
+      if (!stopped) on(rows);
+    } catch (error) {
+      if (!stopped) failed?.(error instanceof Error ? error.message : String(error));
+    }
+    // Only after the answer, so that a slow one is never overtaken.
+    if (!stopped) timer = setTimeout(load, 1500);
+  };
+  void load();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}

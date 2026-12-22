@@ -73,12 +73,14 @@ Done on 2026-12-22; both themes were looked at in a browser with a fake shell. "
 **Files:** rewrite `frontend/app/page.tsx`; create `frontend/components/new-task.tsx`, `frontend/components/task-row.tsx`; rewrite `frontend/components/status-badge.tsx`, `frontend/lib/tasks.ts`.
 
 **Tests first**
-- [ ] `every_state_and_reason_has_its_label`: the tables in the design system, row by row.
-- [ ] `green_only_for_passed_checks`.
-- [ ] `uncommitted_changes_are_mentioned_before_start`.
-- [ ] `a_double_press_starts_one_task`; `a_failed_start_keeps_the_text`.
-- [ ] `tasks_that_need_the_user_come_first`; `a_finished_change_says_not_applied`.
-- [ ] `the_list_updates_when_the_terminal_changes_a_task`, within 2 s.
+- [x] `every_state_and_reason_has_its_label`: the tables in the design system, row by row.
+- [x] `green_only_for_passed_checks`.
+- [x] `uncommitted_changes_are_mentioned_before_start`.
+- [x] `a_double_press_starts_one_task`; `a_failed_start_keeps_the_text`.
+- [x] `tasks_that_need_the_user_come_first`; `a_finished_change_says_not_applied`.
+- [x] `the_list_updates_when_the_terminal_changes_a_task`, within 2 s.
+
+Done on 2026-12-22. `list_tasks` now returns each task with its change set (`TaskRow`), so this also changed `engine/src/app.rs`, `wire.rs` and `commands.rs`. The old pages' types moved to `lib/old-tasks.ts`, deleted with 5.7.
 
 **Check:** the tests.
 

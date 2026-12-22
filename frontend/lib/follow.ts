@@ -1,6 +1,6 @@
 /** Follows one task: the snapshot is the truth, the event stream says when to read it again. */
 import type { ApiFailure } from "./api";
-import { isTerminal, type Task } from "./tasks";
+import { isTerminal, type Task } from "./old-tasks";
 
 export type Connection = "live" | "reconnecting" | "offline" | "ended";
 export type Change = { seq: number; to_status: string; actor?: string; reason?: string; occurred_at: string };

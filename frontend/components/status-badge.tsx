@@ -1,9 +1,10 @@
-import { Ban, CircleCheck, CircleDot, CircleX, Clock, LoaderCircle, OctagonPause, ShieldAlert, TriangleAlert } from "lucide-react";
+import { Ban, Circle, CircleCheck, CircleDot, CircleX, Clock, LoaderCircle, OctagonPause, ShieldAlert, TriangleAlert } from "lucide-react";
 import type { Icon, Tone } from "../lib/tasks";
 import { clean } from "../lib/text";
 
 const ICONS: Record<Icon, typeof Clock> = {
   clock: Clock,
+  circle: Circle,
   dot: CircleDot,
   shield: ShieldAlert,
   check: CircleCheck,
@@ -23,7 +24,7 @@ const TONES: Record<Tone, string> = {
   neutral: "bg-neutral-soft text-neutral",
 };
 
-/** The only place a status gets a colour; the label carries the meaning. */
+/** The only place a state gets a colour; the label carries the meaning. */
 export function StatusBadge({ label, tone, icon }: { label: string; tone: Tone; icon: Icon }) {
   const Mark = ICONS[icon];
   return (

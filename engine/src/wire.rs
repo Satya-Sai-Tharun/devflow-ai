@@ -50,6 +50,15 @@ pub struct ProjectView {
     pub waiting: u32,
 }
 
+/// A task in a list, with what the list says about its change.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct TaskRow {
+    #[serde(flatten)]
+    #[ts(flatten)]
+    pub task: Task,
+    pub change: Option<ChangeSet>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct TaskView {
     pub task: Task,
@@ -177,6 +186,7 @@ pub fn typescript() -> String {
         Settings,
         NewRequest,
         AppStatus,
+        TaskRow,
         TaskView,
         Decision,
         SaveProvider,
