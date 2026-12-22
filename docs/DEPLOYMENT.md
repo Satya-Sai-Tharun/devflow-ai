@@ -1,6 +1,6 @@
 # Building and releasing
 
-**Status:** plan for [M6](milestones/M6-release.md). There is nothing to deploy to a server. A release is a set of installers on GitHub Releases.
+**Status:** the release workflow (`.github/workflows/release.yml`) builds unsigned files; no release has been made with it. Signing and updates are planned ([M6](milestones/M6-release.md)). There is nothing to deploy to a server. A release is a set of installers on GitHub Releases.
 
 ## What a release contains
 
@@ -19,7 +19,7 @@ Also `SHA256SUMS`, release notes from [`CHANGELOG.md`](../CHANGELOG.md), and the
 1. Every task of the milestone is done, and CI is green on `dev`.
 2. Update `CHANGELOG.md` and the version in `Cargo.toml` (one version for the workspace), `tauri.conf.json` and `package.json`.
 3. Run the evaluation set and publish its result.
-4. Merge `dev` into `main` by pull request, then tag `vX.Y.Z`. The tag starts the release workflow, which makes a **draft** release.
+4. Merge `dev` into `main` by pull request, then tag `vX.Y.Z`. The tag starts the release workflow, which makes a **draft** release. It stops when a file's version differs from the tag, when the programs would hold `fake-provider`, or when `CHANGELOG.md` has no `## X.Y.Z` part (`node tools/check-release.mjs` checks the first two). To try the build without a release, push a branch named `test/release-...`.
 5. Do the manual check below with the draft's files.
 6. The owner publishes the draft.
 

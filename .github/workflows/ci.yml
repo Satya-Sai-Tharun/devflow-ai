@@ -59,6 +59,9 @@ jobs:
           cargo build -p devflow-cli --locked --features devflow-engine/fake-provider
           python3 evals/test_run.py
           python3 evals/run.py --verify
+      # The release's version check, and on Windows the installer's PATH step.
+      - if: runner.os == 'Windows'
+        run: node --test tools/release.test.mjs
 
   security:
     runs-on: ubuntu-latest
