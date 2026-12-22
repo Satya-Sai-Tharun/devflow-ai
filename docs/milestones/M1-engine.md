@@ -140,7 +140,7 @@ pub fn check_base_url(url: &str) -> Result<Url, Error>;
 **Behaviour**
 - `save_provider` and `save_project` add when `id` is empty and replace otherwise. The store sets `created_at`, and a new project's `last_opened_at`.
 - Adding a folder that is already a project returns that project unchanged. Moving another project onto it is a `conflict`.
-- `check_base_url` accepts `https`, and `http` to `localhost` or a loopback address. A saved address is stored in its parsed form.
+- `check_base_url` accepts `https`, and `http` to `localhost` or a loopback address, and refuses a user name, password, query string or fragment. A saved address is stored in its parsed form.
 - `add_rule` of a command that is already saved returns the saved rule.
 
 **Check:** `cargo test -p devflow-engine --test config`.

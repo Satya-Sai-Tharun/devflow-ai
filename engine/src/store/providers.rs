@@ -36,6 +36,10 @@ pub fn check_base_url(url: &str) -> Result<Url, Error> {
             "The address must not contain a user name or password.",
         ));
     }
+    // Either could carry a key, which would be saved in the database (S7).
+    if url.query().is_some() || url.fragment().is_some() {
+        return Err(refused("The address must not contain ? or #."));
+    }
     let local = match url.host() {
         Some(Host::Domain(name)) => name == "localhost",
         Some(Host::Ipv4(ip)) => ip.is_loopback(),
