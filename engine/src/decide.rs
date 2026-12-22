@@ -84,9 +84,7 @@ impl Engine {
         self.store().decidable(task_id, open.status).await?;
         let task = self.store().task(task_id).await?;
         let tree = tree(&task).ok_or_else(nothing)?;
-        let project = self.store().project(&task.project_id).await?;
-        let contained = project.container_image.is_some();
-        let project = project.path;
+        let project = self.store().project(&task.project_id).await?.path;
         let status = match choice {
             Choice::Apply => {
                 changes::apply(&project, &tree).await?;
@@ -100,9 +98,7 @@ impl Engine {
         let decided = self.store().decide_change_set(task_id, status).await?;
         let keep = status == ChangeStatus::BranchKept;
         worktree::remove(&project, &tree, keep).await?;
-        if contained {
-            crate::tools::container::forget_image_of(&tree.path).await;
-        }
+        crate::tools::container::forget_image_of(&tree.path).await;
         Ok(decided)
     }
 }

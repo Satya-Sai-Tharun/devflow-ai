@@ -82,19 +82,26 @@ impl Store {
 
     /// Removes a task and what belongs to it alone. `None` when nothing on disk
     /// is its own.
-    /// Every task, the oldest first.
-    pub(crate) async fn task_ids(&self) -> Result<Vec<String>, Error> {
-        sqlx::query_scalar("SELECT id FROM tasks ORDER BY rowid")
-            .fetch_all(&self.pool)
-            .await
-            .map_err(failed)
+    /// The tasks of a project, or every task, the oldest first.
+    pub(crate) async fn task_ids(&self, project: Option<&str>) -> Result<Vec<String>, Error> {
+        sqlx::query_scalar(
+            "SELECT id FROM tasks WHERE ?1 IS NULL OR project_id = ?1 ORDER BY rowid",
+        )
+        .bind(project)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(failed)
     }
 
-    pub(crate) async fn any_running(&self) -> Result<bool, Error> {
-        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM tasks WHERE state = 'running')")
-            .fetch_one(&self.pool)
-            .await
-            .map_err(failed)
+    pub(crate) async fn any_running(&self, project: Option<&str>) -> Result<bool, Error> {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM tasks
+                 WHERE state = 'running' AND (?1 IS NULL OR project_id = ?1))",
+        )
+        .bind(project)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(failed)
     }
 
     pub(crate) async fn delete_task(&self, id: &str) -> Result<Option<Left>, Error> {

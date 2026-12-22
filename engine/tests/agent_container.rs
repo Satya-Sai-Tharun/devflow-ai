@@ -170,3 +170,17 @@ async fn a_shell_script_runs_when_git_checks_out_with_crlf() {
     );
     assert!(runtime(&["rmi", &image_of(&task)]));
 }
+
+#[tokio::test]
+#[ignore = "needs Docker"]
+async fn a_task_image_is_removed_also_after_the_setting_was_cleared() {
+    let w = contained(vec![finish("ok")], SETUP, None).await;
+    let task = w.run().await;
+    let mut project = w.store.projects().await.unwrap().remove(0);
+    project.container_image = None;
+    w.store.save_project(project).await.unwrap();
+
+    w.engine.delete_task(&task.id).await.unwrap();
+
+    assert!(!runtime(&["image", "inspect", &image_of(&task)]));
+}

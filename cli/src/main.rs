@@ -244,6 +244,7 @@ async fn follow(app: &App, id: &str, yes_to: &[String], out: &Out) -> Result<u8,
     let mut seq = before.last().map_or(0, |event| event.seq);
     out.say(format!("Task {}", short(id)));
     app.engine.start(Scope::Task(id.to_owned()));
+    let mut warned = false;
     loop {
         for event in app.store.events_after(id, seq).await? {
             seq = event.seq;
@@ -265,12 +266,27 @@ async fn follow(app: &App, id: &str, yes_to: &[String], out: &Out) -> Result<u8,
                         Some(image) => format!("in a container of {image}"),
                         None => "on your computer with your rights".into(),
                     };
+                    let image = project.container_image.as_deref();
+                    let mut settings = app.store.settings().await?;
+                    // As the window: what was said for a container is not saved, so
+                    // it never stands in for the warning about the computer.
+                    let warn = !warned && (image.is_some() || !settings.command_notice_seen);
+                    if warn {
+                        out.say(print::notice(image, project.container_network));
+                    }
                     asking.store(true, SeqCst);
                     let answer = ask::line(&format!(
                         "\nThe agent wants to run, {place}:\n  {shown}\n\
                          [y] once, [a] always, [n] no, [s] stop the task:"
                     ));
                     asking.store(false, SeqCst);
+                    if warn && matches!(answer.as_str(), "y" | "a") {
+                        warned = true;
+                        if image.is_none() {
+                            settings.command_notice_seen = true;
+                            app.store.save_settings(&settings).await?;
+                        }
+                    }
                     Some(match answer.as_str() {
                         "y" => Decision::AllowOnce,
                         "a" => Decision::AllowAlways,
@@ -653,7 +669,7 @@ async fn project(app: &App, command: ProjectCommand, out: &Out) -> Result<u8, Er
         }
         ProjectCommand::Remove { path } => {
             let project = known(app, path).await?;
-            app.store.delete_project(&project.id).await?;
+            app.engine.remove_project(&project.id).await?;
             out.say(format!(
                 "Removed {}. The repository is as it was.",
                 project.name

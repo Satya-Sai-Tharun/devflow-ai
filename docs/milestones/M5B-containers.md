@@ -41,7 +41,7 @@ Done on 2026-12-23 in `engine/src/tools/container.rs`, run here with Docker on W
 - [x] `what_setup_installed_is_there_for_a_check`.
 - [x] `the_task_image_is_removed_with_the_task`; `a_resumed_task_finds_its_image_or_runs_setup_again` (again without the network: the agent has worked on the files by then).
 
-Done on 2026-12-23, run here with Docker on Windows. The image belongs to the task's copy, so a follow-up uses it too. Images of a deleted project, of a project whose image was cleared, and of tasks removed by age are not removed yet.
+Done on 2026-12-23, run here with Docker on Windows. The image belongs to the task's copy, so a follow-up uses it too. Removing a project or a task removes its image (issue #100).
 
 ## 5B.4 Window, command line and documents
 
@@ -52,7 +52,7 @@ Done on 2026-12-23, run here with Docker on Windows. The image belongs to the ta
 **Tests first**
 - [x] `the_first_allow_warning_says_whether_commands_are_contained`.
 
-Done on 2026-12-23. The contained warning is shown once per opened task and is not saved, so it never stands in for the warning about the computer. The command line says where a command will run when it asks; it shows no first-allow warning, as before.
+Done on 2026-12-23. The contained warning is shown once per opened task and is not saved, so it never stands in for the warning about the computer. The command line says where a command will run when it asks; it shows its first-allow warning since issue #100.
 
 A copy made for a project with an image is checked out with LF line endings (issue #94). An image named after a task made its copy does not change that copy.
 

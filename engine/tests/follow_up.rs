@@ -248,3 +248,34 @@ async fn a_follow_up_does_not_claim_that_a_cut_off_command_did_not_run() {
     let (output, _) = w.results(1).remove(0);
     assert!(output.contains("unknown"), "{output}");
 }
+
+#[tokio::test]
+async fn removing_a_project_removes_its_copies_and_branches() {
+    let (w, parent) = done().await;
+    let branch = parent.branch.clone().unwrap();
+
+    w.engine.remove_project(&w.project.id).await.unwrap();
+
+    assert!(w.store.projects().await.unwrap().is_empty());
+    assert!(!folder(&parent).exists());
+    assert_eq!(
+        git_output(w.user.path(), &["branch", "--list", &branch]),
+        ""
+    );
+    assert!(w.user.path().join("a.txt").exists());
+}
+
+#[tokio::test]
+async fn a_project_with_a_running_task_is_not_removed() {
+    let w = world(&[("a.txt", "one\n")], vec![Step::Hang], None).await;
+    let id = w.start().await;
+    while w.fake.requests().is_empty() {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+
+    let error = w.engine.remove_project(&w.project.id).await.unwrap_err();
+
+    assert_eq!(error.code, ErrorCode::Conflict);
+    assert!(w.store.task(&id).await.is_ok());
+    w.engine.shutdown().await;
+}

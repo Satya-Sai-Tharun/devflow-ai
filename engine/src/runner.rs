@@ -387,14 +387,6 @@ impl Engine {
 
     /// Deletes a task that is not running, and its copy when no other task uses it.
     pub async fn delete_task(&self, task_id: &str) -> Result<(), Error> {
-        // Read before the task is gone.
-        let project_id = self.store.task(task_id).await?.project_id;
-        let contained = self
-            .store
-            .project(&project_id)
-            .await?
-            .container_image
-            .is_some();
         if let Some(left) = self.store.delete_task(task_id).await? {
             // Only ever a folder of DevFlow's own, whatever the database says.
             if left.tree.path.parent() != Some(self.options.data_dir.worktrees().as_path()) {
@@ -407,15 +399,32 @@ impl Engine {
                 tracing::warn!(branch = %left.tree.branch, "the copy could not be removed");
                 report(Err(error));
             }
-            if contained {
-                crate::tools::container::forget_image_of(&left.tree.path).await;
-            }
+            // Also when the setting was cleared since the image was made.
+            crate::tools::container::forget_image_of(&left.tree.path).await;
         }
         Ok(())
     }
 
     pub(crate) fn shown(&self) -> std::sync::MutexGuard<'_, Option<String>> {
         held(&self.shown)
+    }
+
+    /// Removes a project and what its tasks made: copies, images and the
+    /// branches the user did not keep. Its folder stays.
+    pub async fn remove_project(&self, project_id: &str) -> Result<(), Error> {
+        self.store.project(project_id).await?;
+        if self.store.any_running(Some(project_id)).await? {
+            return Err(Error {
+                code: crate::error::ErrorCode::Conflict,
+                message: "Cancel its running tasks first.".into(),
+                detail: None,
+            });
+        }
+        // Oldest first, as work that a later task goes on with is deleted from its start.
+        for id in self.store.task_ids(Some(project_id)).await? {
+            self.delete_task(&id).await?;
+        }
+        self.store.delete_project(project_id).await
     }
 
     pub async fn continue_task(&self, id: &str, change: Continue) -> Result<Task, Error> {
