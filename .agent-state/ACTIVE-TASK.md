@@ -1,15 +1,14 @@
 # Active task
 
 ```text
-Task:       M1 1.1, issue #7
-Branch:     feature/7-workspace-lifecycle
-Goal:       Cargo workspace, engine error type and task lifecycle rules
-Done:       code, tests, CI job, documents, reviewed once
-Evidence:   cargo fmt --check, clippy -D warnings and test --workspace pass on Windows (8 tests);
-            backend `cargo test --locked` passes, its database tests ignored
-Not tested: macOS. CI passed on Ubuntu and Windows; the macOS job never got a runner
+Task:       M1 1.2, issue #9
+Branch:     feature/9-open-database
+Goal:       data folder and database opening
+Done:       code, tests, CI step removed, documents
+Evidence:   on Windows: cargo fmt --check, clippy -D warnings and test --workspace pass
+Not tested: Unix-only tests (folder mode, XDG) run only in CI
 Blocked by: nothing
-Next:       task 1.2; check that engine (macos-latest) passes on its pull request
+Next:       task 1.3 after the pull request is merged
 ```
 
 **Left for the owner:** require `engine (ubuntu-latest)`, `engine (windows-latest)` and `engine (macos-latest)` once they reach `main`. The single check `engine` no longer exists.

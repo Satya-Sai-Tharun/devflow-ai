@@ -7,3 +7,12 @@ publish = false
 
 [lib]
 name = "devflow_engine"
+
+[dependencies]
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+tokio = { version = "1.54.2", features = ["time"] }
+uuid = { version = "1.29.3", features = ["v7"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "time"] }

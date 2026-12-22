@@ -25,4 +25,6 @@ macro_rules! words {
 }
 
 pub mod error;
+pub mod paths;
+pub mod store;
 pub mod task;
