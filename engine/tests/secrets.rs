@@ -9,26 +9,31 @@ use devflow_engine::secrets::{ApiKey, KeyStore, Keychain, OneKey};
 use devflow_engine::store::providers::{Provider, ProviderKind};
 use devflow_engine::store::{Store, new_id};
 use tokio::runtime::Handle;
+use url::{Origin, Url};
 
 const MARKER: &str = "sk-marker-4f1c";
 
 #[derive(Default)]
-struct MemoryKeys(Mutex<HashMap<String, String>>);
+struct MemoryKeys(Mutex<HashMap<String, (Origin, String)>>);
+
+impl MemoryKeys {
+    /// Whether anything is stored, for any address.
+    fn holds(&self, id: &str) -> bool {
+        self.0.lock().unwrap().contains_key(id)
+    }
+}
 
 impl KeyStore for MemoryKeys {
-    fn get(&self, id: &str) -> Result<Option<ApiKey>, Error> {
-        self.0
-            .lock()
-            .unwrap()
+    fn get(&self, id: &str, address: &Url) -> Result<Option<ApiKey>, Error> {
+        let keys = self.0.lock().unwrap();
+        let saved = keys
             .get(id)
-            .map(|k| ApiKey::new(k))
-            .transpose()
+            .filter(|(origin, _)| *origin == address.origin());
+        saved.map(|(_, key)| ApiKey::new(key)).transpose()
     }
-    fn set(&self, id: &str, key: &ApiKey) -> Result<(), Error> {
-        self.0
-            .lock()
-            .unwrap()
-            .insert(id.into(), key.expose().into());
+    fn set(&self, id: &str, address: &Url, key: &ApiKey) -> Result<(), Error> {
+        let saved = (address.origin(), key.expose().into());
+        self.0.lock().unwrap().insert(id.into(), saved);
         Ok(())
     }
     fn delete(&self, id: &str) -> Result<(), Error> {
@@ -51,10 +56,10 @@ impl NoKeychain {
 }
 
 impl KeyStore for NoKeychain {
-    fn get(&self, _: &str) -> Result<Option<ApiKey>, Error> {
+    fn get(&self, _: &str, _: &Url) -> Result<Option<ApiKey>, Error> {
         Err(Self::error())
     }
-    fn set(&self, _: &str, _: &ApiKey) -> Result<(), Error> {
+    fn set(&self, _: &str, _: &Url, _: &ApiKey) -> Result<(), Error> {
         Err(Self::error())
     }
     fn delete(&self, _: &str) -> Result<(), Error> {
@@ -83,13 +88,22 @@ fn provider(base_url: &str, needs_key: bool) -> Provider {
     }
 }
 
+fn url(text: &str) -> Url {
+    Url::parse(text).unwrap()
+}
+
 /// A saved provider with a stored key.
 async fn with_key(store: &Store, keys: &Arc<MemoryKeys>) -> Provider {
     let saved = store
         .save_provider(provider("https://api.example.com/v1", true), keys.clone())
         .await
         .unwrap();
-    keys.set(&saved.id, &ApiKey::new(MARKER).unwrap()).unwrap();
+    keys.set(
+        &saved.id,
+        &url(&saved.base_url),
+        &ApiKey::new(MARKER).unwrap(),
+    )
+    .unwrap();
     saved
 }
 
@@ -133,7 +147,7 @@ async fn changing_the_address_removes_the_key() {
         let mut edit = saved.clone();
         edit.base_url = same.into();
         store.save_provider(edit, keys.clone()).await.unwrap();
-        assert!(keys.get(&saved.id).unwrap().is_some(), "{same}");
+        assert!(keys.holds(&saved.id), "{same}");
     }
 
     for other in [
@@ -145,12 +159,37 @@ async fn changing_the_address_removes_the_key() {
             .save_provider(saved.clone(), keys.clone())
             .await
             .unwrap();
-        keys.set(&saved.id, &ApiKey::new(MARKER).unwrap()).unwrap();
+        keys.set(
+            &saved.id,
+            &url(&saved.base_url),
+            &ApiKey::new(MARKER).unwrap(),
+        )
+        .unwrap();
         let mut edit = saved.clone();
         edit.base_url = other.into();
         store.save_provider(edit, keys.clone()).await.unwrap();
-        assert!(keys.get(&saved.id).unwrap().is_none(), "{other}");
+        assert!(!keys.holds(&saved.id), "{other}");
     }
+}
+
+/// A `set` for the old address can finish after the address was changed (issue #17).
+#[tokio::test]
+async fn a_late_save_of_a_key_does_not_follow_the_provider() {
+    let (_tmp, _dir, store) = open().await;
+    let keys = Arc::new(MemoryKeys::default());
+    let saved = with_key(&store, &keys).await;
+    let mut moved = saved.clone();
+    moved.base_url = "https://other.example.com".into();
+    let moved = store.save_provider(moved, keys.clone()).await.unwrap();
+
+    let old = url(&saved.base_url);
+    keys.set(&saved.id, &old, &ApiKey::new(MARKER).unwrap())
+        .unwrap();
+    assert!(
+        keys.get(&saved.id, &url(&moved.base_url))
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[tokio::test]
@@ -162,7 +201,7 @@ async fn deleting_a_provider_deletes_its_key() {
         .delete_provider(&saved.id, keys.clone())
         .await
         .unwrap();
-    assert!(keys.get(&saved.id).unwrap().is_none());
+    assert!(!keys.holds(&saved.id));
 }
 
 #[tokio::test]
@@ -201,7 +240,7 @@ async fn turning_the_key_off_removes_it() {
     assert_eq!(store.provider(&saved.id).await.unwrap(), saved);
 
     store.save_provider(off, keys.clone()).await.unwrap();
-    assert!(keys.get(&saved.id).unwrap().is_none());
+    assert!(!keys.holds(&saved.id));
 }
 
 #[tokio::test]
@@ -218,17 +257,17 @@ async fn a_refused_name_keeps_the_key() {
     edit.base_url = "https://other.example.com".into();
     let error = store.save_provider(edit, keys.clone()).await.unwrap_err();
     assert_eq!(error.code, ErrorCode::Conflict);
-    assert!(keys.get(&saved.id).unwrap().is_some());
+    assert!(keys.holds(&saved.id));
 }
 
 /// A keychain that lets something happen while a key is being removed.
 struct During<F>(F);
 
 impl<F: Fn() + Send + Sync> KeyStore for During<F> {
-    fn get(&self, _: &str) -> Result<Option<ApiKey>, Error> {
+    fn get(&self, _: &str, _: &Url) -> Result<Option<ApiKey>, Error> {
         Ok(None)
     }
-    fn set(&self, _: &str, _: &ApiKey) -> Result<(), Error> {
+    fn set(&self, _: &str, _: &Url, _: &ApiKey) -> Result<(), Error> {
         Ok(())
     }
     fn delete(&self, _: &str) -> Result<(), Error> {
@@ -294,9 +333,18 @@ async fn a_provider_without_a_key_needs_no_keychain() {
 #[tokio::test]
 async fn the_key_from_the_environment_cannot_be_changed() {
     let keys = OneKey::new(ApiKey::new(MARKER).unwrap());
-    assert_eq!(keys.get("any").unwrap().unwrap().expose(), MARKER);
+    assert_eq!(
+        keys.get("any", &url("https://any.example.com"))
+            .unwrap()
+            .unwrap()
+            .expose(),
+        MARKER
+    );
     let other = ApiKey::new("other").unwrap();
-    for result in [keys.set("any", &other), keys.delete("any")] {
+    for result in [
+        keys.set("any", &url("https://any.example.com"), &other),
+        keys.delete("any"),
+    ] {
         assert_eq!(result.unwrap_err().code, ErrorCode::KeychainUnavailable);
     }
 
@@ -312,17 +360,26 @@ async fn the_key_from_the_environment_cannot_be_changed() {
 #[ignore = "writes to the keychain of this computer"]
 fn the_real_keychain_round_trips() {
     let id = format!("test-{}", new_id());
-    assert!(Keychain.get(&id).unwrap().is_none());
-    Keychain.set(&id, &ApiKey::new(MARKER).unwrap()).unwrap();
+    // The longest key with a long host, to stay inside what Windows can hold.
+    let host = format!(
+        "https://{}.example.com:8443",
+        vec!["h".repeat(60); 3].join(".")
+    );
+    let (address, other) = (url(&host), url("https://other.example.com"));
+    let key = ApiKey::new(&"k".repeat(1000)).unwrap();
+    assert!(Keychain.get(&id, &address).unwrap().is_none());
+    Keychain.set(&id, &address, &key).unwrap();
     // Windows would otherwise copy the key to the user's other domain computers.
     #[cfg(windows)]
     let persistence = keyring::Entry::new("DevFlow", &id)
         .and_then(|entry| entry.inner.get_attributes())
         .map(|attributes| attributes.get("persistence").cloned());
-    let stored = Keychain.get(&id);
+    let stored = Keychain.get(&id, &address);
+    let elsewhere = Keychain.get(&id, &other);
     Keychain.delete(&id).unwrap();
-    assert_eq!(stored.unwrap().unwrap().expose(), MARKER);
-    assert!(Keychain.get(&id).unwrap().is_none());
+    assert_eq!(stored.unwrap().unwrap().expose(), key.expose());
+    assert!(elsewhere.unwrap().is_none());
+    assert!(Keychain.get(&id, &address).unwrap().is_none());
     #[cfg(windows)]
     assert_eq!(persistence.unwrap().as_deref(), Some("Local"));
     // Deleting what is not there is not an error.
