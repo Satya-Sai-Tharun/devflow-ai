@@ -1,8 +1,9 @@
 # Active task
 
-**Task:** [M0](../docs/milestones/M0-alignment.md) task 0.2, sort the unmerged branches. Needs the owner's answer.
-**Branch:** `docs/product-redesign`, from `dev` at `ed01887`, in a pull request into `dev`.
-**Next:** merge the redesign, then task 0.3, then [M1](../docs/milestones/M1-engine.md) task 1.1.
+**Task:** [M0](../docs/milestones/M0-alignment.md) task 0.3, CI for the rebuild. Issue #40.
+**Branch:** `chore/40-ci-for-rebuild`, from `dev` at `6950187`, in a pull request into `dev`.
+**Left for the owner:** add `engine` to the required checks once this reaches `main`.
+**Next:** [M1](../docs/milestones/M1-engine.md) task 1.1.
 
 ## Template for the next task
 

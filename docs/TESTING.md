@@ -1,6 +1,6 @@
 # Testing
 
-**Status:** target for the new code. The 0.2.0 suites keep running in CI until M5 removes that code.
+**Status:** target for the new code. The 0.2.0 suites run in CI only when that code changes, until M5 removes it.
 
 ## Levels
 
@@ -41,7 +41,7 @@ powershell -File tools/validate-docs.ps1
 
 ## Security scans
 
-The `security` CI job runs gitleaks over the whole history, `cargo audit` on the three Rust lockfiles and `npm audit` on the web lockfile. **Proposed** failure rule: any secret found, any Rust vulnerability advisory, or an npm advisory rated high or critical. Unmaintained Rust crates are only reported. The Python lockfile is not audited, because Python leaves the project in M5.
+The `security` CI job runs gitleaks over the whole history, `cargo audit` on every Rust lockfile and `npm audit` on the web lockfile. Failure rule, accepted by the owner on 2026-12-22: any secret found, any Rust vulnerability advisory, or an npm advisory rated high or critical. Unmaintained Rust crates are only reported. The Python lockfile is not audited, because Python leaves the project in M5.
 
 ## A change is ready when
 

@@ -2,7 +2,7 @@
 
 One row for each [requirement](../PRD.md#requirements) and [security rule](SECURITY.md#rules): which task builds it, and what proves it.
 
-**Every row is "Not started".** Version 0.2.0 met different requirements; its table is in tag `v0.2.0`.
+**Every row except S16 is "Not started".** Version 0.2.0 met different requirements; its table is in tag `v0.2.0`.
 
 Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI, or a dated record of a manual check. Whoever finishes a task updates its rows in the same pull request.
 
@@ -45,4 +45,4 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 | S13 | 3.1 | | Not started |
 | S14 | 6.3 | | Not started |
 | S15 | 4.4 | | Not started |
-| S16 | 0.3 | | Not started |
+| S16 | 0.3 | CI job `security`: `cargo audit` and `npm audit`. The Python lockfile is not audited | Partial: the lockfiles of the new code do not exist yet. The failure rule is in [`TESTING.md`](TESTING.md#security-scans) |

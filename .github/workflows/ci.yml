@@ -8,7 +8,32 @@ permissions:
   contents: read
 
 jobs:
+  # The 0.2.0 code is frozen, so its four jobs run only when it changes. A job skipped by
+  # `if` counts as success for branch protection; one left out by `on.paths` would not.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      old: ${{ steps.diff.outputs.old }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # A pull request is checked out as a merge commit, whose first parent is the base.
+      # If the comparison fails, the jobs run.
+      - id: diff
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: |
+          git diff --name-only "$BASE" HEAD || true
+          if git diff --quiet "$BASE" HEAD -- backend cli agent frontend compose.yaml \
+            docs/openapi.json .github/workflows/ci.yml
+          then echo "old=false" >> "$GITHUB_OUTPUT"
+          else echo "old=true" >> "$GITHUB_OUTPUT"
+          fi
+
   backend:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.old != 'false' }}
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -36,6 +61,8 @@ jobs:
       - run: cargo test --locked -- --include-ignored
 
   cli:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.old != 'false' }}
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -62,6 +89,8 @@ jobs:
       - run: cargo test --locked -- --include-ignored
 
   agent:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.old != 'false' }}
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -95,6 +124,8 @@ jobs:
       - run: uv run pytest -rs
 
   web:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.old != 'false' }}
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -132,6 +163,14 @@ jobs:
         working-directory: agent
       - run: npm run e2e -- --trace off
 
+  # Loads the schema only. M1 task 1.1 adds the Rust checks, on all three systems.
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sqlite3 -bail :memory: ".read engine/migrations/0001_initial.sql"
+
   security:
     runs-on: ubuntu-latest
     steps:
@@ -142,9 +181,7 @@ jobs:
         run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.0 git /repo --redact --no-banner
       - run: cargo install cargo-audit --locked --version 0.23.0
       # Vulnerabilities fail the job; unmaintained and yanked crates are only reported.
-      - run: cargo audit -f backend/Cargo.lock
-      - run: cargo audit -f cli/Cargo.lock
-      - run: cargo audit -f frontend/src-tauri/Cargo.lock
+      - run: for f in $(git ls-files '*Cargo.lock'); do echo "$f"; cargo audit -f "$f"; done
       - run: npm audit --package-lock-only --audit-level=high
         working-directory: frontend
 

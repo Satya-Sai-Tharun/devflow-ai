@@ -4,7 +4,7 @@ The order of work to version 1.0. Each milestone has a file with tasks written s
 
 | Milestone | When it is done, a user can | Release | Status |
 |---|---|---|---|
-| [M0 Alignment](docs/milestones/M0-alignment.md) | (nothing new) Decisions are made and old branches are sorted | | In progress: 0.1 done |
+| [M0 Alignment](docs/milestones/M0-alignment.md) | (nothing new) Decisions are made and old branches are sorted | | In progress: 0.1 to 0.3 done; `engine` is not yet a required check |
 | [M1 Engine foundation](docs/milestones/M1-engine.md) | (nothing new) Tasks, projects and keys can be stored safely | | Not started |
 | [M2 Providers](docs/milestones/M2-providers.md) | (nothing new) The engine can talk to every supported model | | Not started |
 | [M3 Workspace and tools](docs/milestones/M3-workspace.md) | (nothing new) The engine can change and test code in isolation | | Not started |
