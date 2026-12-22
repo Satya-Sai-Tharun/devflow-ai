@@ -37,6 +37,7 @@ export type Commands = {
   save_settings: { input: T.SaveSettings; output: T.Settings };
   preview_diagnostics: { input: void; output: string };
   save_diagnostics: { input: T.SavePath; output: string };
+  delete_all_data: { input: void; output: null };
 };
 
 /** The system's folder dialog. `null` when it was closed. */

@@ -127,6 +127,8 @@ pub struct Engine {
     stopping: CancellationToken,
     runs: Mutex<HashMap<String, Run>>,
     looking: Mutex<Option<JoinHandle<()>>>,
+    /// The diagnostics the user was last shown, which alone can be saved.
+    shown: Mutex<Option<String>>,
 }
 
 /// An engine that gives its tasks to `work`.
@@ -156,6 +158,7 @@ fn assemble(
         timing,
         live,
         wake: Notify::new(),
+        shown: Mutex::new(None),
         stopping: CancellationToken::new(),
         runs: Default::default(),
         looking: Default::default(),
@@ -409,6 +412,10 @@ impl Engine {
             }
         }
         Ok(())
+    }
+
+    pub(crate) fn shown(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+        held(&self.shown)
     }
 
     pub async fn continue_task(&self, id: &str, change: Continue) -> Result<Task, Error> {

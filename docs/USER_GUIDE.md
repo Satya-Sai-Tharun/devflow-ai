@@ -127,4 +127,4 @@ Exit codes: 0 completed with every check passed or none configured, 1 failed or 
 
 ## Your data
 
-Tasks, conversations and results are in one file on your computer, in your user's application data folder. **Settings → Data** shows where and how large it is. A project is removed in its project settings; your folder is not changed. Deleting a single task is not in the window yet. Keys are in Windows Credential Manager, the macOS Keychain or the Linux Secret Service.
+Tasks, conversations and results are in one file on your computer, in your user's application data folder. **Settings → Data** shows where and how large it is. A project is removed in its project settings; your folder is not changed. Deleting a single task is not in the window yet. **Delete all DevFlow data** there, or `devflow data delete`, removes every task, project, provider and key, with the tasks' copies and branches; your folders and the branches you kept stay. `devflow diagnostics` shows the diagnostics file, and `--save FILE` writes it. Keys are in Windows Credential Manager, the macOS Keychain or the Linux Secret Service.

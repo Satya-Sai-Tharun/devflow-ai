@@ -21,9 +21,6 @@ use crate::wire::{AppStatus, FollowEvent, ProjectView, ProviderView, TaskRow, Ta
 
 /// How often a follower looks for stored events, also those another program wrote.
 const FOLLOW: Duration = Duration::from_millis(200);
-/// Lines of the newest log that go into a diagnostics file.
-const LOG_LINES: usize = 200;
-
 /// A task as it is asked for. What is left out comes from the project, its
 /// provider and the settings.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -289,37 +286,5 @@ impl Engine {
                 () = tokio::time::sleep_until(look) => {}
             }
         }
-    }
-
-    /// What helps find a defect: versions, settings, counts and the end of the
-    /// newest log. No key, prompt, reply, path of a repository or server address.
-    pub async fn diagnostics(&self, version: &str) -> Result<String, Error> {
-        let settings = self.store().settings().await?;
-        let providers = self.store().providers().await?;
-        let kinds: Vec<&str> = providers.iter().map(|p| p.kind.as_str()).collect();
-        let mut report = format!(
-            "DevFlow {version}\nSystem: {} {}\nGit: {}\nProviders: {}\nProjects: {}\n\
-             Settings: {settings:?}\n\nLog:\n",
-            std::env::consts::OS,
-            std::env::consts::ARCH,
-            git_version().await.as_deref().unwrap_or("not found"),
-            kinds.join(", "),
-            self.store().projects().await?.len(),
-        );
-        let logs = self.data_dir().logs();
-        let newest = std::fs::read_dir(logs)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|entry| entry.path())
-            .max();
-        if let Some(text) = newest.and_then(|path| std::fs::read_to_string(path).ok()) {
-            let lines: Vec<&str> = text.lines().collect();
-            for line in &lines[lines.len().saturating_sub(LOG_LINES)..] {
-                report.push_str(line);
-                report.push('\n');
-            }
-        }
-        Ok(report)
     }
 }

@@ -23,6 +23,17 @@ pub enum Command {
     /// The repositories DevFlow works on.
     #[command(subcommand)]
     Project(ProjectCommand),
+    /// Where DevFlow keeps its data, and how large it is.
+    Data {
+        #[command(subcommand)]
+        command: Option<DataCommand>,
+    },
+    /// What helps find a defect. No key, prompt or reply.
+    Diagnostics {
+        /// Also write it to this file.
+        #[arg(long, value_name = "FILE")]
+        save: Option<PathBuf>,
+    },
     /// Do a task and stay until it ends.
     Run {
         prompt: String,
@@ -126,6 +137,16 @@ pub struct Commands {
     pub provider: Option<String>,
     #[arg(long)]
     pub model: Option<String>,
+}
+
+#[derive(Subcommand)]
+pub enum DataCommand {
+    /// Remove every task, project, provider and key. Your folders stay.
+    Delete {
+        /// Without being asked.
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 #[derive(Subcommand)]

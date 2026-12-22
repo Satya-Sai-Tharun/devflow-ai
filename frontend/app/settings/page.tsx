@@ -1,8 +1,10 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ProviderCard } from "../../components/provider-card";
 import { ProviderForm } from "../../components/provider-form";
+import { Dialog } from "../../components/shared";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
@@ -16,6 +18,8 @@ export default function SettingsPage() {
   const [providers, setProviders] = useState<ProviderView[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [adding, setAdding] = useState(false);
+  const [erasing, setErasing] = useState(false);
+  const router = useRouter();
   const [report, setReport] = useState("");
   const [said, setSaid] = useState("");
   const [problem, setProblem] = useState("");
@@ -166,6 +170,34 @@ export default function SettingsPage() {
               </Button>
             </>
           )}
+          <div>
+            <Button variant="destructive" onClick={() => setErasing(true)}>
+              Delete all DevFlow data
+            </Button>
+          </div>
+          <Dialog open={erasing} onClose={() => setErasing(false)} title="Delete all DevFlow data?">
+            <p className="mt-2 text-sm">
+              This removes every task, project, provider and key, and the tasks&apos; copies and branches. Your project folders and the
+              branches you kept stay. It cannot be undone.
+            </p>
+            <div className="mt-6 flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setErasing(false)}>
+                Go back
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={() => {
+                  setErasing(false);
+                  void attempt(async () => {
+                    await call("delete_all_data");
+                    router.push("/welcome/");
+                  });
+                }}
+              >
+                Delete everything
+              </Button>
+            </div>
+          </Dialog>
           <p className="text-sm text-muted-foreground">DevFlow {status.version}</p>
         </section>
       )}

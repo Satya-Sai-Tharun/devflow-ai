@@ -29,6 +29,7 @@ pub mod app;
 mod checks;
 mod compact;
 mod decide;
+mod diagnostics;
 mod die;
 pub mod error;
 pub mod limits;

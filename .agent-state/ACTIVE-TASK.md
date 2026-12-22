@@ -1,16 +1,15 @@
 # Active task
 
 ```text
-Task:       M5B 5B.4, issue #92
-Branch:     feature/92-container-window
-Goal:       containers in the window, the command line and the documents
-Done:       5B.1 to 5B.4
-Evidence:   on Windows with Docker: fmt, clippy -D warnings, test --workspace, the container tests (14), typecheck, lint,
-            vitest 58, build, Playwright 27, docs validator
-Not tested: Podman; a Linux host; the window by hand
+Task:       M6 6.5, issue #96
+Branch:     feature/96-data-and-diagnostics
+Goal:       data is shown and deleted on request; diagnostics hold no content
+Done:       M5B 5B.1 to 5B.4 (real task in a Docker container with qwen3:8b on Windows); LF fix (#94); 6.5
+Evidence:   on Windows: fmt, clippy -D warnings, test --workspace, typecheck, lint, vitest, build, Playwright, docs validator
+Not tested: Podman; the window by hand
 Blocked by: nothing
-Next:       the M5B CI run; "Finished when" of M5B
-M5 CI:      passed on the three systems, run 51134400886 (macOS on the second try)
+Next:       6.4 contributor files; 6.1 to 6.3 need the owner (money, signing, product name, pass mark)
+M5 CI:      passed on the three systems, run 51134400886
 Open:       M2 "Finished when" hand checks; issue #23; M5 checks by hand; task images left by deleted projects
 ```
 

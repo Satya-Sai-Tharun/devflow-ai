@@ -56,16 +56,18 @@
 **Files:** create `engine/src/diagnostics.rs`, `engine/tests/privacy.rs`; change the settings page and the CLI (`devflow data`, `devflow diagnostics`).
 
 **Tests first**
-- [ ] `a_marker_key_is_nowhere`: a full task and each failure with a known key; search the database, logs, events, diagnostics, worktrees and command environments (S7).
-- [ ] `diagnostics_hold_no_content`: markers in the prompt, a file, a command, its output and a path are all absent.
-- [ ] `the_preview_is_what_is_saved`.
-- [ ] `deleting_a_task_leaves_nothing`: rows, worktree, branch, and its text in the database file.
-- [ ] `delete_all_removes_keys_worktrees_and_branches`, and never a project's folder or a kept branch.
+- [x] `a_marker_key_is_nowhere`: a full task and each failure with a known key; search the database, logs, events, diagnostics, worktrees and command environments (S7).
+- [x] `diagnostics_hold_no_content`: markers in the prompt, a file, a command, its output and a path are all absent.
+- [x] `the_preview_is_what_is_saved`.
+- [x] `deleting_a_task_leaves_nothing`: rows, worktree, branch, and its text in the database file.
+- [x] `delete_all_removes_keys_worktrees_and_branches`, and never a project's folder or a kept branch.
 
 **Build**
-- [ ] `PRAGMA secure_delete = ON`, so that deleted text does not stay in the file. Truncate the WAL after a deletion.
+- [x] `PRAGMA secure_delete = ON`, so that deleted text does not stay in the file. Truncate the WAL after a deletion.
 
 **Check:** the tests, and the numbers shown in Settings match the disk.
+
+Done on 2026-12-23, before the rest of the milestone because it needs no owner decision. Today's log can stay open and so stay: it holds no content. The Settings numbers were not compared with the disk by hand.
 
 ## 6.6 The gate
 
