@@ -466,3 +466,72 @@ async fn a_task_scope_runs_only_that_task() {
     assert_eq!(work.runs(), 1);
     engine.shutdown().await;
 }
+
+/// Lets go of its task and is slow to return, as a task that asked a question and
+/// got the answer at once is.
+struct LetsGo {
+    db: std::path::PathBuf,
+    runs: AtomicUsize,
+    now: AtomicUsize,
+    most: AtomicUsize,
+}
+
+impl Work for LetsGo {
+    fn run<'a>(&'a self, claim: &'a Claim) -> BoxFuture<'a, Result<Ending, Error>> {
+        Box::pin(async move {
+            let now = self.now.fetch_add(1, SeqCst) + 1;
+            self.most.fetch_max(now, SeqCst);
+            let first = self.runs.fetch_add(1, SeqCst) == 0;
+            if first {
+                let options = SqliteConnectOptions::new()
+                    .filename(&self.db)
+                    .busy_timeout(Duration::from_secs(5));
+                let mut db = SqliteConnection::connect_with(&options).await.unwrap();
+                sqlx::query("UPDATE tasks SET runner_id = NULL, heartbeat_at = NULL WHERE id = ?")
+                    .bind(&claim.task.id)
+                    .execute(&mut db)
+                    .await
+                    .unwrap();
+                db.close().await.unwrap();
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
+            self.now.fetch_sub(1, SeqCst);
+            Ok(if first {
+                Ending::Waiting
+            } else {
+                Ending::Finished(TerminalReason::CompletedPartial)
+            })
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_task_is_not_taken_up_again_before_its_last_run_has_ended() {
+    let w = world().await;
+    let work = Arc::new(LetsGo {
+        db: w.dir.database(),
+        runs: Default::default(),
+        now: Default::default(),
+        most: Default::default(),
+    });
+    let options = EngineOptions {
+        data_dir: w.dir.clone(),
+        keys: Arc::new(OneKey::new(ApiKey::new("k").unwrap())),
+        providers: Arc::new(NoProviders),
+    };
+    let engine = engine(options, work.clone(), TIMING).await.unwrap();
+    let task = w.task().await;
+
+    engine.start(Scope::All);
+
+    for _ in 0..500 {
+        if w.store.task(&task).await.unwrap().state == State::Completed {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(w.store.task(&task).await.unwrap().state, State::Completed);
+    assert_eq!(work.most.load(SeqCst), 1);
+    assert_eq!(work.runs.load(SeqCst), 2);
+    engine.shutdown().await;
+}

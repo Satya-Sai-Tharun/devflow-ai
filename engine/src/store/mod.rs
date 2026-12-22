@@ -18,11 +18,13 @@ use sqlx::sqlite::{
 use crate::error::{Error, ErrorCode};
 use crate::paths::DataDir;
 
+mod approvals;
 mod changes;
 mod events;
 pub(crate) mod messages;
 mod tasks;
 
+pub use approvals::Approval;
 pub use changes::{ChangeSet, ChangeStatus};
 pub use events::{Actor, Event, EventKind, PlanStep, Stage};
 pub use tasks::{NewTask, Task};

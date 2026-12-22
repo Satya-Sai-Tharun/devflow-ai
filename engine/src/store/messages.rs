@@ -76,7 +76,7 @@ async fn insert_message(
 
 impl Store {
     /// A transaction in which the caller holds the task.
-    async fn held_by(
+    pub(crate) async fn held_by(
         &self,
         claim: &Claim,
     ) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, Error> {

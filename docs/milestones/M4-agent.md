@@ -91,19 +91,21 @@ impl Engine { pub async fn decide_approval(&self, approval_id: &str, decision: D
 ```
 
 **Tests first**
-- [ ] `only_exact_text_is_allowed`: with `npm test` allowed, `npm test && x`, `npm  test`, `NPM TEST`, a line break and an invisible character are not.
-- [ ] `hidden_characters_are_refused_without_asking`.
-- [ ] `an_unknown_command_waits_and_does_not_run`: needs approval, no claim, no process, a marker file absent.
-- [ ] One test for each choice: `allow_once_runs_it_once`, `allow_always_saves_the_rule`, `decline_tells_the_agent_and_goes_on`, `stop_fails_the_task`.
-- [ ] `a_declined_command_is_not_asked_again`.
-- [ ] `two_deciders_one_winner`: at the same moment from two engines; the loser gets `conflict`.
-- [ ] `an_expired_approval_runs_nothing`, even when the decision arrives in the same millisecond.
-- [ ] `cancel_replaces_the_open_approval`.
-- [ ] `a_decision_after_a_restart_works`: another engine continues the task.
-- [ ] `text_that_claims_approval_changes_nothing`: in a file, in command output and in the model's reply.
-- [ ] `two_commands_in_one_reply_are_asked_one_after_the_other`.
+- [x] `only_exact_text_is_allowed`: with `npm test` allowed, `npm test && x`, `npm  test`, `NPM TEST`, a line break and an invisible character are not.
+- [x] `hidden_characters_are_refused_without_asking`.
+- [x] `an_unknown_command_waits_and_does_not_run`: needs approval, no claim, no process, a marker file absent.
+- [x] One test for each choice: `allow_once_runs_it_once`, `allow_always_saves_the_rule`, `decline_tells_the_agent_and_goes_on`, `stop_fails_the_task`.
+- [x] `a_declined_command_is_not_asked_again`.
+- [x] `two_deciders_one_winner`: at the same moment from two engines; the loser gets `conflict`.
+- [x] `an_expired_approval_runs_nothing`, even when the decision arrives in the same millisecond.
+- [x] `cancel_replaces_the_open_approval`.
+- [x] `a_decision_after_a_restart_works`: another engine continues the task.
+- [x] `text_that_claims_approval_changes_nothing`: in a file, in command output and in the model's reply.
+- [x] `two_commands_in_one_reply_are_asked_one_after_the_other`.
 
 **Check:** the tests. Review with rules S3 to S5 open.
+
+A question is one row, and the task lets go of its runner while it waits. A decision sets the task running with no runner, and the next engine that looks takes it. A command with a character that shows as nothing, or longer than the 2,000 a rule may hold, is refused without asking. Open questions are expired by any running engine, and by a late decision.
 
 ## 4.4 Checks and repair
 

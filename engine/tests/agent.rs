@@ -3,238 +3,16 @@
 mod common;
 
 use std::path::Path;
-use std::process::Command;
-use std::sync::Arc;
 use std::time::Duration;
 
-use common::repo;
-use devflow_engine::error::Error;
-use devflow_engine::paths::DataDir;
-use devflow_engine::provider::fake::{Fake, Step};
-use devflow_engine::provider::{
-    Block, BoxFuture, ModelInfo, Provider, ProviderError, Reply, Request, Stop, Usage,
-};
-use devflow_engine::secrets::{ApiKey, OneKey};
-use devflow_engine::store::projects::Project;
-use devflow_engine::store::providers::{Provider as Saved, ProviderKind};
-use devflow_engine::store::{EventKind, NewTask, Store, Task};
+use common::world::*;
+use devflow_engine::Continue;
+use devflow_engine::provider::fake::Step;
+use devflow_engine::provider::{Block, ProviderError, Stop};
 use devflow_engine::task::{BlockReason, State, TerminalReason};
-use devflow_engine::{Continue, Engine, EngineOptions, ProviderSource, Scope};
-use serde_json::{Value, json};
+use serde_json::json;
 use sqlx::Connection;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection};
-
-struct Shared(Arc<Fake>);
-
-impl Provider for Shared {
-    fn complete<'a>(
-        &'a self,
-        request: &'a Request,
-        on_text: &'a mut (dyn FnMut(&str) + Send),
-    ) -> BoxFuture<'a, Result<Reply, ProviderError>> {
-        self.0.complete(request, on_text)
-    }
-
-    fn models(&self) -> BoxFuture<'_, Result<Vec<ModelInfo>, ProviderError>> {
-        self.0.models()
-    }
-}
-
-struct Source(Arc<Fake>);
-
-impl ProviderSource for Source {
-    fn build(&self, _: &Saved) -> Result<Box<dyn Provider>, Error> {
-        Ok(Box::new(Shared(self.0.clone())))
-    }
-}
-
-fn reply(stop: Stop, content: Vec<Block>) -> Step {
-    Step::Reply(Reply {
-        content,
-        stop,
-        usage: Usage {
-            input: 10,
-            output: 5,
-            ..Usage::default()
-        },
-    })
-}
-
-fn text(text: &str) -> Block {
-    Block::Text { text: text.into() }
-}
-
-fn call(id: &str, name: &str, input: Value) -> Block {
-    Block::ToolUse {
-        id: id.into(),
-        name: name.into(),
-        input,
-    }
-}
-
-fn tools(blocks: Vec<Block>) -> Step {
-    reply(Stop::ToolUse, blocks)
-}
-
-fn finish(summary: &str) -> Step {
-    tools(vec![call("f", "finish", json!({ "summary": summary }))])
-}
-
-fn write_call(id: &str, path: &str, content: &str) -> Block {
-    call(
-        id,
-        "write_file",
-        json!({ "path": path, "content": content }),
-    )
-}
-
-struct World {
-    tmp: tempfile::TempDir,
-    user: tempfile::TempDir,
-    store: Store,
-    engine: Arc<Engine>,
-    fake: Arc<Fake>,
-    project: Project,
-    provider: String,
-}
-
-/// A repository with `files`, a project for it, and an engine that hears `script`.
-async fn world(files: &[(&str, &str)], script: Vec<Step>, setup: Option<&str>) -> World {
-    let tmp = tempfile::tempdir().unwrap();
-    let user = repo(files);
-    let dir = DataDir::at(tmp.path().join("data")).unwrap();
-    let store = Store::open(&dir).await.unwrap();
-    let fake = Arc::new(Fake::new(script));
-    let keys = Arc::new(OneKey::new(ApiKey::new("k").unwrap()));
-    let provider = store
-        .save_provider(
-            Saved {
-                id: String::new(),
-                kind: ProviderKind::Anthropic,
-                name: "p".into(),
-                base_url: "https://example.com".into(),
-                needs_key: false,
-                default_model: None,
-                last_checked_at: None,
-                last_check_error: None,
-                created_at: 0,
-            },
-            keys.clone(),
-        )
-        .await
-        .unwrap();
-    let project = store
-        .save_project(Project {
-            id: String::new(),
-            name: "p".into(),
-            path: user.path().to_owned(),
-            provider_id: None,
-            model: None,
-            setup_command: setup.map(Into::into),
-            created_at: 0,
-            last_opened_at: 0,
-            checks: Vec::new(),
-        })
-        .await
-        .unwrap();
-    let engine = Engine::open(EngineOptions {
-        data_dir: dir,
-        keys,
-        providers: Arc::new(Source(fake.clone())),
-    })
-    .await
-    .unwrap();
-    World {
-        tmp,
-        user,
-        store,
-        engine,
-        fake,
-        project,
-        provider: provider.id,
-    }
-}
-
-impl World {
-    async fn start(&self) -> String {
-        let new = NewTask {
-            project_id: self.project.id.clone(),
-            parent_id: None,
-            prompt: "Do the thing".into(),
-            provider_id: self.provider.clone(),
-            model: "m".into(),
-            token_limit: 1_000_000,
-            cost_limit_microusd: None,
-        };
-        let id = self.store.create_task(new).await.unwrap().id;
-        self.engine.start(Scope::All);
-        id
-    }
-
-    async fn ended(&self, id: &str) -> Task {
-        for _ in 0..3000 {
-            let task = self.store.task(id).await.unwrap();
-            if !matches!(task.state, State::Queued | State::Running) {
-                return task;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-        panic!("the task did not stop");
-    }
-
-    async fn run(&self) -> Task {
-        let id = self.start().await;
-        self.ended(&id).await
-    }
-
-    /// The results the model was given with its request number `n`.
-    fn results(&self, n: usize) -> Vec<(String, bool)> {
-        let request = &self.fake.requests()[n];
-        request
-            .messages
-            .last()
-            .unwrap()
-            .content
-            .iter()
-            .filter_map(|block| match block {
-                Block::ToolResult {
-                    output, is_error, ..
-                } => Some((output.clone(), *is_error)),
-                _ => None,
-            })
-            .collect()
-    }
-
-    async fn kinds(&self, task: &str) -> Vec<&'static str> {
-        let events = self.store.events_after(task, 0).await.unwrap();
-        events
-            .iter()
-            .map(|event| match event.kind {
-                EventKind::StatusChanged { .. } => "status",
-                EventKind::StageChanged { .. } => "stage",
-                EventKind::AgentText { .. } => "text",
-                EventKind::ToolStarted { .. } => "started",
-                EventKind::ToolFinished { .. } => "finished",
-                EventKind::ChangesUpdated { .. } => "changes",
-                _ => "other",
-            })
-            .collect()
-    }
-
-    fn allow(&self) -> &Store {
-        &self.store
-    }
-}
-
-fn git_output(folder: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(folder)
-        .args(args)
-        .output()
-        .unwrap();
-    String::from_utf8(out.stdout).unwrap()
-}
 
 #[tokio::test]
 async fn a_scripted_task_edits_a_file_and_completes() {
@@ -325,7 +103,7 @@ async fn everything_is_saved_before_a_tool_runs() {
         finish("ok"),
     ];
     let w = world(&[("a.txt", "one\n")], script, None).await;
-    w.allow().add_rule(&w.project.id, wait).await.unwrap();
+    w.store.add_rule(&w.project.id, wait).await.unwrap();
 
     let id = w.start().await;
     let marker = w.tmp.path().join("data/worktrees").join(&id).join("marker");
@@ -356,29 +134,6 @@ async fn everything_is_saved_before_a_tool_runs() {
     assert_eq!(messages, ["user", "assistant"]);
     assert_eq!((status.as_str(), recorded), ("running", 1));
     assert_eq!(w.ended(&id).await.state, State::Completed);
-}
-
-#[tokio::test]
-async fn a_command_that_is_not_allowed_does_not_run() {
-    let script = vec![
-        tools(vec![call(
-            "1",
-            "run_command",
-            json!({ "command": "echo x> marker" }),
-        )]),
-        finish("ok"),
-    ];
-    let w = world(&[("a.txt", "one\n")], script, None).await;
-
-    let task = w.run().await;
-
-    let (output, is_error) = w.results(1).remove(0);
-    assert!(is_error && output.contains("not allowed"), "{output}");
-    assert!(
-        !Path::new(&task.worktree_path.unwrap())
-            .join("marker")
-            .exists()
-    );
 }
 
 #[tokio::test]

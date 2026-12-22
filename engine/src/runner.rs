@@ -52,6 +52,15 @@ pub struct Continue {
     pub model: Option<String>,
 }
 
+/// The user's answer to a question about a command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Decision {
+    AllowOnce,
+    AllowAlways,
+    Decline,
+    Stop,
+}
+
 /// A task this process holds.
 #[derive(Debug, Clone)]
 pub struct Claim {
@@ -192,6 +201,7 @@ impl Engine {
             }
             let stale = self.timing.stale.as_millis() as i64;
             report(self.store.interrupt_stale(now_ms() - stale).await);
+            report(self.store.expire_approvals().await);
             self.heed().await;
             report(self.take(&scope).await);
             tokio::select! {
@@ -241,7 +251,10 @@ impl Engine {
         };
         let most = self.store.settings().await?.max_running;
         while !self.stopping.is_cancelled() {
-            let Some(task) = self.store.claim_next(&self.id, only, most).await? else {
+            // Never one whose last run here has not ended: its ending would be
+            // recorded for the new one.
+            let ours = self.running();
+            let Some(task) = self.store.claim_next(&self.id, only, most, &ours).await? else {
                 break;
             };
             self.launch(task);
@@ -328,6 +341,17 @@ impl Engine {
             run.cancel.cancel();
         }
         Ok(task)
+    }
+
+    /// Only ever called for the user: no part of the agent reaches it (S4).
+    pub async fn decide_approval(
+        &self,
+        approval_id: &str,
+        decision: Decision,
+    ) -> Result<Task, Error> {
+        let task = self.store.decide(approval_id, decision).await;
+        self.wake.notify_one();
+        self.store.task(&task?).await
     }
 
     pub async fn continue_task(&self, id: &str, change: Continue) -> Result<Task, Error> {

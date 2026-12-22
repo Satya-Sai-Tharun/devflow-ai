@@ -10,6 +10,7 @@ use url::Url;
 
 use crate::error::{Error, ErrorCode};
 use crate::paths::DataDir;
+use crate::permission::{Permission, check_command};
 use crate::provider::retry::with_retry;
 use crate::provider::{Block, BoxFuture, Provider, ProviderError, Reply, Request, Role, Stop};
 use crate::provider::{Usage, prices};
@@ -40,6 +41,15 @@ pub(crate) struct Agent {
     pub store: Store,
     pub data_dir: DataDir,
     pub providers: Arc<dyn ProviderSource>,
+}
+
+/// What may happen with a call.
+enum Gate {
+    Go,
+    /// Refused, and the call's result says so.
+    Answered,
+    Wait,
+    Cancelled,
 }
 
 /// What one run of a task works with.
@@ -325,7 +335,12 @@ impl Agent {
                 return Ok(Some(Ending::Cancelled));
             }
             if call.status == "pending" {
-                self.call(job, call).await?;
+                match self.gate(job, call).await? {
+                    Gate::Go => self.call(job, call).await?,
+                    Gate::Answered => {}
+                    Gate::Wait => return Ok(Some(Ending::Waiting)),
+                    Gate::Cancelled => return Ok(Some(Ending::Cancelled)),
+                }
             } else if call.status == "running" {
                 let output = "The app stopped while this ran. Whether it took effect is unknown.";
                 self.store
@@ -357,6 +372,44 @@ impl Agent {
             Some(summary) => self.complete(job, &summary).await.map(Some),
             None => Ok(None),
         }
+    }
+
+    /// Whether a call may run now. Only commands need permission.
+    async fn gate(&self, job: &Job<'_>, call: &StoredCall) -> Result<Gate, Error> {
+        let claim = job.claim;
+        let Ok(ToolCall::RunCommand { command, .. }) = crate::tools::parse(&call.tool, &call.args)
+        else {
+            return Ok(Gate::Go);
+        };
+        let command = command.trim();
+        let why = match self.store.answer_of(call).await? {
+            // An answer covers this call, with exactly the text that was shown.
+            Some(answer) => match answer.decision.as_deref() {
+                Some("allow_once" | "allow_always") if answer.detail == command => {
+                    return Ok(Gate::Go);
+                }
+                None => return Ok(Gate::Wait),
+                Some(_) => "The user declined this command. Go on without it.".into(),
+            },
+            None => {
+                let rules = self.store.rules(&job.project.id).await?;
+                let declined = self.store.declined(&claim.task.id).await?;
+                match check_command(command, &job.project, &rules, &declined) {
+                    Permission::Allow => return Ok(Gate::Go),
+                    Permission::Ask => {
+                        let asked = self.store.ask(claim, call, command).await?;
+                        return Ok(if asked { Gate::Wait } else { Gate::Cancelled });
+                    }
+                    Permission::Refuse(why) => why,
+                }
+            }
+        };
+        let description = format!("run_command {command}");
+        let description: String = description.chars().take(200).collect();
+        self.store
+            .finish_call(claim, call, &description, "denied", &why, None)
+            .await?;
+        Ok(Gate::Answered)
     }
 
     async fn call(&self, job: &mut Job<'_>, call: &StoredCall) -> Result<(), Error> {
@@ -391,32 +444,14 @@ impl Agent {
             .await
     }
 
-    /// Only the project's own commands and those the user always allows run.
-    /// Asking about the others is task 4.3.
+    /// Runs a command that `gate` let through.
     async fn command(
         &self,
         job: &Job<'_>,
         command: &str,
         timeout_s: Option<u32>,
     ) -> Result<(&'static str, String, Option<i32>), Error> {
-        let rules = self.store.rules(&job.project.id).await?;
-        let allowed: HashSet<&str> = rules
-            .iter()
-            .map(|rule| rule.command.as_str())
-            .chain(
-                job.project
-                    .checks
-                    .iter()
-                    .map(|check| check.command.as_str()),
-            )
-            .chain(job.project.setup_command.as_deref())
-            .map(str::trim)
-            .collect();
         let command = command.trim();
-        if !allowed.contains(command) {
-            let why = "This command is not allowed. The user has not permitted it.";
-            return Ok(("denied", why.into(), None));
-        }
         let limit = timeout_s.unwrap_or(COMMAND_TIME).clamp(1, COMMAND_TIME);
         let result = run(
             command,
