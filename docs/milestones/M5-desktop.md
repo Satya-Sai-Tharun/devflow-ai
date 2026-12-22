@@ -58,13 +58,15 @@ Built on 2026-12-22 at `/welcome`; the tests are in `app/welcome/welcome.test.ts
 **Files:** create `frontend/components/sidebar.tsx`, `frontend/app/project/page.tsx`; rewrite `frontend/app/settings/page.tsx`, `frontend/app/layout.tsx`.
 
 **Tests first**
-- [ ] `projects_show_how_many_tasks_wait`.
-- [ ] `commands_can_be_added_moved_and_removed`; `an_always_allowed_command_can_be_removed`.
-- [ ] `replacing_a_key_never_shows_the_old_one`; `changing_the_address_asks_for_the_key`.
-- [ ] `removing_a_project_says_what_is_kept`: "Your folder is not changed."
-- [ ] `a_moved_folder_is_reported_and_can_be_chosen_again`.
+- [x] `projects_show_how_many_tasks_wait`.
+- [x] `commands_can_be_added_moved_and_removed`; `an_always_allowed_command_can_be_removed`.
+- [x] `replacing_a_key_never_shows_the_old_one`; `changing_the_address_asks_for_the_key`.
+- [x] `removing_a_project_says_what_is_kept`: "Your folder is not changed."
+- [x] `a_moved_folder_is_reported_and_can_be_chosen_again`.
 
 **Check:** the tests, and both themes by eye.
+
+Done on 2026-12-22; both themes were looked at in a browser with a fake shell. "Open project" is the welcome page's last two steps. "Delete all DevFlow data" waits for 6.5. The web job in CI no longer runs the 0.2.0 browser tests, whose pages are being replaced; 5.8 writes new ones.
 
 ## 5.4 New task and task list
 

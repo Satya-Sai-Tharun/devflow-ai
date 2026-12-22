@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AppNav } from "../components/app-nav";
+import { Sidebar } from "../components/sidebar";
 import "./globals.css";
 
 export const metadata: Metadata = { title: "DevFlow AI" };
@@ -13,8 +13,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script src="/theme.js" />
       </head>
       <body className="md:flex">
-        <AppNav />
-        <main className="min-w-0 flex-1 p-4 pb-24 max-md:has-data-action-bar:pb-48 md:p-6">{children}</main>
+        <Sidebar />
+        <main className="min-w-0 flex-1 p-4 max-md:has-data-action-bar:pb-48 md:p-6">{children}</main>
       </body>
     </html>
   );

@@ -11,16 +11,27 @@ import { Label } from "./ui/label";
 
 const CHECK_SECONDS = 600;
 
+/** The list with the entry at `at` one place earlier or later. */
+export function move<T>(list: T[], at: number, by: -1 | 1): T[] {
+  const to = at + by;
+  if (to < 0 || to >= list.length) return list;
+  const next = [...list];
+  [next[at], next[to]] = [next[to], next[at]];
+  return next;
+}
+
 export function CommandsForm({
   setup: suggested,
   checks: found,
   provider,
   onSave,
+  saveLabel = "Add project",
 }: {
   setup: string | null;
   checks: Check[];
   provider: Pick<Provider, "name" | "base_url">;
   onSave: (setup: string | null, checks: Check[]) => void;
+  saveLabel?: string;
 }) {
   const [setup, setSetup] = useState(suggested ?? "");
   const [checks, setChecks] = useState(found);
@@ -51,6 +62,12 @@ export function CommandsForm({
               value={check.command}
               onChange={(event) => edit(n, { command: event.target.value })}
             />
+            <Button variant="ghost" aria-label={`Move check ${n + 1} up`} disabled={n === 0} onClick={() => setChecks(move(checks, n, -1))}>
+              ↑
+            </Button>
+            <Button variant="ghost" aria-label={`Move check ${n + 1} down`} disabled={n === checks.length - 1} onClick={() => setChecks(move(checks, n, 1))}>
+              ↓
+            </Button>
             <Button variant="ghost" onClick={() => setChecks(checks.filter((_, other) => other !== n))}>
               Remove
             </Button>
@@ -63,7 +80,7 @@ export function CommandsForm({
       <p>
         DevFlow runs these commands on your computer without asking again. {sentTo(provider)}
       </p>
-      <Button type="submit">Add project</Button>
+      <Button type="submit">{saveLabel}</Button>
     </form>
   );
 }
