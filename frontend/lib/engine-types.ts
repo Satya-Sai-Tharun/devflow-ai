@@ -78,6 +78,10 @@ id: string, name: string,
  */
 path: string, provider_id: string | null, model: string | null, setup_command: string | null, 
 /**
+ * The container image its commands run in. `None` runs them on this computer.
+ */
+container_image: string | null, 
+/**
  * Set by the store.
  */
 created_at: number, last_opened_at: number, 
@@ -99,6 +103,10 @@ id: string, name: string,
  * Stored in its canonical form, so that one folder is one project.
  */
 path: string, provider_id: string | null, model: string | null, setup_command: string | null, 
+/**
+ * The container image its commands run in. `None` runs them on this computer.
+ */
+container_image: string | null, 
 /**
  * Set by the store.
  */

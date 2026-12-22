@@ -73,6 +73,7 @@ fn project(path: &Path) -> Project {
         provider_id: None,
         model: None,
         setup_command: None,
+        container_image: None,
         created_at: 0,
         last_opened_at: 0,
         checks: Vec::new(),
@@ -397,6 +398,7 @@ async fn a_wrong_project_is_refused() {
         },
         Project {
             setup_command: Some(String::new()),
+            container_image: None,
             ..project(&repo)
         },
         Project {
@@ -449,4 +451,44 @@ async fn rules_keep_the_exact_text_and_go_with_their_project() {
     assert_eq!(error.code, ErrorCode::NotFound);
     let error = store.delete_project(&saved.id).await.unwrap_err();
     assert_eq!(error.code, ErrorCode::NotFound);
+}
+
+#[tokio::test]
+async fn the_image_is_saved_with_the_project() {
+    let (_tmp, _dir, store) = open().await;
+    let folder = tempfile::tempdir().unwrap();
+    let mut wanted = project(folder.path());
+    wanted.container_image = Some("node:24".into());
+
+    let saved = store.save_project(wanted).await.unwrap();
+
+    assert_eq!(saved.container_image.as_deref(), Some("node:24"));
+    let listed = store.projects().await.unwrap();
+    assert_eq!(listed[0].container_image.as_deref(), Some("node:24"));
+}
+
+#[tokio::test]
+async fn an_empty_image_means_no_container() {
+    let (_tmp, _dir, store) = open().await;
+    let folder = tempfile::tempdir().unwrap();
+    let mut wanted = project(folder.path());
+    wanted.container_image = Some("  ".into());
+
+    let saved = store.save_project(wanted).await.unwrap();
+
+    assert_eq!(saved.container_image, None);
+}
+
+#[tokio::test]
+async fn an_image_name_cannot_be_an_option() {
+    let (_tmp, _dir, store) = open().await;
+    let folder = tempfile::tempdir().unwrap();
+    for name in ["--privileged", "-v", "node:24 --privileged", "node\n24"] {
+        let mut wanted = project(folder.path());
+        wanted.container_image = Some(name.into());
+
+        let refused = store.save_project(wanted).await.unwrap_err();
+
+        assert_eq!(refused.code, ErrorCode::InvalidInput, "{name:?}");
+    }
 }

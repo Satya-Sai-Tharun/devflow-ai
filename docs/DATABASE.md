@@ -38,7 +38,7 @@ erDiagram
 |---|---|---|
 | `settings` | App preferences as JSON values | Unknown keys are ignored |
 | `providers` | Name, protocol, address, default model | **No key.** The keychain entry is named by the provider's `id` and holds the address it was saved for with the key |
-| `projects` | Folder, default provider and model, setup command | `path` is canonical, so one folder is one project |
+| `projects` | Folder, default provider and model, setup command, container image | `path` is canonical, so one folder is one project |
 | `project_checks` | Check commands in order | |
 | `command_rules` | Commands the user always allows | Exact text |
 | `tasks` | State, prompt, worktree, limits, claim | |

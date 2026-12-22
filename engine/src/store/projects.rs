@@ -20,6 +20,9 @@ pub struct Project {
     pub provider_id: Option<String>,
     pub model: Option<String>,
     pub setup_command: Option<String>,
+    /// The container image its commands run in. `None` runs them on this computer.
+    #[serde(default)]
+    pub container_image: Option<String>,
     /// Set by the store.
     pub created_at: i64,
     pub last_opened_at: i64,
@@ -47,6 +50,10 @@ impl Store {
     /// Adds the project when its `id` is empty, and otherwise replaces it and its checks.
     /// Adding a folder that is already a project returns that project unchanged.
     pub async fn save_project(&self, mut project: Project) -> Result<Project, Error> {
+        project.container_image = project
+            .container_image
+            .take()
+            .filter(|image| !image.trim().is_empty());
         validate(&project)?;
         project.path = canonical(&project.path)?;
         let path = text(&project.path)?.to_owned();
@@ -75,11 +82,11 @@ impl Store {
             project.created_at = now_ms();
             project.last_opened_at = project.created_at;
             "INSERT INTO projects (name, path, provider_id, model, setup_command,
-                 last_opened_at, created_at, id)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) RETURNING created_at"
+                 last_opened_at, created_at, id, container_image)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) RETURNING created_at"
         } else {
             "UPDATE projects SET name = ?1, path = ?2, provider_id = ?3, model = ?4,
-                 setup_command = ?5, last_opened_at = ?6
+                 setup_command = ?5, last_opened_at = ?6, container_image = ?9
              WHERE id = ?8 RETURNING created_at"
         };
         let row = sqlx::query(sql)
@@ -91,6 +98,7 @@ impl Store {
             .bind(project.last_opened_at)
             .bind(project.created_at)
             .bind(&project.id)
+            .bind(&project.container_image)
             .fetch_optional(&mut *tx)
             .await
             .map_err(|error| match error.as_database_error() {
@@ -224,6 +232,16 @@ fn validate(project: &Project) -> Result<(), Error> {
     if let Some(command) = &project.setup_command {
         bounded("setup_command", command, 2000)?;
     }
+    if let Some(image) = &project.container_image {
+        bounded("container_image", image, 200)?;
+        // It becomes one argument of the container program, never an option.
+        if image.starts_with('-') || image.contains(|c: char| c.is_whitespace() || c.is_control()) {
+            return Err(invalid(
+                "container_image",
+                "An image name has no spaces and does not start with -.",
+            ));
+        }
+    }
     for check in &project.checks {
         bounded("check name", &check.name, 100)?;
         bounded("check command", &check.command, 2000)?;
@@ -290,6 +308,7 @@ async fn load(db: &mut SqliteConnection, id: &str) -> Result<Project, Error> {
         provider_id: row.try_get("provider_id").map_err(failed)?,
         model: row.try_get("model").map_err(failed)?,
         setup_command: row.try_get("setup_command").map_err(failed)?,
+        container_image: row.try_get("container_image").map_err(failed)?,
         created_at: row.try_get("created_at").map_err(failed)?,
         last_opened_at: row.try_get("last_opened_at").map_err(failed)?,
         checks,
