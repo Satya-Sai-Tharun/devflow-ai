@@ -14,7 +14,7 @@ There are two designs in this repository. Know which one you are looking at.
 
 | | Version 0.2.0 | The new product |
 |---|---|---|
-| Is | Built, frozen | Designed. Only the database schema and the lifecycle rules exist |
+| Is | Built, frozen | Designed. Only the engine's lifecycle rules and database opening exist |
 | Runs as | Server with PostgreSQL, Docker and accounts | Desktop app and CLI |
 | Agent | Python and LangGraph; answers questions, cannot open a repository | Rust; edits code in a worktree |
 | Models | Mock or local Ollama | The user's own key, or local |

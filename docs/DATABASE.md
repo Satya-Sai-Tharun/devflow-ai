@@ -1,6 +1,6 @@
 # Database
 
-**Status:** the schema exists and its constraints were tested on SQLite 3.53.1 on 2026-12-22. No program uses it yet. Decision: [ADR 0020](decisions/0020-sqlite-storage.md).
+**Status:** the engine creates, migrates and backs up the database, and its tests check the constraints. No program uses the engine yet. Decision: [ADR 0020](decisions/0020-sqlite-storage.md).
 
 The one source for columns and constraints is [`engine/migrations/0001_initial.sql`](../engine/migrations/0001_initial.sql). This document explains them and does not repeat them.
 
@@ -14,7 +14,7 @@ The one source for columns and constraints is [`engine/migrations/0001_initial.s
 | macOS | `~/Library/Application Support/DevFlow` |
 | Linux | `$XDG_DATA_HOME/devflow`, or `~/.local/share/devflow` |
 
-`DEVFLOW_DATA_DIR` changes it, for tests and portable use. The folder is created readable by its owner only.
+`DEVFLOW_DATA_DIR` changes it, for tests and portable use. The folder is created readable by its owner only; an existing folder keeps its permissions. `devflow.lock` in it lets one process at a time open and migrate the database.
 
 ## Tables
 
@@ -65,7 +65,7 @@ There is no table for branches or diffs. Git has them.
 ## Migrations
 
 - A file named `NNNN_description.sql`. A released migration never changes.
-- They run when the database opens. If any is pending, the file is first copied to `backups/devflow-<version>.db`; the newest 3 copies are kept.
+- They run when the database opens. If any is pending, the database is first copied to `backups/devflow-<version>.db`, where `<version>` is the last migration it had; the newest 3 copies are kept.
 - A database newer than the app is refused with a clear message and is not touched.
 - Each migration has a test that starts from the previous version with data in it.
 

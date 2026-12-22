@@ -175,10 +175,6 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
-      # Until task 1.2 tests the schema from Rust, load it once.
-      - if: runner.os == 'Linux'
-        run: |
-          sqlite3 -bail :memory: ".read engine/migrations/0001_initial.sql"
 
   security:
     runs-on: ubuntu-latest

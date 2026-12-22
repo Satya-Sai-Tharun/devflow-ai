@@ -25,3 +25,14 @@ pub struct Error {
     pub message: String,
     pub detail: Option<String>,
 }
+
+impl Error {
+    /// A defect or a failing disk: nothing the user typed.
+    pub(crate) fn internal(message: &str) -> Self {
+        Self {
+            code: ErrorCode::Internal,
+            message: message.into(),
+            detail: None,
+        }
+    }
+}

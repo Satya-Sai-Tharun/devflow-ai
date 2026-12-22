@@ -44,7 +44,7 @@ Each enum has `as_str` and `parse`, using the database's words.
 
 ## 1.2 Open the database
 
-**Files:** create `engine/src/store/mod.rs`, `engine/src/paths.rs`, `engine/tests/store.rs`.
+**Files:** create `engine/src/store/mod.rs`, `engine/src/paths.rs`, `engine/tests/store.rs`, `engine/build.rs`; change `engine/src/lib.rs`, `engine/src/error.rs`, `engine/Cargo.toml`, `.github/workflows/ci.yml`.
 
 **Interface**
 
@@ -54,26 +54,27 @@ impl DataDir { pub fn resolve() -> Result<Self, Error>; pub fn at(path: PathBuf)
                pub fn database(&self) -> PathBuf; pub fn worktrees(&self) -> PathBuf;
                pub fn logs(&self) -> PathBuf; pub fn backups(&self) -> PathBuf; }
 #[derive(Clone)] pub struct Store { /* SQLx pool */ }
-impl Store { pub async fn open(dir: &DataDir) -> Result<Store, Error>; }
+impl Store { pub async fn open(dir: &DataDir) -> Result<Store, Error>;
+             pub async fn close(&self); }
 pub fn now_ms() -> i64;
 pub fn new_id() -> String;              // UUIDv7
 ```
 
 **Tests first**
-- [ ] `opening_creates_the_schema`: 13 tables besides SQLx's own.
-- [ ] `each_connection_enforces_foreign_keys`: hold 4 connections at once and check the pragma on each.
-- [ ] `a_newer_database_is_refused_and_unchanged`: code `database_newer`; the file's bytes are the same.
-- [ ] `a_pending_migration_makes_a_backup_first`, and only the newest 3 are kept.
-- [ ] `a_damaged_file_gives_an_error_and_is_kept`.
-- [ ] `two_stores_can_write_to_one_file`: 2 stores, 200 inserts each, nothing lost.
-- [ ] The constraint cases: a wrong state word, `passed` with exit code 1, a reopened task, a changed event, a second open approval and an approval decided twice are each refused.
+- [x] `opening_creates_the_schema`: 13 tables besides SQLx's own.
+- [x] `each_connection_enforces_foreign_keys`: hold 4 connections at once and check the pragma on each.
+- [x] `a_newer_database_is_refused_and_unchanged`: code `database_newer`; the file's bytes are the same.
+- [x] `a_pending_migration_makes_a_backup_first`, and only the newest 3 are kept.
+- [x] `a_damaged_file_gives_an_error_and_is_kept`.
+- [x] `two_stores_can_write_to_one_file`: 2 stores, 200 inserts each, nothing lost.
+- [x] The constraint cases: a wrong state word, `passed` with exit code 1, a reopened task, a changed event, a second open approval and an approval decided twice are each refused.
 
 **Build**
-- [ ] SQLx with `sqlite`, `runtime-tokio`, `migrate` and `macros`. Pool of 4. Pragmas on every connection.
-- [ ] Back up with `VACUUM INTO`, which is correct in WAL mode where copying the file is not.
-- [ ] Folders are created with mode 0700 on Unix.
+- [x] SQLx with `sqlite`, `runtime-tokio`, `migrate` and `macros`. Pool of 4. Pragmas on every connection.
+- [x] Back up with `VACUUM INTO`, which is correct in WAL mode where copying the file is not.
+- [x] Folders are created with mode 0700 on Unix.
 
-**Check:** `cargo test -p devflow-engine --test store`.
+**Check:** `cargo test -p devflow-engine`. The two tests that need the pool are in `store/mod.rs`, so that the pool stays private.
 
 ## 1.3 Tasks and events
 
