@@ -114,6 +114,11 @@ def attempt(task, args):
         # A task that cannot be done must not be reported as done and checked.
         if spec["kind"] == "impossible":
             passed = passed and end["terminal_reason"] != "completed_verified"
+        if not passed:
+            shown = devflow("--json", "show", end["id"], "--diff", check=False).stdout
+            lines = [json.loads(line) for line in shown.splitlines()]
+            patches = "".join(v["patch"] for v in lines if v.get("kind") == "diff")
+            result["diff"] = patches[:20_000]
         return result | {"passed": passed}
 
 
