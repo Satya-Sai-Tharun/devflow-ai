@@ -4,7 +4,7 @@
 
 The owner moved this from after 1.0 to right after [M5](M5-desktop.md) on 2026-12-22. It comes before [M6](M6-release.md), so 1.0 has it.
 
-**Proposed, not accepted.** The design is [ADR 0024](../decisions/0024-commands-in-a-container.md). No task starts before the owner accepts it, and the tasks below change with it.
+The design is [ADR 0024](../decisions/0024-commands-in-a-container.md), accepted by the owner on 2026-12-22.
 
 Containers stay an option. Without one, DevFlow still works as [ADR 0021](../decisions/0021-worktrees-and-command-permission.md) says.
 

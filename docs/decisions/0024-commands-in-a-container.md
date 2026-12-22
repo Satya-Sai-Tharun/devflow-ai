@@ -1,8 +1,8 @@
 # 0024. Commands in a container, as an option
 
-- **Status:** **Proposed**
+- **Status:** **Accepted** by the project owner, 2026-12-22
 - **Date:** 2026-12-22
-- **Deciders:** project owner (decision required); agent recommendation
+- **Deciders:** project owner, on an agent's recommendation
 - **Amends:** 0021, for projects that turn the option on
 - **Related documents:** [M5B](../milestones/M5B-containers.md), [`THREAT_MODEL.md`](../THREAT_MODEL.md) (T2)
 
@@ -10,7 +10,7 @@
 
 A command of a task runs on the user's computer with the user's rights. Code the agent wrote can then read the user's other files and use the network (T2). The owner wants an option that stops this before 1.0.
 
-## Decision (proposed)
+## Decision
 
 1. **Off by default, set per project.** The user types the name of an image, such as `node:24` or `rust:1`. An empty field means commands run as today. Only the user can set it: nothing a model or a repository says does (S4).
 2. **Docker or Podman**, whichever the user has, called as a program with the same arguments. No client library.
@@ -49,7 +49,3 @@ A command of a task runs on the user's computer with the user's rights. Code the
 ## Verification
 
 Tests with a real runtime: a command cannot read a file outside the worktree or open a connection; it cannot change `.git`; cancelling leaves no container; a key set on the computer is not in the environment; without a runtime the command does not run at all; a link in the worktree to a file outside it is refused by the file tools.
-
-## For the owner to decide
-
-The questions of M5B, each answered above by a recommendation: the runtime (point 2), the image (3), network (5), limits (8) and release (10).
