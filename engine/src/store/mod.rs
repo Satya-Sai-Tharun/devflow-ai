@@ -20,6 +20,7 @@ use crate::paths::DataDir;
 
 mod changes;
 mod events;
+pub(crate) mod messages;
 mod tasks;
 
 pub use changes::{ChangeSet, ChangeStatus};

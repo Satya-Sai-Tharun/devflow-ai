@@ -10,6 +10,7 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+use crate::agent::Agent;
 use crate::error::Error;
 use crate::paths::DataDir;
 use crate::provider::{BoxFuture, Provider};
@@ -113,15 +114,6 @@ pub struct Engine {
     looking: Mutex<Option<JoinHandle<()>>>,
 }
 
-/// Until the agent of task 4.2 replaces it.
-struct NoAgent;
-
-impl Work for NoAgent {
-    fn run<'a>(&'a self, _: &'a Claim) -> BoxFuture<'a, Result<Ending, Error>> {
-        Box::pin(async { Err(Error::internal("The agent is not built yet.")) })
-    }
-}
-
 /// An engine that gives its tasks to `work`.
 pub async fn engine(
     options: EngineOptions,
@@ -129,7 +121,16 @@ pub async fn engine(
     timing: Timing,
 ) -> Result<Arc<Engine>, Error> {
     let store = Store::open(&options.data_dir).await?;
-    Ok(Arc::new(Engine {
+    Ok(assemble(options, store, work, timing))
+}
+
+fn assemble(
+    options: EngineOptions,
+    store: Store,
+    work: Arc<dyn Work>,
+    timing: Timing,
+) -> Arc<Engine> {
+    Arc::new(Engine {
         options,
         store,
         id: new_id(),
@@ -139,7 +140,7 @@ pub async fn engine(
         stopping: CancellationToken::new(),
         runs: Default::default(),
         looking: Default::default(),
-    }))
+    })
 }
 
 /// A poisoned lock still holds what it held.
@@ -149,7 +150,13 @@ fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Engine {
     pub async fn open(options: EngineOptions) -> Result<Arc<Engine>, Error> {
-        engine(options, Arc::new(NoAgent), Timing::default()).await
+        let store = Store::open(&options.data_dir).await?;
+        let agent = Arc::new(Agent {
+            store: store.clone(),
+            data_dir: options.data_dir.clone(),
+            providers: options.providers.clone(),
+        });
+        Ok(assemble(options, store, agent, Timing::default()))
     }
 
     pub fn store(&self) -> &Store {

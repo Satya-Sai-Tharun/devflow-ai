@@ -59,6 +59,12 @@ pub async fn commit_all(tree: &Worktree, message: &str) -> Result<Option<String>
     Ok(Some(line(git.text(&["rev-parse", "HEAD"]).await?)))
 }
 
+/// The commit the copy is on.
+pub async fn head(tree: &Worktree) -> Result<String, Error> {
+    let git = Git::new(&tree.path)?;
+    Ok(line(git.text(&["rev-parse", "HEAD"]).await?))
+}
+
 /// The id of everything in the copy that is not ignored, committed or not. The
 /// same content has the same id.
 pub async fn tree_id(tree: &Worktree) -> Result<String, Error> {
