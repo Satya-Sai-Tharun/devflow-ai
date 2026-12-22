@@ -1,5 +1,6 @@
 //! What the model can ask for, and the answer it gets (docs/AGENT_RUNTIME.md, section 3).
 
+pub mod command;
 pub mod files;
 mod path;
 pub mod search;
