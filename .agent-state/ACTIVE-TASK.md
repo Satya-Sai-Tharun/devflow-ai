@@ -6,7 +6,7 @@ Branch:     feature/11-tasks-events
 Goal:       store tasks and their events
 Done:       code, tests, documents; dev with task 1.4 merged in
 Evidence:   on Windows: cargo fmt --check, clippy -D warnings, test --workspace, validate-docs.ps1
-Not tested: macOS: pending, skipped for now by the owner; Ubuntu and Windows pass in CI
+Not tested: nothing on CI; Ubuntu, Windows and macOS passed on PR #14
 Blocked by: nothing
 Next:       review and merge the pull request; then task 1.5
 ```
