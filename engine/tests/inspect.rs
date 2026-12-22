@@ -229,3 +229,131 @@ async fn suggestions_come_from_the_files() {
         );
     }
 }
+
+/// Changes `a.txt` without changing its size, so that Git has to read it through
+/// the clean filter to see whether it changed.
+fn touch(folder: &std::path::Path) {
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    write(folder, "a.txt", "two");
+}
+
+/// A filter that leaves a marker and passes the content on.
+fn marking(marker: &std::path::Path) -> String {
+    format!("sh -c \"echo ran >> '{}'; cat\"", slashes(marker))
+}
+
+#[tokio::test]
+async fn filters_of_the_repository_do_not_run() {
+    // A name with `=` must not slip through how the filter is turned off.
+    for name in ["x", "a=b"] {
+        let folder = repo(&[("a.txt", "one")]);
+        let marker = folder.path().join("marker");
+        write(
+            folder.path(),
+            ".git/info/attributes",
+            &format!("* filter={name}\n"),
+        );
+        let filter = marking(&marker);
+        for (key, value) in [("clean", &filter), ("process", &filter)] {
+            git(
+                folder.path(),
+                &["config", &format!("filter.{name}.{key}"), value],
+            );
+        }
+        git(
+            folder.path(),
+            &["config", &format!("filter.{name}.required"), "true"],
+        );
+        touch(folder.path());
+
+        inspect(folder.path()).await.unwrap();
+        assert!(!marker.exists(), "{name}");
+
+        git(
+            folder.path(),
+            &["config", "--unset", &format!("filter.{name}.process")],
+        );
+        git(folder.path(), &["status", "--porcelain"]);
+        assert!(marker.exists(), "{name}: the repository would run it");
+    }
+}
+
+#[tokio::test]
+async fn filters_of_a_submodule_do_not_run() {
+    let folder = repo(&[]);
+    let sub = folder.path().join("sub");
+    std::fs::create_dir(&sub).unwrap();
+    git(&sub, &["init", "-q"]);
+    write(&sub, "a.txt", "one");
+    git(&sub, &["add", "-A"]);
+    git(&sub, &["commit", "-q", "-m", "start"]);
+    git(folder.path(), &["add", "sub"]);
+    git(folder.path(), &["commit", "-q", "-m", "sub"]);
+    let marker = folder.path().join("marker");
+    write(&sub, ".git/info/attributes", "* filter=x\n");
+    git(&sub, &["config", "filter.x.clean", &marking(&marker)]);
+    touch(&sub);
+
+    inspect(folder.path()).await.unwrap();
+    assert!(!marker.exists());
+
+    git(folder.path(), &["status", "--porcelain"]);
+    assert!(marker.exists(), "Git would run it");
+}
+
+#[tokio::test]
+async fn filters_of_the_user_still_run() {
+    if !is_child() {
+        let home = tempfile::tempdir().unwrap();
+        let marker = home.path().join("marker");
+        git(home.path(), &["init", "-q"]);
+        git(
+            home.path(),
+            &[
+                "config",
+                "--file",
+                ".gitconfig",
+                "filter.x.clean",
+                &marking(&marker),
+            ],
+        );
+        rerun(
+            "filters_of_the_user_still_run",
+            &[("HOME", home.path().as_os_str())],
+        );
+        assert!(marker.exists());
+        return;
+    }
+    let folder = repo(&[("a.txt", "one")]);
+    write(folder.path(), ".git/info/attributes", "* filter=x\n");
+    // The repository cannot put its own program in the place of the user's.
+    let marker = folder.path().join("marker");
+    git(
+        folder.path(),
+        &["config", "filter.x.clean", &marking(&marker)],
+    );
+    touch(folder.path());
+
+    inspect(folder.path()).await.unwrap();
+    assert!(!marker.exists());
+}
+
+#[tokio::test]
+async fn git_lfs_keeps_working() {
+    let installed = Command::new("git").args(["lfs", "version"]).output();
+    if !installed.is_ok_and(|output| output.status.success()) {
+        eprintln!("skipped: git-lfs is not installed");
+        return;
+    }
+    let folder = repo(&[]);
+    git(folder.path(), &["lfs", "install", "--local"]);
+    write(folder.path(), ".gitattributes", "*.txt filter=lfs -text\n");
+    write(folder.path(), "a.txt", "one");
+    git(folder.path(), &["add", "-A"]);
+    git(folder.path(), &["commit", "-q", "-m", "lfs"]);
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    write(folder.path(), "a.txt", "one");
+
+    // Without its filter the file would differ from the stored pointer.
+    assert_eq!(inspect(folder.path()).await.unwrap().dirty_files, 0);
+}

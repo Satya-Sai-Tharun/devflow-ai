@@ -9,7 +9,7 @@ Evidence:   on Windows: fmt, clippy -D warnings, test --workspace, docs validato
 Not tested: Linux and macOS (CI runs at the end of M3)
 Blocked by: nothing
 Next:       the owner decides on the merge; then M3 3.2
-Open:       content filters (filter.*.clean) still run in `git status` (M3 3.1, S13); the owner decides
+Open:       files changed inside a submodule are not counted (M3 3.1, the filter rule)
             M2 "Finished when": ask by hand with Anthropic, one other hosted provider and Ollama, and the tests
             with the network off; recordings for four servers (issue #23)
             before M4: newer Claude models refuse a history that was edited while thinking blocks are kept,

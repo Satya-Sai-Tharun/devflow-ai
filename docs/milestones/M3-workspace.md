@@ -43,7 +43,7 @@ pub async fn inspect(path: &Path) -> Result<FolderInfo, Error>;
 
 A folder with files of two kinds gets the setup commands of both, joined with `&&`, and the checks of both. A suggested check has the command as its name and a limit of 600 s.
 
-**Unresolved:** `git status` runs a `filter.*.clean` program named in the repository's `.git/config`. S13 does not cover filters; turning them off would affect Git LFS.
+A `filter.*` program named in the repository's own configuration is replaced by the user's setting of the same name, or turned off; the standard `git lfs` commands stay. `status` and `diff` do not look inside submodules (`--ignore-submodules=dirty`), where other filters would apply. Turning a filter off needs Git 2.31 or newer; older Git refuses such a repository.
 
 **Check:** `cargo test -p devflow-engine --test inspect`.
 
