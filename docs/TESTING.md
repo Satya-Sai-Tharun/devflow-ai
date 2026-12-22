@@ -91,4 +91,6 @@ Do not combine LLM wait time with API server latency when assessing the submissi
 
 **Do not install every candidate automatically.** Install only the tools above, and record in `CODE_STYLE.md` the commands they run so local and CI invocations match.
 
+**Security scans** (the `security` CI job): gitleaks over the whole history, `cargo audit` on the three Rust lockfiles and `npm audit` on the web lockfile. **Proposed** failure rule: any secret found, any Rust vulnerability advisory, or an npm advisory rated high or critical; unmaintained Rust crates are reported only. The Python lockfile is not audited.
+
 **Still open:** the performance/load-testing tool is the only open item in this list. k6 is **Proposed**; adopting it, and any performance gate, is a Milestone 9 decision.
