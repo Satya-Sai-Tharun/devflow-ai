@@ -7,11 +7,29 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { call } from "../lib/engine";
 import type { ProjectView } from "../lib/engine-types";
+import { clean } from "../lib/text";
 
 const EVERY_MS = 2000;
 const item = "flex min-h-11 items-center gap-2 rounded-md border-l-3 px-3 text-sm font-medium";
 const look = (active: boolean) => (active ? `${item} border-brand-strong bg-sidebar-accent` : `${item} border-transparent hover:bg-sidebar-accent`);
 const bare = (path: string) => path.replace(/\/+$/, "") || "/";
+
+type Waiting = Pick<ProjectView, "id" | "name" | "waiting">;
+
+/** What to tell the user when a task starts to wait. No command text: a notification can be read by anyone nearby. */
+export const newlyWaiting = (before: Waiting[] | undefined, now: Waiting[]) =>
+  before
+    ? now
+        .filter((project) => project.waiting > (before.find((p) => p.id === project.id)?.waiting ?? 0))
+        .map((project) => `${clean(project.name)} needs you`)
+    : [];
+
+/** Only when the window is not in front, where the user would not see it. */
+async function notify(titles: string[]) {
+  if (!titles.length || document.hasFocus() || typeof Notification === "undefined") return;
+  if (Notification.permission === "default") await Notification.requestPermission();
+  if (Notification.permission === "granted") titles.forEach((title) => new Notification(title));
+}
 
 export function SidebarView({
   projects,
@@ -73,7 +91,13 @@ function Live() {
 
   useEffect(() => {
     // Asked again and again, so that what the terminal does shows up too.
-    const load = () => void call("list_projects").then(setProjects, () => {});
+    let before: ProjectView[] | undefined;
+    const load = () =>
+      void call("list_projects").then((now) => {
+        void notify(newlyWaiting(before, now));
+        before = now;
+        setProjects(now);
+      }, () => {});
     load();
     const timer = setInterval(load, EVERY_MS);
     return () => clearInterval(timer);

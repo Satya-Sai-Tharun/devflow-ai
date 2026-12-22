@@ -1,300 +1,284 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AgentText } from "../../components/agent-text";
+import { Dialog } from "../../components/shared";
 import { StatusBadge } from "../../components/status-badge";
-import { actionBar, CopyButton, Dialog, ErrorNote, SkeletonRows, Spinner } from "../../components/shared";
-import { api, ApiFailure, asFailure } from "../../lib/api";
-import { openStream } from "../../lib/transport";
-import { follow, type Change, type Connection } from "../../lib/follow";
-import { reasonText } from "../../lib/reasons";
-import { isTerminal, statusOf, type Task } from "../../lib/old-tasks";
-import { clean } from "../../lib/text";
-import { fullTime, shortTime } from "../../lib/time";
-import { ApprovalPanel } from "./approval-panel";
-import { ConnectionNote } from "./connection";
-import { Timeline } from "./timeline";
 import { Button } from "../../components/ui/button";
-import { Card } from "../../components/ui/card";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../../components/ui/collapsible";
-import { ChevronRight } from "lucide-react";
+import { Input } from "../../components/ui/input";
+import { Label } from "../../components/ui/label";
+import { call, EngineError, follow } from "../../lib/engine";
+import type { ContinueTask, Decision, FollowEvent, Settings, Task, TaskView as Seen, Used } from "../../lib/engine-types";
+import { statusOf, whyStopped } from "../../lib/tasks";
+import { clean } from "../../lib/text";
+import { dollars, microusd } from "../settings/values";
+import { ActivityView, empty, next, type Activity } from "./activity";
+import { ApprovalPanel, decider, needsNotice } from "./approval-panel";
 
-// The title appears only once the task has loaded, after navigation has already moved focus.
-const takeFocus = (title: HTMLHeadingElement | null) => {
-  const held = document.activeElement;
-  if (held === document.body || held?.tagName === "MAIN") title?.focus();
+type Limits = Omit<ContinueTask, "task_id">;
+
+/** Why the task stopped, with a button or a link for each thing to do about it. */
+export function Stopped({
+  task,
+  provider,
+  busy,
+  onContinue,
+  onCancel,
+}: {
+  task: Task;
+  provider: string;
+  busy: boolean;
+  onContinue: (limits: Limits) => void;
+  onCancel: () => void;
+}) {
+  const [model, setModel] = useState("");
+  const [tokens, setTokens] = useState(String((task.token_limit ?? 0) * 2));
+  const [cost, setCost] = useState(task.cost_limit_microusd ? dollars(task.cost_limit_microusd * 2) : "");
+  const why = whyStopped(task, clean(provider));
+  if (!why) return null;
+  const button = (label: string, onClick: () => void, disabled = false) => (
+    <Button key={label} type="button" variant="outline" disabled={busy || disabled} onClick={onClick}>
+      {label}
+    </Button>
+  );
+  const link = (label: string, href: string) => (
+    <Button key={label} asChild variant="outline">
+      <Link href={href}>{label}</Link>
+    </Button>
+  );
+
+  const action = (label: string) => {
+    switch (label) {
+      case "Continue":
+        return button(label, () => onContinue({}));
+      case "Choose another model":
+        return (
+          <span key={label} className="flex items-center gap-2">
+            <Input aria-label="Another model" className="w-48" value={model} onChange={(event) => setModel(event.target.value)} />
+            {button(label, () => onContinue({ model: model.trim() }), !model.trim())}
+          </span>
+        );
+      case "Raise limit and continue":
+        return (
+          <span key={label} className="flex flex-wrap items-end gap-2">
+            <Label>
+              Tokens
+              <Input inputMode="numeric" className="mt-1 w-32" value={tokens} onChange={(event) => setTokens(event.target.value)} />
+            </Label>
+            <Label>
+              US$
+              <Input inputMode="decimal" className="mt-1 w-28" value={cost} onChange={(event) => setCost(event.target.value)} />
+            </Label>
+            {button(
+              label,
+              () => onContinue({ token_limit: Number(tokens), cost_limit_microusd: microusd(cost) ?? undefined }),
+              !Number.isSafeInteger(Number(tokens)) || Number(tokens) <= 0 || microusd(cost) === undefined,
+            )}
+          </span>
+        );
+      case "Cancel task":
+        return button(label, onCancel);
+      case "Replace key":
+      case "Create diagnostics file":
+        return link(label, "/settings/");
+      case "Edit command":
+        return link(label, `/project/?id=${encodeURIComponent(task.project_id)}`);
+      default: {
+        const to = { "See output": "#activity", "See checks": "#checks", "Ask for more": "#ask" }[label];
+        return (
+          <Button key={label} asChild variant="outline">
+            <a href={to}>{label}</a>
+          </Button>
+        );
+      }
+    }
+  };
+
+  return (
+    <section className="space-y-2 rounded-lg border bg-card p-4">
+      <p>{why.text}</p>
+      <div className="flex flex-wrap items-end gap-2">{why.actions.map(action)}</div>
+    </section>
+  );
+}
+
+const spent = ({ tokens, cost_microusd }: Used) => {
+  const money =
+    cost_microusd === null ? "Price unknown" : cost_microusd > 0 && cost_microusd < 10_000 ? "under $0.01" : `$${dollars(cost_microusd)}`;
+  return `${tokens >= 1000 ? `${Math.round(tokens / 1000)}k` : tokens} tokens · ${money}`;
 };
 
-export function TaskView({ id, missing }: { id: string; missing: React.ReactNode }) {
-  const router = useRouter();
-  const url = `/api/v1/tasks/${id}`;
-  const [task, setTask] = useState<Task>();
-  const [changes, setChanges] = useState<Change[]>([]);
-  const [connection, setConnection] = useState<Connection>("reconnecting");
-  const [seenAt, setSeenAt] = useState<string>();
-  const [loadError, setLoadError] = useState<ApiFailure>();
-  const [actionError, setActionError] = useState<ApiFailure>();
-  const [confirming, setConfirming] = useState(false);
+export function TaskView({ id }: { id: string }) {
+  const [seen, setSeen] = useState<Seen>();
+  const [activity, setActivity] = useState<Activity>(empty);
+  const [project, setProject] = useState("");
+  const [provider, setProvider] = useState("The provider");
+  const [settings, setSettings] = useState<Settings>();
+  const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
-  const stream = useRef<ReturnType<typeof follow>>(undefined);
-  const retryKey = useRef<string>(undefined);
-  const [decided, setDecided] = useState<string>();
-  const expired = useCallback(() => {
-    setDecided("This request expired. The task failed with reason approval expired.");
-    void stream.current?.refresh();
-  }, []);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const acted = useRef(false);
+  const [asking, setAsking] = useState<Decision>();
+  const [cancelling, setCancelling] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const [decide] = useState(decider);
+  const read = useRef({ running: false, again: false });
 
-  // An action often removes or disables the button that had focus.
-  useEffect(() => {
-    if (busy || !acted.current) return;
-    acted.current = false;
-    if (document.activeElement === document.body) heading.current?.focus();
-  }, [busy]);
-
-  useEffect(() => {
-    const followed = follow(id, {
-      fetchTask: () => api<Task>(url),
-      open: openStream,
-      onTask: (next) => {
-        setTask(next);
-        setSeenAt(new Date().toISOString());
-        setLoadError(undefined);
-      },
-      onChange: (change) => setChanges((all) => (all.some((seen) => seen.seq === change.seq) ? all : [...all, change])),
-      onConnection: setConnection,
-      onError: (error) => setLoadError(asFailure(error)),
-    });
-    stream.current = followed;
-    window.addEventListener("online", followed.reconnect);
-    // An open stream can take minutes to notice; the browser knows now.
-    const offline = () => setConnection("offline");
-    window.addEventListener("offline", offline);
-    return () => {
-      window.removeEventListener("offline", offline);
-      window.removeEventListener("online", followed.reconnect);
-      followed.stop();
-    };
-  }, [id, url]);
-
-  const title = useCallback((element: HTMLHeadingElement | null) => {
-    heading.current = element;
-    takeFocus(element);
-  }, []);
-
-  async function act(run: () => Promise<unknown>) {
-    setBusy(true);
-    acted.current = true;
-    setActionError(undefined);
-    setDecided(undefined);
+  // Read again after events, but never twice at once: a replay sends hundreds.
+  const reload = useCallback(async () => {
+    if (read.current.running) return void (read.current.again = true);
+    read.current.running = true;
     try {
-      await run();
+      do {
+        read.current.again = false;
+        setSeen(await call("get_task", { task_id: id }));
+      } while (read.current.again);
     } catch (error) {
-      setActionError(asFailure(error));
+      if (!(error instanceof EngineError)) throw error;
+      setProblem(error.message);
+    } finally {
+      read.current.running = false;
     }
-    // Success or not, the server's state is what to show next.
-    await stream.current?.refresh();
+  }, [id]);
+
+  useEffect(() => {
+    void Promise.resolve().then(reload);
+    let queue: FollowEvent[] = [];
+    let frame: ReturnType<typeof setTimeout> | undefined;
+    const stop = follow(id, 0, (event) => {
+      if (event.kind === "reload") {
+        queue = [];
+        setActivity(empty);
+        setSeen(event.data);
+        return;
+      }
+      queue.push(event);
+      // One render for all that arrived, not one for each.
+      frame ??= setTimeout(() => {
+        const batch = queue;
+        queue = [];
+        frame = undefined;
+        setActivity((all) => batch.reduce(next, all));
+        if (batch.some((e) => "seq" in e && e.kind !== "agent_text")) void reload();
+      }, 16);
+    });
+    const clock = setInterval(() => setNow(Date.now()), 5000);
+    return () => {
+      clearTimeout(frame);
+      clearInterval(clock);
+      stop();
+    };
+  }, [id, reload]);
+
+  const projectId = seen?.task.project_id;
+  const providerId = seen?.task.provider_id;
+  useEffect(() => {
+    void call("list_projects").then((all) => setProject(all.find((p) => p.id === projectId)?.name ?? ""), () => {});
+    void call("list_providers").then((all) => setProvider(all.find((p) => p.id === providerId)?.name ?? "The provider"), () => {});
+    void call("get_settings").then(setSettings, () => {});
+  }, [projectId, providerId]);
+
+  async function act(work: () => Promise<unknown>) {
+    setBusy(true);
+    setProblem("");
+    try {
+      await work();
+    } catch (error) {
+      if (!(error instanceof EngineError)) throw error;
+      setProblem(error.message);
+    }
+    await reload();
     setBusy(false);
   }
 
-  const cancel = () => {
-    setConfirming(false);
-    void act(() => api(`${url}/cancel`, { method: "POST", body: {} }));
+  const send = (decision: Decision) =>
+    act(async () => {
+      const sent = await decide(seen!.approval!.id, decision);
+      if (sent?.problem) setProblem(sent.problem);
+    });
+
+  const choose = (decision: Decision) => {
+    if (settings && needsNotice(decision, settings.command_notice_seen)) return setAsking(decision);
+    void send(decision);
   };
 
-  const decide = (approvalId: string, decision: "approve" | "reject", reason: string) =>
-    void act(async () => {
-      try {
-        await api(`${url}/approval`, { method: "POST", body: { approval_id: approvalId, decision, reason: reason || undefined } });
-      } catch (error) {
-        const failure = asFailure(error);
-        if (failure.code !== "conflict_approval_not_pending" && failure.code !== "conflict_task_terminal") throw failure;
-        throw new ApiFailure(failure.status, failure.code, "This request expired or changed. Review the current state.", failure.requestId);
-      }
-      setDecided(`${decision === "approve" ? "Approved" : "Rejected"} by you at ${shortTime(new Date().toISOString())}.`);
-    });
+  const accept = async () => {
+    const decision = asking!;
+    setAsking(undefined);
+    await act(async () => setSettings(await call("save_settings", { settings: { ...settings!, command_notice_seen: true } })));
+    await send(decision);
+  };
 
-  const retry = () =>
-    void act(async () => {
-      retryKey.current ??= crypto.randomUUID();
-      const next = await api<{ task_id: string }>(`${url}/retry`, {
-        method: "POST",
-        body: {},
-        headers: { "idempotency-key": retryKey.current },
-      });
-      router.push(`/task/?id=${next.task_id}`);
-    });
-
-  if (loadError?.status === 404) return missing;
-  if (!task) {
-    return loadError ? <ErrorNote error={loadError} title="Couldn't load the task." onRetry={() => stream.current?.reconnect()} /> : <SkeletonRows rows={4} />;
-  }
-
+  if (!seen) return <p role={problem ? "alert" : "status"}>{problem || "Loading…"}</p>;
+  const { task, approval, used } = seen;
   const view = statusOf(task);
-  const cancelling = view.label === "Cancelling";
-  const cancellable = !isTerminal(task.status) && !cancelling;
-  // The decision has its own bar, and two would cover each other.
-  const barred = task.status === "failed" || (cancellable && !task.pending_approval);
+  const over = ["completed", "failed", "cancelled"].includes(task.state);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
-      <Link href="/" className="inline-flex min-h-11 items-center text-sm underline">
+    <div className="mx-auto max-w-4xl space-y-4">
+      <Link href={`/?project=${encodeURIComponent(task.project_id)}`} className="inline-flex min-h-11 items-center text-sm underline">
         Back to tasks
       </Link>
-      <div data-testid="task-header" className="flex flex-wrap items-center gap-3">
-        <h1 ref={title} tabIndex={-1} className="sr-only">
-          Task
-        </h1>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="mr-auto min-w-0 text-2xl font-semibold break-words">{clean(task.title)}</h1>
         <StatusBadge {...view} />
-        {task.result?.truncated ? <StatusBadge label="Truncated" tone="warning" icon="warning" /> : null}
-        <span className="min-w-0 truncate font-mono text-[13px]">{task.task_id.slice(0, 13)}…</span>
-        <CopyButton value={task.task_id} label="Copy ID" />
-        <span className="ml-auto">
-          <ConnectionNote state={connection} seenAt={seenAt} onReconnect={() => stream.current?.reconnect()} />
-        </span>
+        <span className="text-sm tabular-nums text-muted-foreground">{spent(used)}</span>
+        {!over && !task.cancel_requested_at && (
+          <Button type="button" variant="outline" disabled={busy} onClick={() => setCancelling(true)}>
+            Cancel…
+          </Button>
+        )}
       </div>
       <p aria-live="polite" className="sr-only">
-        Task {view.label}
+        {view.label}
       </p>
-
-      {task.retry_of ? (
-        <p className="text-sm">
-          Retry of{" "}
-          <Link href={`/task/?id=${task.retry_of}`} className="font-mono underline">
-            {task.retry_of.slice(0, 13)}…
-          </Link>
+      <p className="max-h-32 overflow-auto text-sm break-words whitespace-pre-wrap">{clean(task.prompt)}</p>
+      {problem && (
+        <p role="alert" className="text-sm text-danger">
+          {problem}
         </p>
-      ) : null}
-      {task.prompt ? (
-        <section>
-          <h2 className="text-lg font-semibold">Prompt</h2>
-          <p data-testid="prompt" tabIndex={0} className="max-h-48 max-w-prose overflow-auto break-words whitespace-pre-wrap">
-            {clean(task.prompt)}
-          </p>
-        </section>
-      ) : null}
-      {task.check ? (
-        <Section title="Check">
-          <pre data-testid="check" tabIndex={0} className="max-h-48 overflow-auto font-mono text-sm break-words whitespace-pre-wrap">
-            {clean(task.check)}
-          </pre>
-          {task.check_output ? (
-            <>
-              <h3 className="mt-3 text-sm font-medium">What it printed</h3>
-              <pre data-testid="check-output" tabIndex={0} className="max-h-48 overflow-auto font-mono text-sm break-words whitespace-pre-wrap">
-                {clean(task.check_output)}
-              </pre>
-            </>
-          ) : null}
-        </Section>
-      ) : null}
+      )}
+      <Stopped
+        key={`${task.state}-${task.token_limit}`}
+        task={task}
+        provider={provider}
+        busy={busy}
+        onContinue={(limits) => void act(() => call("continue_task", { task_id: id, ...limits }))}
+        onCancel={() => setCancelling(true)}
+      />
+      <ActivityView activity={activity} />
+      <ApprovalPanel approval={approval} project={project} now={now} busy={busy} onDecide={choose} />
 
-      {actionError ? <ErrorNote error={actionError} /> : null}
-      {decided && !task.pending_approval ? (
-        <p role="status" className="text-sm font-medium">
-          {decided}
+      <Dialog open={!!asking} onClose={() => setAsking(undefined)} title="Allow commands on your computer?">
+        <p className="mt-2 text-sm">
+          An allowed command runs on your computer with your rights. It can read, change and delete your files and use the network. It is not
+          shut in a box. Allow only what you understand.
         </p>
-      ) : null}
-      {task.pending_approval ? (
-        <ApprovalPanel
-          key={task.pending_approval.approval_id}
-          gate={task.pending_approval}
-          busy={busy}
-          onDecide={(decision, reason) => decide(task.pending_approval!.approval_id, decision, reason)}
-          onExpired={expired}
-        />
-      ) : null}
-      <StatePanel task={task} cancelling={cancelling} />
-
-      <div data-action-bar={barred || undefined} className={`flex flex-wrap gap-2 ${barred ? actionBar : ""}`}>
-        {task.status === "failed" ? (
-          <Button type="button" disabled={busy} onClick={retry}>
-            {busy ? <Spinner /> : null}
-            Retry as new task
-          </Button>
-        ) : null}
-        {cancellable ? (
-          <Button type="button" variant="destructive-outline" disabled={busy} onClick={() => setConfirming(true)}>
-            Cancel task
-          </Button>
-        ) : null}
-      </div>
-
-      <Section title="Timeline">
-        <Timeline changes={changes} ended={isTerminal(task.status)} />
-      </Section>
-      <Section title="Details">
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-          <dt className="text-muted-foreground">Created</dt>
-          <dd>{fullTime(task.created_at)}</dd>
-          <dt className="text-muted-foreground">Started</dt>
-          <dd>{task.started_at ? fullTime(task.started_at) : "Not yet"}</dd>
-          <dt className="text-muted-foreground">Finished</dt>
-          <dd>{task.finished_at ? fullTime(task.finished_at) : "Not yet"}</dd>
-          <dt className="text-muted-foreground">Attempt</dt>
-          <dd className="tabular-nums">{task.attempt}</dd>
-        </dl>
-      </Section>
-
-      <Dialog open={confirming} onClose={() => setConfirming(false)} title="Cancel this task?">
-        <p className="mt-2 text-sm">The agent stops at its next checkpoint. A cancelled task can’t be resumed.</p>
         <div className="mt-6 flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => setConfirming(false)}>
-            Keep running
+          <Button type="button" variant="outline" onClick={() => setAsking(undefined)}>
+            Go back
           </Button>
-          <Button type="button" variant="destructive" onClick={cancel}>
+          <Button type="button" onClick={() => void accept()}>
+            I understand, allow
+          </Button>
+        </div>
+      </Dialog>
+      <Dialog open={cancelling} onClose={() => setCancelling(false)} title="Cancel this task?">
+        <p className="mt-2 text-sm">The work stops. A cancelled task cannot be continued. What it changed so far is kept for you to look at.</p>
+        <div className="mt-6 flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={() => setCancelling(false)}>
+            Keep it
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={() => {
+              setCancelling(false);
+              void act(() => call("cancel_task", { task_id: id }));
+            }}
+          >
             Cancel task
           </Button>
         </div>
       </Dialog>
     </div>
-  );
-}
-
-const STAGES: Record<string, string> = {
-  planning: "The agent is planning.",
-  executing: "The agent is carrying out the plan.",
-  verifying: "The agent is checking the result.",
-};
-
-const VERDICTS: Record<string, string> = { passed: "Checks passed", not_run: "Completed, not checked" };
-
-function StatePanel({ task, cancelling }: { task: Task; cancelling: boolean }) {
-  if (task.status === "completed") {
-    if (!task.result) return <Card asChild><p>Result no longer available.</p></Card>;
-    return (
-      <Card asChild className="space-y-2"><section>
-        <h2 className="text-lg font-semibold">Result</h2>
-        <p className="text-sm font-medium">{VERDICTS[task.result.verification.status] ?? "Checks failed"}</p>
-        {task.result.truncated ? <p className="text-sm text-warning">The result was cut off at the size limit.</p> : null}
-        <AgentText>{task.result.summary}</AgentText>
-      </section></Card>
-    );
-  }
-  const messages: Record<string, string> = {
-    queued: "Waiting for a worker.",
-    running: cancelling ? "Stopping at the next checkpoint." : (STAGES[task.progress?.stage ?? ""] ?? "The agent is working."),
-    blocked: "Blocked. It can return to Queued.",
-    failed: `Failed: ${reasonText(task.terminal_reason)}`,
-    cancelled: task.finished_at ? `Cancelled at ${fullTime(task.finished_at)}.` : "Cancelled.",
-  };
-  return messages[task.status] ? <Card asChild><p>{messages[task.status]}</p></Card> : null;
-}
-
-/** A closed section whose heading opens it. */
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <Card asChild>
-      <Collapsible>
-        <CollapsibleTrigger className="group flex min-h-11 w-full cursor-pointer items-center gap-2 text-left text-lg font-semibold">
-          <ChevronRight aria-hidden="true" className="size-4 group-data-[state=open]:rotate-90" />
-          {title}
-        </CollapsibleTrigger>
-        <CollapsibleContent>{children}</CollapsibleContent>
-      </Collapsible>
-    </Card>
   );
 }
