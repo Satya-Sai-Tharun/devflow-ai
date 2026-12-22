@@ -23,7 +23,7 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 | R11 | Diff review | 5.6 | | Not started |
 | R12 | Apply, keep, discard | 3.6, 5.6 | | Not started |
 | R13 | Follow-up tasks | 4.6, 5.6 | | Not started |
-| R14 | Limits | 2.5, 4.5 | | Not started |
+| R14 | Limits | 2.5, 4.5 | `cost_counts_each_kind_of_token`, `an_unknown_model_has_no_cost` | Partial: prices only; no limit is enforced yet |
 | R15 | Cancel | 3.5, 4.1 | | Not started |
 | R16 | Continue after a crash | 4.1, 4.6 | | Not started |
 | R17 | Command line | 4.8 | | Not started |

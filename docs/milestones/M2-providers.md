@@ -119,14 +119,14 @@ pub async fn with_retry(provider: &dyn Provider, request: &Request, on_text: &mu
 **Interface:** `pub fn cost_microusd(kind: ProviderKind, base_url: &Url, model: &str, usage: &Usage) -> Option<i64>;`
 
 **Tests first**
-- [ ] `cost_counts_each_kind_of_token`: a worked example with cached tokens, checked by hand in a comment.
-- [ ] `an_unknown_model_has_no_cost`; `a_custom_address_has_no_cost`, even when the model's name is known.
-- [ ] `a_local_provider_costs_zero`.
-- [ ] `cost_is_rounded_up`; `large_counts_do_not_overflow`.
-- [ ] `every_entry_has_a_source_and_date`.
+- [x] `cost_counts_each_kind_of_token`: a worked example with cached tokens, checked by hand in a comment.
+- [x] `an_unknown_model_has_no_cost`; `a_custom_address_has_no_cost`, even when the model's name is known.
+- [x] `a_local_provider_costs_zero`.
+- [x] `cost_is_rounded_up`; `large_counts_do_not_overflow`.
+- [x] `every_entry_has_a_source_and_date`.
 
 **Build**
-- [ ] The file holds prices per million tokens, the page they came from and the date. Models match by exact ID or a listed prefix. Take prices from the providers' pages now, not from memory.
+- [x] The file holds prices per million tokens, the page they came from and the date. Models match by exact ID or a listed prefix. Take prices from the providers' pages now, not from memory.
 
 **Check:** compare the cost of one real task with the provider's own usage page and record both.
 

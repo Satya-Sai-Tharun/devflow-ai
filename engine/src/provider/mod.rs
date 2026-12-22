@@ -14,6 +14,7 @@ pub mod fake;
 mod http;
 pub mod openai;
 pub mod presets;
+pub mod prices;
 pub mod retry;
 pub mod sse;
 
