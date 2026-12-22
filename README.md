@@ -13,6 +13,10 @@ cargo install --path cli --locked
 devflow --help
 ```
 
+![A task that asks before it runs a command](docs/images/task.png)
+
+*The window, with sample data.*
+
 ## How it will work
 
 1. **Install** DevFlow on Windows, macOS or Linux. You need [Git](https://git-scm.com). You do not need Docker, a database or an account.
@@ -38,6 +42,8 @@ The [user guide](docs/USER_GUIDE.md) covers each step.
 | Understand the product | [`PRD.md`](PRD.md) |
 | See how it is put together | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
 | Pick up a task | [`PLAN.md`](PLAN.md) and [`docs/milestones/`](docs/milestones/README.md) |
+| Contribute | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
+| See what it is built from | [`THIRD_PARTY_LICENSES`](THIRD_PARTY_LICENSES) |
 | Follow the working rules | [`AGENTS.md`](AGENTS.md), [`CODE_STYLE.md`](CODE_STYLE.md) |
 | Find any other document | [`docs/DOCUMENTATION_INDEX.md`](docs/DOCUMENTATION_INDEX.md) |
 
