@@ -124,3 +124,24 @@ async fn a_resumed_task_finds_its_image_or_runs_setup_again() {
     assert_eq!(log(&third), ["1", "0"]);
     assert!(runtime(&["rmi", &image_of(&first)]));
 }
+
+#[tokio::test]
+#[ignore = "needs Docker"]
+async fn the_project_can_allow_the_network() {
+    let look = "ls /sys/class/net | grep -c eth; true";
+    let script = vec![
+        tools(vec![call("1", "run_command", json!({ "command": look }))]),
+        finish("ok"),
+    ];
+    let w = contained(script, SETUP, None).await;
+    let mut project = w.store.projects().await.unwrap().remove(0);
+    project.container_network = true;
+    w.store.save_project(project).await.unwrap();
+    w.store.add_rule(&w.project.id, look).await.unwrap();
+
+    let task = w.run().await;
+
+    let (output, _) = w.results(1).remove(0);
+    assert!(output.ends_with("\n1\n"), "{output:?}");
+    assert!(runtime(&["rmi", &image_of(&task)]));
+}

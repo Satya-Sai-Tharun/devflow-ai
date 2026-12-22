@@ -29,18 +29,35 @@ export function decider() {
 /** Before the first command ever is allowed, what that means is explained. */
 export const needsNotice = (decision: Decision, seen: boolean) => !seen && decision.startsWith("allow");
 
+/** What an allowed command can do, said before the first one is allowed. */
+export function Notice({ image, network }: { image: string | null; network: boolean }) {
+  return (
+    <p className="mt-2 text-sm">
+      {image === null
+        ? "An allowed command runs on your computer with your rights. It can read, change and delete your files and use the network. It is not shut in a box."
+        : `An allowed command runs in a container. It can change any file in the task’s copy and cannot read your other files. It ${
+            network ? "can" : "cannot"
+          } use the network. A flaw in Docker or Podman could let it out.`}{" "}
+      Allow only what you understand.
+    </p>
+  );
+}
+
 /** The heading, never a button: a key pressed by habit must not allow anything. */
 export const focusHeading = (heading: HTMLElement | null) => heading?.focus();
 
 export function ApprovalPanel({
   approval,
   project,
+  image = null,
   now,
   busy,
   onDecide,
 }: {
   approval: Approval | null;
   project: string;
+  /** The container image its commands run in, if any. */
+  image?: string | null;
   now: number;
   busy: boolean;
   onDecide: (decision: Decision) => void;
@@ -64,7 +81,7 @@ export function ApprovalPanel({
       <p className="text-sm">
         In: the task’s copy of {clean(project)}
         <br />
-        It runs on your computer with your rights.
+        {image === null ? "It runs on your computer with your rights." : `It runs in a container of ${clean(image)}, which sees only the task’s copy.`}
       </p>
       {expired && (
         <p role="alert" className="text-sm font-medium text-warning">

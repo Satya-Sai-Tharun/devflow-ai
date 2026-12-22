@@ -74,6 +74,7 @@ fn project(path: &Path) -> Project {
         model: None,
         setup_command: None,
         container_image: None,
+        container_network: false,
         created_at: 0,
         last_opened_at: 0,
         checks: Vec::new(),
@@ -399,6 +400,7 @@ async fn a_wrong_project_is_refused() {
         Project {
             setup_command: Some(String::new()),
             container_image: None,
+            container_network: false,
             ..project(&repo)
         },
         Project {
@@ -465,6 +467,12 @@ async fn the_image_is_saved_with_the_project() {
     assert_eq!(saved.container_image.as_deref(), Some("node:24"));
     let listed = store.projects().await.unwrap();
     assert_eq!(listed[0].container_image.as_deref(), Some("node:24"));
+    // No network for checks and agent commands, unless the project says so.
+    assert!(!listed[0].container_network);
+    let mut open = saved;
+    open.container_network = true;
+    assert!(store.save_project(open).await.unwrap().container_network);
+    assert!(store.projects().await.unwrap()[0].container_network);
 }
 
 #[tokio::test]

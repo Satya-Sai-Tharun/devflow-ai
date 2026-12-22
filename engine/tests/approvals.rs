@@ -67,6 +67,7 @@ fn project(checks: &[&str]) -> Project {
         model: None,
         setup_command: Some("npm ci".into()),
         container_image: None,
+        container_network: false,
         created_at: 0,
         last_opened_at: 0,
         checks: checks

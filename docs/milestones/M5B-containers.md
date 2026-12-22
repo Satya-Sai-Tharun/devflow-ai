@@ -50,6 +50,8 @@ Done on 2026-12-23, run here with Docker on Windows. The image belongs to the ta
 **Files:** `frontend/components/commands-form.tsx`, `cli/`, `docs/SECURITY.md`, `docs/THREAT_MODEL.md`, `docs/USER_GUIDE.md`, `ci.yml`.
 
 **Tests first**
-- [ ] `the_first_allow_warning_says_whether_commands_are_contained`.
+- [x] `the_first_allow_warning_says_whether_commands_are_contained`.
+
+Done on 2026-12-23. The contained warning is shown once per opened task and is not saved, so it never stands in for the warning about the computer. The command line says where a command will run when it asks; it shows no first-allow warning, as before.
 
 **Finished when:** on a computer with Docker and on one with Podman, a real task builds and tests a project inside, and a command that reads a file of the home folder fails.

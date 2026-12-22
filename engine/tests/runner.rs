@@ -145,6 +145,7 @@ async fn world() -> World {
             model: None,
             setup_command: None,
             container_image: None,
+            container_network: false,
             created_at: 0,
             last_opened_at: 0,
             checks: Vec::new(),

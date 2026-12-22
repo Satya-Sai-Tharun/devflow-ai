@@ -84,8 +84,10 @@ function Settings() {
           saveLabel="Save commands"
           setup={project.setup_command}
           checks={project.checks}
+          image={project.container_image}
+          network={project.container_network}
           provider={providers.find((p) => p.id === project.provider_id) ?? providers[0] ?? { name: "your provider", base_url: "" }}
-          onSave={(setup_command, checks) => void save({ setup_command, checks })}
+          onSave={(setup_command, checks, container) => void save({ setup_command, checks, ...container })}
         />
       </section>
 

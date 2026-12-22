@@ -13,6 +13,7 @@ Use **Security → Report a vulnerability** on the GitHub repository, and do not
 So:
 
 - Use DevFlow on repositories you trust.
+- Or name a container image for the project ([ADR 0024](decisions/0024-commands-in-a-container.md)): every command then runs in a container that sees only the task's copy, without network unless you allow it. Setup has network. It does not protect you from a flaw in Docker or Podman, or from what you run after Apply.
 - Read a command before you allow it, and more carefully before you always allow it.
 - Work in a virtual machine or container when you must work on code you do not trust.
 

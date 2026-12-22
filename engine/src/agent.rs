@@ -201,7 +201,7 @@ impl Agent {
                 runtime: find_runtime().await?,
                 image: image.clone(),
                 task: key.unwrap_or(&job.claim.task.id).into(),
-                network: false,
+                network: job.project.container_network,
             };
             it.remove_leftovers().await?;
             let limit = Duration::from_secs(COMMAND_TIME.into());
@@ -240,7 +240,7 @@ impl Agent {
             Place::Computer => run(command, &job.tree.path, limit, cancel, on_output).await?,
             Place::Container(it) => {
                 let it = Container {
-                    network: first,
+                    network: first || it.network,
                     ..it.clone()
                 };
                 it.set_up(command, &job.tree.path, limit, cancel, on_output)
@@ -873,9 +873,12 @@ impl Agent {
         let mut system = format!("{SYSTEM}\n# Project\n\nOperating system: ");
         match &job.place {
             Place::Computer => system.push_str(std::env::consts::OS),
-            Place::Container(_) => system.push_str(
-                "Linux. Commands run in a container without network, and Git does not work there",
-            ),
+            Place::Container(it) => {
+                system.push_str("Linux, in a container where Git does not work");
+                if !it.network {
+                    system.push_str(". Commands have no network");
+                }
+            }
         }
         system.push('\n');
         if let Some(command) = &job.project.setup_command {

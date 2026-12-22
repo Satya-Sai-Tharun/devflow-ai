@@ -119,6 +119,9 @@ pub struct Commands {
     /// The container image the commands are to run in. An empty one is none.
     #[arg(long, value_name = "IMAGE")]
     pub image: Option<String>,
+    /// Whether checks and the agent's commands may use the network in the container.
+    #[arg(long, value_name = "BOOL")]
+    pub image_network: Option<bool>,
     #[arg(long)]
     pub provider: Option<String>,
     #[arg(long)]

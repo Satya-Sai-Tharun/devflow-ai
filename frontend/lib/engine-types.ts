@@ -82,6 +82,10 @@ path: string, provider_id: string | null, model: string | null, setup_command: s
  */
 container_image: string | null, 
 /**
+ * Whether checks and the agent's commands may use the network in the container.
+ */
+container_network: boolean, 
+/**
  * Set by the store.
  */
 created_at: number, last_opened_at: number, 
@@ -107,6 +111,10 @@ path: string, provider_id: string | null, model: string | null, setup_command: s
  * The container image its commands run in. `None` runs them on this computer.
  */
 container_image: string | null, 
+/**
+ * Whether checks and the agent's commands may use the network in the container.
+ */
+container_network: boolean, 
 /**
  * Set by the store.
  */

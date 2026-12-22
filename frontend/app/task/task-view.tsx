@@ -15,7 +15,7 @@ import { clean } from "../../lib/text";
 import { dollars, microusd } from "../settings/values";
 import { ActionBar, askForMore, discardQuestion, needsWarning } from "./action-bar";
 import { ActivityView, empty, next, type Activity } from "./activity";
-import { ApprovalPanel, decider, needsNotice } from "./approval-panel";
+import { ApprovalPanel, decider, needsNotice, Notice } from "./approval-panel";
 import { Changes, diffVersion, followUpOf } from "./changes";
 import { Checks } from "./checks";
 import { Textarea } from "../../components/ui/textarea";
@@ -128,6 +128,8 @@ export function TaskView({ id }: { id: string }) {
   const [seen, setSeen] = useState<Seen>();
   const [activity, setActivity] = useState<Activity>(empty);
   const [project, setProject] = useState("");
+  const [seenContained, setSeenContained] = useState(false);
+  const [box, setBox] = useState<{ image: string | null; network: boolean }>({ image: null, network: false });
   const [provider, setProvider] = useState("The provider");
   const [settings, setSettings] = useState<Settings>();
   const [problem, setProblem] = useState("");
@@ -187,7 +189,11 @@ export function TaskView({ id }: { id: string }) {
   const projectId = seen?.task.project_id;
   const providerId = seen?.task.provider_id;
   useEffect(() => {
-    void call("list_projects").then((all) => setProject(all.find((p) => p.id === projectId)?.name ?? ""), () => {});
+    void call("list_projects").then((all) => {
+      const found = all.find((p) => p.id === projectId);
+      setProject(found?.name ?? "");
+      setBox({ image: found?.container_image ?? null, network: found?.container_network ?? false });
+    }, () => {});
     void call("list_providers").then((all) => setProvider(all.find((p) => p.id === providerId)?.name ?? "The provider"), () => {});
     void call("get_settings").then(setSettings, () => {});
   }, [projectId, providerId]);
@@ -252,15 +258,19 @@ export function TaskView({ id }: { id: string }) {
       if (sent?.problem) setProblem(sent.problem);
     });
 
+  // Said once for a container and once for the computer: only the second is saved,
+  // so that agreeing to a contained command never skips the other warning.
   const choose = (decision: Decision) => {
-    if (settings && needsNotice(decision, settings.command_notice_seen)) return setAsking(decision);
+    const seenNotice = box.image === null ? settings?.command_notice_seen : seenContained;
+    if (settings && needsNotice(decision, !!seenNotice)) return setAsking(decision);
     void send(decision);
   };
 
   const accept = async () => {
     const decision = asking!;
     setAsking(undefined);
-    await act(async () => setSettings(await call("save_settings", { settings: { ...settings!, command_notice_seen: true } })));
+    if (box.image !== null) setSeenContained(true);
+    else await act(async () => setSettings(await call("save_settings", { settings: { ...settings!, command_notice_seen: true } })));
     await send(decision);
   };
 
@@ -338,7 +348,7 @@ export function TaskView({ id }: { id: string }) {
           <Checks checks={checks} />
         </div>
       )}
-      <ApprovalPanel approval={approval} project={project} now={now} busy={busy} onDecide={choose} />
+      <ApprovalPanel approval={approval} project={project} image={box.image} now={now} busy={busy} onDecide={choose} />
       {next_task ? (
         <p className="text-sm">
           A follow-up continues this task:{" "}
@@ -415,11 +425,8 @@ export function TaskView({ id }: { id: string }) {
         </div>
       </Dialog>
 
-      <Dialog open={!!asking} onClose={() => setAsking(undefined)} title="Allow commands on your computer?">
-        <p className="mt-2 text-sm">
-          An allowed command runs on your computer with your rights. It can read, change and delete your files and use the network. It is not
-          shut in a box. Allow only what you understand.
-        </p>
+      <Dialog open={!!asking} onClose={() => setAsking(undefined)} title={box.image === null ? "Allow commands on your computer?" : "Allow commands in a container?"}>
+        <Notice image={box.image} network={box.network} />
         <div className="mt-6 flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={() => setAsking(undefined)}>
             Go back

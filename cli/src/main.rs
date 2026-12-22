@@ -232,9 +232,14 @@ async fn follow(app: &App, id: &str, yes_to: &[String], out: &Out) -> Result<u8,
                 let decision = if yes_to.iter().any(|y| y.trim() == approval.detail) {
                     Some(Decision::AllowOnce)
                 } else if ask::terminal() {
+                    let project = app.store.project(&task.project_id).await?;
+                    let place = match &project.container_image {
+                        Some(image) => format!("in a container of {image}"),
+                        None => "on your computer with your rights".into(),
+                    };
                     asking.store(true, SeqCst);
                     let answer = ask::line(&format!(
-                        "\nThe agent wants to run:\n  {shown}\n\
+                        "\nThe agent wants to run, {place}:\n  {shown}\n\
                          [y] once, [a] always, [n] no, [s] stop the task:"
                     ));
                     asking.store(false, SeqCst);
@@ -501,6 +506,9 @@ async fn set(app: &App, project: &mut Project, commands: Commands) -> Result<(),
     if let Some(image) = commands.image {
         project.container_image = Some(image);
     }
+    if let Some(network) = commands.image_network {
+        project.container_network = network;
+    }
     if !commands.checks.is_empty() {
         project.checks = commands
             .checks
@@ -558,6 +566,7 @@ async fn add(
         model: None,
         setup_command: info.setup.filter(|_| save),
         container_image: None,
+        container_network: false,
         created_at: 0,
         last_opened_at: 0,
         checks: if save { info.checks } else { Vec::new() },
@@ -596,7 +605,12 @@ async fn project(app: &App, command: ProjectCommand, out: &Out) -> Result<u8, Er
                     out.say(format!("  setup: {setup}"));
                 }
                 if let Some(image) = &p.container_image {
-                    out.say(format!("  image: {image}"));
+                    let network = if p.container_network {
+                        ", with network"
+                    } else {
+                        ""
+                    };
+                    out.say(format!("  image: {image}{network}"));
                 }
                 for check in &p.checks {
                     out.say(format!("  check {}: {}", check.name, check.command));

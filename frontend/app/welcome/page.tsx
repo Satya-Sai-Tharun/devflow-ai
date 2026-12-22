@@ -85,7 +85,7 @@ export default function Welcome() {
             setup={folder.setup}
             checks={folder.checks}
             provider={provider}
-            onSave={async (setup, checks) => {
+            onSave={async (setup, checks, container) => {
               try {
                 await call("add_project", {
                   project: {
@@ -95,7 +95,7 @@ export default function Welcome() {
                     provider_id: provider.id,
                     model: null,
                     setup_command: setup,
-                    container_image: null,
+                    ...container,
                     created_at: 0,
                     last_opened_at: 0,
                     checks,
