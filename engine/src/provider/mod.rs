@@ -13,6 +13,8 @@ pub mod anthropic;
 pub mod fake;
 mod http;
 pub mod openai;
+pub mod presets;
+pub mod retry;
 pub mod sse;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -150,6 +152,21 @@ pub enum ProviderError {
     TooLarge,
     Rejected { message: String },
     BadReply,
+}
+
+/// What a person is told.
+impl std::fmt::Display for ProviderError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Auth => f.write_str("The provider refused the key."),
+            Self::Credit => f.write_str("The provider account has no credit left."),
+            Self::RateLimited { .. } => f.write_str("The provider asks to slow down."),
+            Self::Unavailable => f.write_str("The provider is not answering."),
+            Self::TooLarge => f.write_str("The conversation is too long for this model."),
+            Self::Rejected { message } => write!(f, "The provider refused: {message}"),
+            Self::BadReply => f.write_str("The provider sent a reply that cannot be read."),
+        }
+    }
 }
 
 #[cfg(test)]

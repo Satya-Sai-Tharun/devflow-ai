@@ -12,7 +12,7 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 |---|---|---|---|---|
 | R1 | One-file install | 6.2, 6.3 | | Not started |
 | R2 | Guided first start | 5.2 | | Not started |
-| R3 | Providers | 2.2, 2.3, 2.4 | `the_request_matches_the_documented_format`, `each_status_maps_to_its_error` | Partial: both protocols; only a local Ollama tried by hand |
+| R3 | Providers | 2.2, 2.3, 2.4 | `the_request_matches_the_documented_format`, `each_status_maps_to_its_error`, `each_preset_is_what_it_says`, `waits_follow_the_specified_series` | Partial: both protocols; only a local Ollama tried by hand |
 | R4 | Keys in the keychain only | 1.5 | `a_key_never_prints`, `a_missing_keychain_is_a_clear_error`, `a_key_is_only_given_for_the_address_it_was_saved_for`, `the_real_keychain_round_trips` | Partial: nothing asks for or uses a key yet; the keychain test is not run on Linux |
 | R5 | Open a repository, suggested commands | 3.1, 5.3 | | Not started |
 | R6 | Worktree per task | 3.2 | | Not started |
@@ -38,7 +38,7 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 | S1 | 3.2, 3.6 | | Not started |
 | S2 | 3.3 | | Not started |
 | S3, S4, S5 | 4.3 | | Not started |
-| S6, S7, S8 | 1.4, 1.5, 2.4, 6.5 | `http_is_only_allowed_for_this_computer`, `changing_the_address_removes_the_key`, `deleting_a_provider_deletes_its_key`, `turning_the_key_off_removes_it`, `a_provider_changed_meanwhile_is_a_conflict`, `a_key_never_prints` | Partial: no key is sent yet |
+| S6, S7, S8 | 1.4, 1.5, 2.4, 6.5 | `http_is_only_allowed_for_this_computer`, `changing_the_address_removes_the_key`, `deleting_a_provider_deletes_its_key`, `turning_the_key_off_removes_it`, `a_provider_changed_meanwhile_is_a_conflict`, `a_key_never_prints`, `a_missing_key_is_provider_auth`, `a_local_server_is_asked_directly`, `a_redirect_is_not_followed`, `an_echoed_key_is_not_repeated` | Partial: keys are sent only by the provider code; no task uses it yet |
 | S9 | 3.3, 3.5, 4.5 | | Not started |
 | S10 | 3.5 | | Not started |
 | S11, S12 | 5.1, 5.5 | | Not started |

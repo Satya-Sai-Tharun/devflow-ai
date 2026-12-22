@@ -104,11 +104,11 @@ pub async fn with_retry(provider: &dyn Provider, request: &Request, on_text: &mu
 ```
 
 **Tests first,** with paused Tokio time
-- [ ] `waits_follow_the_specified_series`; `retry_after_is_respected_up_to_60_seconds`.
-- [ ] `auth_and_credit_are_not_retried`; `the_sixth_failure_is_returned`.
-- [ ] `text_from_a_failed_try_is_withdrawn`: `on_restart` is called before new text.
-- [ ] `a_server_without_a_model_list_still_works`: a 404 on the list lets the user type a name.
-- [ ] `a_missing_key_is_provider_auth`, without any request. `build` asks for the key with the provider's address (`KeyStore::get`), so a key saved for another address counts as missing.
+- [x] `waits_follow_the_specified_series`; `retry_after_is_respected_up_to_60_seconds`.
+- [x] `auth_and_credit_are_not_retried`; `the_sixth_failure_is_returned`.
+- [x] `text_from_a_failed_try_is_withdrawn`: `on_restart` is called before new text.
+- [x] `a_server_without_a_model_list_still_works`: a 404 on the list lets the user type a name.
+- [x] `a_missing_key_is_provider_auth`, without any request. `build` asks for the key with the provider's address (`KeyStore::get`), so a key saved for another address counts as missing.
 
 **Check:** by hand, a wrong key gives "refused the key", and an unplugged network gives "not answering".
 

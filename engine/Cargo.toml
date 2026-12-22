@@ -29,7 +29,7 @@ uuid = { version = "1.29.3", features = ["v7"] }
 # Turns the feature on for the tests.
 devflow-engine = { path = ".", features = ["fake-provider"] }
 tempfile = "3"
-tokio = { version = "1.54.2", features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }
+tokio = { version = "1.54.2", features = ["io-util", "macros", "net", "rt-multi-thread", "test-util", "time"] }
 
 [target."cfg(windows)".dependencies]
 keyring-core = "1"

@@ -31,12 +31,21 @@ impl Anthropic {
         format!("{}/{path}", self.base_url.as_str().trim_end_matches('/'))
     }
 
-    /// Sends with the key, and turns a status that is not a success into its error.
-    async fn send(&self, request: RequestBuilder) -> Result<Response, ProviderError> {
+    /// Sends with the key. The response may have any status.
+    async fn answer(&self, request: RequestBuilder) -> Result<Response, ProviderError> {
         let request = request
             .header("x-api-key", http::secret(self.key.expose())?)
             .header("anthropic-version", VERSION);
-        let response = http::send(request).await?;
+        http::send(request).await
+    }
+
+    /// Turns a status that is not a success into its error.
+    async fn send(&self, request: RequestBuilder) -> Result<Response, ProviderError> {
+        let response = self.answer(request).await?;
+        self.checked(response).await
+    }
+
+    async fn checked(&self, response: Response) -> Result<Response, ProviderError> {
         if response.status().is_success() {
             return Ok(response);
         }
@@ -123,7 +132,12 @@ impl Anthropic {
             .client
             .get(self.url("v1/models?limit=1000"))
             .timeout(WHOLE_WAIT);
-        let body = http::json(self.send(get).await?).await?;
+        let response = self.answer(get).await?;
+        // A proxy or compatible server may have no list: the user then types a name.
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(Vec::new());
+        }
+        let body = http::json(self.checked(response).await?).await?;
         let models = body["data"].as_array().ok_or(ProviderError::BadReply)?;
         models
             .iter()

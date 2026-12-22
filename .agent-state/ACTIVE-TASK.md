@@ -1,14 +1,15 @@
 # Active task
 
 ```text
-Task:       M2 2.3, issue #23
-Branch:     feature/23-openai-compatible
-Goal:       the same neutral replies from any OpenAI-compatible server
+Task:       M2 2.4, issue #25
+Branch:     feature/25-presets-retries
+Goal:       set up a provider in one step, retry what waiting can mend
 Done:       code, tests, example, documents
-Evidence:   on Windows: cargo fmt --check, clippy -D warnings, test --workspace; ask example against a local Ollama
-Not tested: OpenAI, Gemini, OpenRouter and LM Studio (fixtures written from documentation, not recorded); real Anthropic
-Blocked by: keys for hosted providers, for the recordings
-Next:       M2 task 2.4
+Evidence:   on Windows: fmt, clippy -D warnings, test --workspace; by hand a wrong key (OpenAI, Gemini, OpenRouter,
+            Anthropic), an unreachable address, and a reply from a local Ollama
+Not tested: an answer from a hosted provider with a real key; a network cable actually pulled
+Blocked by: nothing
+Next:       the owner decides on the merge; then M2 task 2.5
 CI:         by the owner's rule of 2026-12-22, checked once for M2, after its last task
 Open:       before M4: newer Claude models refuse a history that was edited while thinking blocks are kept,
             and compaction (AGENT_RUNTIME.md section 5) edits it
