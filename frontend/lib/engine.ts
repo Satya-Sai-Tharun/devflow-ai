@@ -1,7 +1,7 @@
 // The one way to the engine: commands by name, and the events of a task
 // (docs/API_CONTRACTS.md). The types are made from the engine's own.
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import type * as T from "./engine-types";
 
 /** Input and output of every command. */
@@ -41,6 +41,8 @@ export type Commands = {
 
 /** The system's folder dialog. `null` when it was closed. */
 export const pickFolder = () => open({ directory: true, multiple: false });
+
+export const pickSaveFile = (name: string) => save({ defaultPath: name });
 
 export class EngineError extends Error {
   constructor(
