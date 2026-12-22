@@ -28,6 +28,7 @@ mod agent;
 pub mod error;
 pub mod logging;
 pub mod paths;
+pub mod permission;
 pub mod provider;
 pub mod repo;
 mod runner;
@@ -36,7 +37,7 @@ pub mod store;
 pub mod task;
 pub mod tools;
 
-pub use runner::{Continue, Engine, EngineOptions, ProviderSource, Scope};
+pub use runner::{Continue, Decision, Engine, EngineOptions, ProviderSource, Scope};
 
 /// What the tests need to stand in for the agent.
 #[cfg(feature = "fake-provider")]

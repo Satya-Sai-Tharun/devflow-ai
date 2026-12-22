@@ -3,6 +3,8 @@
 // Each test binary uses a part of this.
 #![allow(dead_code)]
 
+pub mod world;
+
 use std::fs;
 use std::path::Path;
 use std::process::Command;

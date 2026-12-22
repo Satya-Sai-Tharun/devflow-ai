@@ -17,7 +17,7 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 | R5 | Open a repository, suggested commands | 3.1, 5.3 | `suggestions_come_from_the_files`, `a_subfolder_finds_the_top_folder` | Partial: engine only; no interface yet |
 | R6 | Worktree per task | 3.2 | `creating_leaves_the_users_folder_unchanged`, `untracked_files_are_not_copied` | Partial: engine only; no task uses it yet |
 | R7 | File tools and commands | 3.3, 3.4, 3.5 | `edit_needs_exactly_one_match`, `line_endings_and_bom_are_kept`, `ignored_files_are_left_out`, `secret_files_are_left_out`, `timeout_ends_the_whole_tree`, `keys_are_not_in_the_environment` | Partial: engine only; no permission yet |
-| R8 | Command approval | 4.3, 5.5 | | Not started |
+| R8 | Command approval | 4.3, 5.5 | `an_unknown_command_waits_and_does_not_run`, `only_exact_text_is_allowed`, `an_expired_approval_runs_nothing`, `two_deciders_one_winner` | Partial: the engine asks and waits; nothing shows the question yet |
 | R9 | Checks and repair | 4.4 | | Not started |
 | R10 | Live activity | 4.2, 5.5 | `a_scripted_task_edits_a_file_and_completes` | Partial: events are stored; nothing shows them yet |
 | R11 | Diff review | 5.6 | | Not started |

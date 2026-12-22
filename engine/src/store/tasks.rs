@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use sqlx::Row;
 use sqlx::sqlite::{SqliteConnection, SqliteRow};
 
+use super::approvals::supersede;
 use super::events::{Actor, EventKind, Stage, append};
 use super::providers::{conflict, failed, invalid, not_found};
 use super::{Store, new_id, now_ms};
@@ -297,31 +298,49 @@ impl Store {
     ) -> Result<Option<Task>, Error> {
         // One transaction, so that two processes cannot take one task.
         let mut tx = self.begin().await?;
-        let running: i64 = sqlx::query_scalar("SELECT count(*) FROM tasks WHERE state = 'running'")
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(failed)?;
-        if running >= i64::from(most) {
-            return Ok(None);
-        }
-        let next: Option<String> = sqlx::query_scalar(
-            "SELECT id FROM tasks WHERE state = 'queued' AND (?1 IS NULL OR id = ?1)
-             ORDER BY created_at, id LIMIT 1",
+        let running: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM tasks WHERE state = 'running' AND runner_id IS NOT NULL",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(failed)?;
+        // One that an answer set running again, and that no runner holds yet.
+        let waiting: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM tasks
+             WHERE state = 'running' AND runner_id IS NULL AND (?1 IS NULL OR id = ?1)
+             ORDER BY updated_at, id LIMIT 1",
         )
         .bind(only)
         .fetch_optional(&mut *tx)
         .await
         .map_err(failed)?;
-        let Some(id) = next else { return Ok(None) };
-        transition(
-            &mut tx,
-            &id,
-            Holder::Nobody,
-            State::Running,
-            Outcome::None,
-            Actor::System,
-        )
-        .await?;
+        if running >= i64::from(most) {
+            return Ok(None);
+        }
+        let id = match waiting {
+            Some(id) => id,
+            None => {
+                let next: Option<String> = sqlx::query_scalar(
+                    "SELECT id FROM tasks WHERE state = 'queued' AND (?1 IS NULL OR id = ?1)
+                     ORDER BY created_at, id LIMIT 1",
+                )
+                .bind(only)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(failed)?;
+                let Some(id) = next else { return Ok(None) };
+                transition(
+                    &mut tx,
+                    &id,
+                    Holder::Nobody,
+                    State::Running,
+                    Outcome::None,
+                    Actor::System,
+                )
+                .await?;
+                id
+            }
+        };
         sqlx::query("UPDATE tasks SET runner_id = ?, heartbeat_at = ? WHERE id = ?")
             .bind(runner)
             .bind(now_ms())
@@ -421,6 +440,7 @@ impl Store {
         ) {
             return Err(conflict("The task has already ended."));
         }
+        supersede(&mut tx, id).await?;
         let task = if task.runner_id.is_none() {
             transition(
                 &mut tx,
