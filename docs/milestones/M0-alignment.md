@@ -37,7 +37,7 @@ Done on 2026-12-22. Eleven branches held work on 0.2.0 that was not in `dev`. Th
 - [x] Keep the existing jobs. Limit `backend`, `cli`, `agent` and `web` to changes in `backend/`, `cli/`, `agent/`, `frontend/`, `compose.yaml`, `docs/openapi.json` (the web type check reads it) or the workflow file. Do it with a first job that lists changed files, so that a skipped job still reports success to branch protection.
 - [x] Add job `engine`. Until `engine/Cargo.toml` exists it only loads the schema: `sqlite3 -bail :memory: ".read engine/migrations/0001_initial.sql"`, on Ubuntu. Task 1.1 adds the Rust checks on Ubuntu, Windows and macOS.
 - [x] Add the secret scan and `cargo audit` from branch 16, for every lockfile.
-- [ ] The owner adds `engine` to the required checks.
+- [ ] The owner adds `engine (ubuntu-latest)`, `engine (windows-latest)` and `engine (macos-latest)` to the required checks.
 
 **Check:** a pull request that changes only a Markdown file is green and does not start PostgreSQL. A deliberately broken schema turns `engine` red; undo it.
 
