@@ -7,7 +7,7 @@
 | Released | 0.2.0, tag `v0.2.0`: server, web app, CLI, Python worker. Frozen |
 | New product | Designed in the documents. New code: `engine/` with the lifecycle rules, error type, data folder, database opening, storage of tasks, events, providers, projects, command rules and settings, key storage, log files, the provider interface, a fake provider the Anthropic provider and the OpenAI-compatible provider, provider presets, retries and prices, Git, the reading of a folder, task worktrees, the path guard, file tools, search, commands, diff and apply, the task runner and the agent loop |
 | Schema | Created and migrated by the engine; constraints covered by Rust tests |
-| Milestone | M0 to M3 tasks merged into `dev`; the M3 CI run passed on Ubuntu, Windows and macOS on the pull request that fixed it (run 51082676346). M4 in progress: 4.1 to 4.5 merged, 4.6 next to merge. Recordings for four servers are missing from 2.3 (issue #23). Full CI is checked once per milestone (`AGENTS.md`, GitHub workflow). From M0 the owner still has to require the `engine` checks once they reach `main` |
+| Milestone | M0 to M3 tasks merged into `dev`; the M3 CI run passed on Ubuntu, Windows and macOS on the pull request that fixed it (run 51082676346). M4 in progress: 4.1 to 4.6 merged, 4.7 next to merge. Recordings for four servers are missing from 2.3 (issue #23). Full CI is checked once per milestone (`AGENTS.md`, GitHub workflow). From M0 the owner still has to require the `engine` checks once they reach `main` |
 | Unmerged branches | None here. The owner keeps the nine closed ones from 0.2.0, listed in [M0](../docs/milestones/M0-alignment.md) task 0.2 |
 | Signing, installers, updates | None |
 

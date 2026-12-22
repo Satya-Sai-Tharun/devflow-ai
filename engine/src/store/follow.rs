@@ -143,8 +143,8 @@ async fn continue_conversation(
     prompt: &str,
 ) -> Result<(), Error> {
     sqlx::query(
-        "INSERT INTO messages (task_id, seq, role, content, compacted, at)
-         SELECT ?2, seq, role, content, compacted, at FROM messages WHERE task_id = ?1",
+        "INSERT INTO messages (task_id, seq, role, content, sent_as, compacted, at)
+         SELECT ?2, seq, role, content, sent_as, compacted, at FROM messages WHERE task_id = ?1",
     )
     .bind(parent)
     .bind(task)

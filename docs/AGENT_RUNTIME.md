@@ -133,7 +133,9 @@ The instructions are versioned text. A change to them needs an evaluation run be
 Before each call the engine estimates the size as the last reported input plus 1 token per 3 characters added since. Above 75 % of the model's context window it compacts:
 
 1. Tool outputs older than the last 10 messages become `[output removed; run the tool again if needed]`.
-2. If that is not enough, the model summarises everything except the first prompt and the last 10 messages: goal, decisions, files changed, what failed, what is left. The replaced messages are marked `compacted`.
+2. If that is not enough, the model summarises everything except the first prompt and the last 10 messages: goal, decisions, files changed, what failed, what is left. The replaced messages are marked `compacted`; the summary is sent with the first prompt.
+
+The messages stay as they were for the user: what is sent instead is kept beside them. A history that was edited is sent without what any model thought, which newer models accept only with the history it was thought in. When the provider says a request is too large, the engine compacts and tries once more.
 
 A tool call and its result are never separated. When the window is unknown, 128,000 tokens is assumed for hosted providers and 32,000 for local ones, and the user can change it.
 

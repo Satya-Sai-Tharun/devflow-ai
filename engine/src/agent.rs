@@ -9,13 +9,16 @@ use std::time::{Duration, Instant};
 use url::Url;
 
 use crate::checks::{Round, run_checks};
+use crate::compact;
 use crate::die::die;
 use crate::error::{Error, ErrorCode};
 use crate::limits;
 use crate::paths::DataDir;
 use crate::permission::{Permission, check_command};
 use crate::provider::retry::with_retry;
-use crate::provider::{Block, BoxFuture, Provider, ProviderError, Reply, Request, Role, Stop};
+use crate::provider::{
+    Block, BoxFuture, Message, Provider, ProviderError, Reply, Request, Role, Stop,
+};
 use crate::provider::{Usage, prices};
 use crate::repo::changes;
 use crate::repo::worktree::{self, Worktree};
@@ -39,6 +42,10 @@ const COMMAND_CHARS: usize = 30_000;
 /// The third round that does not pass ends the task.
 const CHECK_ROUNDS: u32 = 3;
 const RESULT_CHARS: usize = 100_000;
+/// Below this many tokens no window is small enough to matter.
+const MOST_ASSUMED_FREE: u32 = 6_000;
+const MODELS_WAIT: Duration = Duration::from_secs(10);
+const SUMMARY_TOKENS: u32 = 4_000;
 const INSTRUCTIONS_BYTES: u64 = 32 * 1024;
 
 pub(crate) struct Agent {
@@ -204,6 +211,8 @@ impl Agent {
             Err(e) => return Err(e),
         };
         let system = self.system(job)?;
+        let mut window = None;
+        let mut too_large = false;
 
         let mut bad = 0;
         loop {
@@ -225,14 +234,34 @@ impl Agent {
                 self.store.set_summary(claim, &why).await?;
                 return Ok(Ending::Blocked(BlockReason::BudgetReached));
             }
+            let mut messages: Vec<Message> = conversation.into_iter().map(|(_, m)| m).collect();
+            // Only once it could be too much for the smallest window is the
+            // provider asked for the real one.
+            let size = self.size(&task.id, &system, &messages).await?;
+            if size > u64::from(MOST_ASSUMED_FREE) {
+                let limit = match window {
+                    Some(limit) => limit,
+                    None => *window.insert(self.window(&*provider, &saved, &task.model).await),
+                };
+                if size > u64::from(limit) / 4 * 3
+                    && self
+                        .compact(job, &*provider, &saved, &system, limit)
+                        .await?
+                {
+                    messages = self.messages(&task.id).await?;
+                }
+            }
             let request = Request {
                 model: task.model.clone(),
                 system: system.clone(),
-                messages: conversation.into_iter().map(|(_, m)| m).collect(),
+                messages,
                 tools: specs(),
                 max_output_tokens: MAX_OUTPUT_TOKENS,
             };
-            let error = match self.ask(claim, &*provider, &saved, &request).await? {
+            let error = match self
+                .ask(claim, &*provider, &saved, "work", &request)
+                .await?
+            {
                 None => return Ok(Ending::Cancelled),
                 Some(Ok(reply)) if usable(&reply) => {
                     bad = 0;
@@ -244,6 +273,20 @@ impl Agent {
                 Some(Ok(_)) => ProviderError::BadReply,
                 Some(Err(error)) => error,
             };
+            // Once: what cannot be made to fit would otherwise be tried for ever.
+            if error == ProviderError::TooLarge && !too_large {
+                too_large = true;
+                let limit = match window {
+                    Some(limit) => limit,
+                    None => *window.insert(self.window(&*provider, &saved, &task.model).await),
+                };
+                if self
+                    .compact(job, &*provider, &saved, &system, limit)
+                    .await?
+                {
+                    continue;
+                }
+            }
             let blocked = match &error {
                 ProviderError::BadReply => {
                     bad += 1;
@@ -269,11 +312,120 @@ impl Agent {
     }
 
     /// One call of the model, recorded. `None` when the task was cancelled.
+    async fn messages(&self, task: &str) -> Result<Vec<Message>, Error> {
+        let conversation = self.store.conversation(task).await?;
+        Ok(conversation.into_iter().map(|(_, m)| m).collect())
+    }
+
+    /// What the next request holds: what the model last reported, and what was
+    /// added since. Without a report, all of it is counted.
+    async fn size(&self, task: &str, system: &str, messages: &[Message]) -> Result<u64, Error> {
+        let reported = self.store.last_input(task).await?;
+        let added = messages
+            .iter()
+            .rposition(|m| m.role == Role::Assistant)
+            .filter(|_| reported > 0);
+        Ok(match added {
+            Some(from) => reported + compact::tokens(&messages[from..]),
+            None => system.len() as u64 / 3 + compact::tokens(messages),
+        })
+    }
+
+    async fn window(&self, provider: &dyn Provider, saved: &Saved, model: &str) -> u32 {
+        let listed = tokio::time::timeout(MODELS_WAIT, provider.models()).await;
+        listed
+            .ok()
+            .and_then(Result::ok)
+            .and_then(|models| models.into_iter().find(|m| m.id == model))
+            .and_then(|m| m.context_window)
+            .unwrap_or_else(|| compact::assumed_window(&saved.base_url))
+    }
+
+    /// Makes the conversation smaller. `false` when there was nothing to remove.
+    async fn compact(
+        &self,
+        job: &mut Job<'_>,
+        provider: &dyn Provider,
+        saved: &Saved,
+        system: &str,
+        window: u32,
+    ) -> Result<bool, Error> {
+        let claim = job.claim;
+        let conversation = self.store.conversation(&claim.task.id).await?;
+        let (seqs, messages): (Vec<i64>, Vec<Message>) = conversation.into_iter().unzip();
+        let border = compact::border(&messages);
+        if messages.is_empty() {
+            return Ok(false);
+        }
+        let edited: Vec<Message> = messages
+            .iter()
+            .enumerate()
+            .map(|(n, m)| Message {
+                role: m.role,
+                content: compact::trimmed(m, n < border),
+            })
+            .collect();
+        let outputs = messages[..border].iter().zip(&edited).any(|(was, is)| {
+            compact::tokens(std::slice::from_ref(was)) > compact::tokens(std::slice::from_ref(is))
+        });
+        let size = system.len() as u64 / 3 + compact::tokens(&edited);
+        let mut summary = None;
+        if border > 1 && size > u64::from(window) / 4 * 3 {
+            let text =
+                compact::transcript(&messages[0], &messages[1..border], window as usize * 3 / 2);
+            let request = Request {
+                model: claim.task.model.clone(),
+                system: compact::SUMMARIZE.into(),
+                messages: vec![Message {
+                    role: Role::User,
+                    content: vec![Block::Text { text }],
+                }],
+                tools: Vec::new(),
+                max_output_tokens: SUMMARY_TOKENS,
+            };
+            // A summary that cannot be had is done without: the call that
+            // follows says what is wrong with the provider.
+            if let Some(Ok(reply)) = self
+                .ask(claim, provider, saved, "compact", &request)
+                .await?
+            {
+                let said: String = reply
+                    .content
+                    .iter()
+                    .filter_map(|block| match block {
+                        Block::Text { text } => Some(text.as_str()),
+                        _ => None,
+                    })
+                    .collect();
+                summary = Some(said).filter(|s| !s.trim().is_empty());
+            }
+        }
+        if !outputs && summary.is_none() {
+            return Ok(false);
+        }
+        let mut sent = Vec::new();
+        let mut dropped = Vec::new();
+        for (n, (seq, message)) in seqs.into_iter().zip(edited).enumerate() {
+            match &summary {
+                Some(summary) if n == 0 => {
+                    sent.push((seq, compact::with_summary(&message, summary)));
+                }
+                Some(_) if n < border => dropped.push(seq),
+                _ => sent.push((seq, message.content)),
+            }
+        }
+        self.store.compact(claim, &sent, &dropped).await?;
+        // What the model was shown of a file may be gone, so it has to look again.
+        job.ws.seen.clear();
+        Ok(true)
+    }
+
     async fn ask(
         &self,
         claim: &Claim,
         provider: &dyn Provider,
         saved: &Saved,
+        purpose: &str,
         request: &Request,
     ) -> Result<Option<Result<Reply, ProviderError>>, Error> {
         let started = Instant::now();
@@ -294,6 +446,7 @@ impl Agent {
             .record_model_call(
                 claim,
                 ModelCall {
+                    purpose,
                     provider_name: &saved.name,
                     model: &request.model,
                     usage,

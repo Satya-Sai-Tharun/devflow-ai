@@ -43,7 +43,7 @@ erDiagram
 | `command_rules` | Commands the user always allows | Exact text |
 | `tasks` | State, prompt, worktree, limits, claim | |
 | `task_events` | The timeline | Append-only; also the audit record |
-| `messages` | The conversation, provider-neutral | `compacted` rows are shown but not sent |
+| `messages` | The conversation, provider-neutral | `compacted` rows are shown but not sent; `sent_as` holds what is sent in place of a row's content |
 | `tool_calls` | Each call, its arguments, status and output | `unknown` means the app stopped while it ran |
 | `approvals` | Each question and its answer | One open per task, decided once |
 | `model_calls` | Tokens, cost, duration | `cost_microusd` is `NULL` when unknown |
