@@ -14,7 +14,7 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 | R2 | Guided first start | 5.2 | | Not started |
 | R3 | Providers | 2.2, 2.3, 2.4 | `the_request_matches_the_documented_format`, `each_status_maps_to_its_error`, `each_preset_is_what_it_says`, `waits_follow_the_specified_series` | Partial: both protocols; only a local Ollama tried by hand |
 | R4 | Keys in the keychain only | 1.5 | `a_key_never_prints`, `a_missing_keychain_is_a_clear_error`, `a_key_is_only_given_for_the_address_it_was_saved_for`, `the_real_keychain_round_trips` | Partial: nothing asks for or uses a key yet; the keychain test is not run on Linux |
-| R5 | Open a repository, suggested commands | 3.1, 5.3 | | Not started |
+| R5 | Open a repository, suggested commands | 3.1, 5.3 | `suggestions_come_from_the_files`, `a_subfolder_finds_the_top_folder` | Partial: engine only; no interface yet |
 | R6 | Worktree per task | 3.2 | | Not started |
 | R7 | File tools and commands | 3.3, 3.4, 3.5 | | Not started |
 | R8 | Command approval | 4.3, 5.5 | | Not started |
@@ -42,7 +42,7 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 | S9 | 3.3, 3.5, 4.5 | | Not started |
 | S10 | 3.5 | | Not started |
 | S11, S12 | 5.1, 5.5 | | Not started |
-| S13 | 3.1 | | Not started |
+| S13 | 3.1 | `hooks_and_external_programs_do_not_run`, `a_diff_runs_no_external_program` | Done for hooks, external diff and text conversion; content filters are unresolved (M3 3.1) |
 | S14 | 6.3 | | Not started |
 | S15 | 4.4 | | Not started |
 | S16 | 0.3 | CI job `security`: `cargo audit` and `npm audit`. The Python lockfile is not audited | Partial: of the new code only the engine's `Cargo.lock` exists. The failure rule is in [`TESTING.md`](TESTING.md#security-scans) |

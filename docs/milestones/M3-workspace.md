@@ -24,11 +24,11 @@ pub async fn inspect(path: &Path) -> Result<FolderInfo, Error>;
 ```
 
 **Tests first**
-- [ ] `a_subfolder_finds_the_top_folder`; `a_plain_folder_is_not_a_repository`; `a_repository_without_commits_is_reported`; `a_detached_head_has_no_branch`.
-- [ ] `git_missing_is_its_own_error`: with an empty `PATH`.
-- [ ] `hooks_and_external_programs_do_not_run`: a repository with a `post-checkout` hook, `core.fsmonitor` and `diff.external` that each write a marker file; no marker appears (S13).
-- [ ] `git_variables_of_the_caller_are_ignored`: `GIT_DIR` and `GIT_INDEX_FILE` pointing elsewhere change nothing.
-- [ ] `suggestions_come_from_the_files`, one case for each row below, and one with two of them.
+- [x] `a_subfolder_finds_the_top_folder`; `a_plain_folder_is_not_a_repository`; `a_repository_without_commits_is_reported`; `a_detached_head_has_no_branch`.
+- [x] `git_missing_is_its_own_error`: with an empty `PATH`.
+- [x] `hooks_and_external_programs_do_not_run`: a repository with a `post-checkout` hook, `core.fsmonitor` and `diff.external` that each write a marker file; no marker appears (S13).
+- [x] `git_variables_of_the_caller_are_ignored`: `GIT_DIR` and `GIT_INDEX_FILE` pointing elsewhere change nothing.
+- [x] `suggestions_come_from_the_files`, one case for each row below, and one with two of them.
 
 | File | Setup | Checks |
 |---|---|---|
@@ -38,8 +38,12 @@ pub async fn inspect(path: &Path) -> Result<FolderInfo, Error>;
 | `go.mod` | none | `go vet ./...`, `go test ./...` |
 
 **Build**
-- [ ] Always pass `-c core.hooksPath=<empty folder>`, `-c core.fsmonitor=false`, `-c core.quotePath=false`, `-c core.longpaths=true` and `-c commit.gpgSign=false`; `--no-ext-diff --no-textconv` for diffs; `-z` where names are printed. Set `GIT_TERMINAL_PROMPT=0` and `LC_ALL=C`. Limit 2 minutes.
-- [ ] Suggestions only read files. They never run anything.
+- [x] Always pass `-c core.hooksPath=<empty folder>`, `-c core.fsmonitor=false`, `-c core.quotePath=false`, `-c core.longpaths=true` and `-c commit.gpgSign=false`; `--no-ext-diff --no-textconv` for diffs; `-z` where names are printed. Set `GIT_TERMINAL_PROMPT=0` and `LC_ALL=C`. Limit 2 minutes.
+- [x] Suggestions only read files. They never run anything.
+
+A folder with files of two kinds gets the setup commands of both, joined with `&&`, and the checks of both. A suggested check has the command as its name and a limit of 600 s.
+
+**Unresolved:** `git status` runs a `filter.*.clean` program named in the repository's `.git/config`. S13 does not cover filters; turning them off would affect Git LFS.
 
 **Check:** `cargo test -p devflow-engine --test inspect`.
 
