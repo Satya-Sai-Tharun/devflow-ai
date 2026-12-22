@@ -37,11 +37,15 @@ Done on 2026-12-23 in `engine/src/tools/container.rs`, run here with Docker on W
 **Files:** `engine/src/runner.rs`, `engine/src/agent.rs`, `engine/src/checks.rs`.
 
 **Tests first**
-- [ ] `setup_has_network_and_later_commands_do_not`.
-- [ ] `what_setup_installed_is_there_for_a_check`.
-- [ ] `the_task_image_is_removed_with_the_task`; `a_resumed_task_finds_its_image_or_runs_setup_again`.
+- [x] `setup_has_network_and_later_commands_do_not`.
+- [x] `what_setup_installed_is_there_for_a_check`.
+- [x] `the_task_image_is_removed_with_the_task`; `a_resumed_task_finds_its_image_or_runs_setup_again` (again without the network: the agent has worked on the files by then).
+
+Done on 2026-12-23, run here with Docker on Windows. The image belongs to the task's copy, so a follow-up uses it too. Images of a deleted project, of a project whose image was cleared, and of tasks removed by age are not removed yet.
 
 ## 5B.4 Window, command line and documents
+
+**Also:** the project setting that lets checks and agent commands use the network (point 5 of the record).
 
 **Files:** `frontend/components/commands-form.tsx`, `cli/`, `docs/SECURITY.md`, `docs/THREAT_MODEL.md`, `docs/USER_GUIDE.md`, `ci.yml`.
 

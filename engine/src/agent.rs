@@ -32,6 +32,7 @@ use crate::store::providers::Provider as Saved;
 use crate::store::{EventKind, Stage, Store};
 use crate::task::{BlockReason, TerminalReason};
 use crate::tools::command::{run, shorten};
+use crate::tools::container::{Container, Place, find_runtime};
 use crate::tools::{ToolCall, ToolError, ToolOutput, Workspace, files, search, specs};
 
 const SYSTEM: &str = include_str!("../prompts/system.md");
@@ -107,6 +108,7 @@ struct Job<'a> {
     project: Project,
     tree: Worktree,
     ws: Workspace,
+    place: Place,
 }
 
 impl Work for Agent {
@@ -133,21 +135,30 @@ impl Agent {
             project,
             tree,
             ws,
+            place: Place::Computer,
         };
-
-        // Never on this computer in its place (ADR 0024). Goes with task 5B.2.
-        if job.project.container_image.is_some() {
-            let summary = "This project runs its commands in a container, which is not built yet. \
-                           Clear its image to run them on this computer.";
-            store.set_summary(claim, summary).await?;
-            return Ok(Ending::Blocked(BlockReason::SetupFailed));
+        if let Some(ending) = self.find_place(&mut job).await? {
+            return Ok(ending);
         }
 
-        // Setup is done once the conversation has begun.
-        if store.conversation(&task.id).await?.is_empty() {
-            if let Some(ending) = self.set_up(&job).await? {
-                return Ok(ending);
-            }
+        // Setup is done once the conversation has begun. In a container it is done
+        // again when its image is gone.
+        let fresh = store.conversation(&task.id).await?.is_empty();
+        let lost = match &job.place {
+            Place::Container(it) => job.project.setup_command.is_some() && !it.is_set_up().await,
+            Place::Computer => false,
+        };
+        if (fresh || lost)
+            && let Some(ending) = self.set_up(&mut job, fresh).await?
+        {
+            return Ok(ending);
+        }
+        if let Place::Container(it) = &mut job.place
+            && it.is_set_up().await
+        {
+            it.image = it.tag();
+        }
+        if fresh {
             let prompt = Block::Text {
                 text: task.prompt.clone(),
             };
@@ -178,18 +189,64 @@ impl Agent {
         Ok(Some(tree))
     }
 
-    async fn set_up(&self, job: &Job<'_>) -> Result<Option<Ending>, Error> {
+    /// Readies the container, for a project that has an image. Never this
+    /// computer in its place (ADR 0024).
+    async fn find_place(&self, job: &mut Job<'_>) -> Result<Option<Ending>, Error> {
+        let Some(image) = &job.project.container_image else {
+            return Ok(None);
+        };
+        let key = job.tree.path.file_name().and_then(|name| name.to_str());
+        let ready = async {
+            let it = Container {
+                runtime: find_runtime().await?,
+                image: image.clone(),
+                task: key.unwrap_or(&job.claim.task.id).into(),
+                network: false,
+            };
+            it.remove_leftovers().await?;
+            let limit = Duration::from_secs(COMMAND_TIME.into());
+            let here = it.fetch(limit, &job.claim.cancel).await?;
+            Ok::<_, Error>((it, here))
+        };
+        match ready.await {
+            Ok((it, true)) => {
+                job.place = Place::Container(it);
+                Ok(None)
+            }
+            Ok((_, false)) if job.claim.cancel.is_cancelled() => Ok(Some(Ending::Cancelled)),
+            Ok((_, false)) => {
+                self.no_place(job, "Fetching the container image took too long.")
+                    .await
+            }
+            Err(e) => self.no_place(job, &e.message).await,
+        }
+    }
+
+    async fn no_place(&self, job: &Job<'_>, why: &str) -> Result<Option<Ending>, Error> {
+        self.store.set_summary(job.claim, why).await?;
+        Ok(Some(Ending::Blocked(BlockReason::SetupFailed)))
+    }
+
+    /// `first`: the agent has not worked on the files yet, so the setup command
+    /// may have the network in a container.
+    async fn set_up(&self, job: &mut Job<'_>, first: bool) -> Result<Option<Ending>, Error> {
         let Some(command) = &job.project.setup_command else {
             return Ok(None);
         };
-        let result = run(
-            command,
-            &job.tree.path,
-            Duration::from_secs(COMMAND_TIME.into()),
-            &job.claim.cancel,
-            &mut crate::wire::output(&self.live, &job.claim.task.id),
-        )
-        .await?;
+        let limit = Duration::from_secs(COMMAND_TIME.into());
+        let cancel = &job.claim.cancel;
+        let on_output = &mut crate::wire::output(&self.live, &job.claim.task.id);
+        let result = match &job.place {
+            Place::Computer => run(command, &job.tree.path, limit, cancel, on_output).await?,
+            Place::Container(it) => {
+                let it = Container {
+                    network: first,
+                    ..it.clone()
+                };
+                it.set_up(command, &job.tree.path, limit, cancel, on_output)
+                    .await?
+            }
+        };
         if job.claim.cancel.is_cancelled() {
             return Ok(Some(Ending::Cancelled));
         }
@@ -700,14 +757,16 @@ impl Agent {
     ) -> Result<(&'static str, String, Option<i32>), Error> {
         let command = command.trim();
         let limit = timeout_s.unwrap_or(COMMAND_TIME).clamp(1, COMMAND_TIME);
-        let result = run(
-            command,
-            &job.tree.path,
-            Duration::from_secs(limit.into()),
-            &job.claim.cancel,
-            &mut crate::wire::output(&self.live, &job.claim.task.id),
-        )
-        .await;
+        let result = job
+            .place
+            .run(
+                command,
+                &job.tree.path,
+                Duration::from_secs(limit.into()),
+                &job.claim.cancel,
+                &mut crate::wire::output(&self.live, &job.claim.task.id),
+            )
+            .await;
         let result = match result {
             Ok(result) => result,
             Err(e) if e.code == ErrorCode::InvalidInput => {
@@ -746,8 +805,15 @@ impl Agent {
         let mut summary = summary.to_owned();
         if !checks.is_empty() {
             self.store.set_stage(claim, Stage::Checking).await?;
-            let Some(round) =
-                run_checks(&self.store, claim, &job.tree, &checks, &self.live).await?
+            let Some(round) = run_checks(
+                &self.store,
+                claim,
+                &job.tree,
+                &job.place,
+                &checks,
+                &self.live,
+            )
+            .await?
             else {
                 return Ok(Completion::Ended(Ending::Cancelled));
             };
@@ -805,7 +871,12 @@ impl Agent {
     /// The instructions, and what is known of the project.
     fn system(&self, job: &Job<'_>) -> Result<String, Error> {
         let mut system = format!("{SYSTEM}\n# Project\n\nOperating system: ");
-        system.push_str(std::env::consts::OS);
+        match &job.place {
+            Place::Computer => system.push_str(std::env::consts::OS),
+            Place::Container(_) => system.push_str(
+                "Linux. Commands run in a container without network, and Git does not work there",
+            ),
+        }
         system.push('\n');
         if let Some(command) = &job.project.setup_command {
             system.push_str(&format!("Setup command: {command}\n"));

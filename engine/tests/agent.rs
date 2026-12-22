@@ -304,7 +304,8 @@ async fn an_image_never_falls_back_to_this_computer() {
     )
     .await;
     let mut project = w.project.clone();
-    project.container_image = Some("node:24".into());
+    // Whether or not a runtime is here, there is no such image.
+    project.container_image = Some("devflow-no-such-image:none".into());
     w.store.save_project(project).await.unwrap();
 
     let task = w.run().await;
