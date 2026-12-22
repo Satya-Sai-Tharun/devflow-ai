@@ -49,7 +49,7 @@ jobs:
         run: cargo test -p devflow-engine --locked --test secrets -- --include-ignored
       # Only the Linux runner has a container runtime for Linux images.
       - if: runner.os == 'Linux'
-        run: cargo test -p devflow-engine --locked --test container -- --include-ignored
+        run: cargo test -p devflow-engine --locked --test container --test agent_container -- --include-ignored
 
   security:
     runs-on: ubuntu-latest

@@ -33,7 +33,7 @@ From the repository root, once M1 has created the workspace:
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo test -p devflow-engine --test container -- --include-ignored  # needs Docker or Podman
+cargo test -p devflow-engine --test container --test agent_container -- --include-ignored  # needs Docker
 npm --prefix frontend run lint
 npm --prefix frontend test
 npm --prefix frontend run e2e -- --trace off

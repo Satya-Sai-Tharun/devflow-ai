@@ -10,7 +10,8 @@ use crate::repo::worktree::Worktree;
 use crate::runner::Claim;
 use crate::store::projects::Check;
 use crate::store::{CheckRun, Store};
-use crate::tools::command::{End, run};
+use crate::tools::command::End;
+use crate::tools::container::Place;
 
 pub(crate) struct Round {
     pub runs: Vec<CheckRun>,
@@ -30,6 +31,7 @@ pub(crate) async fn run_checks(
     store: &Store,
     claim: &Claim,
     tree: &Worktree,
+    place: &Place,
     checks: &[Check],
     live: &tokio::sync::broadcast::Sender<(String, crate::wire::Live)>,
 ) -> Result<Option<Round>, Error> {
@@ -43,14 +45,15 @@ pub(crate) async fn run_checks(
         }
         store.start_check(claim, &id).await?;
         let limit = Duration::from_secs(check.timeout_s.into());
-        let result = run(
-            &check.command,
-            &tree.path,
-            limit,
-            &claim.cancel,
-            &mut crate::wire::output(live, &claim.task.id),
-        )
-        .await;
+        let result = place
+            .run(
+                &check.command,
+                &tree.path,
+                limit,
+                &claim.cancel,
+                &mut crate::wire::output(live, &claim.task.id),
+            )
+            .await;
         die("checking");
         let mut done = CheckRun {
             id,
