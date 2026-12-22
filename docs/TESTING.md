@@ -45,4 +45,4 @@ The `security` CI job runs gitleaks over the whole history, `cargo audit` on eve
 
 ## A change is ready when
 
-The commands above succeed locally and in CI, the behaviour matches the documents or the documents changed with it, and the pull request states what was not tested.
+The commands above succeed locally (CI is checked once per milestone, see [`AGENTS.md`](../AGENTS.md#github-workflow)), the behaviour matches the documents or the documents changed with it, and the pull request states what was not tested.

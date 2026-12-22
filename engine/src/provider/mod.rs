@@ -11,6 +11,8 @@ use url::Url;
 pub mod anthropic;
 #[cfg(feature = "fake-provider")]
 pub mod fake;
+mod http;
+pub mod openai;
 pub mod sse;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;

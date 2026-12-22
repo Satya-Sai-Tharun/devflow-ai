@@ -1,0 +1,8 @@
+: OPENROUTER PROCESSING
+: NOT A RECORDING. Written on 2026-12-22 from https://openrouter.ai/docs/api-reference/errors and the chunk format
+data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"toolu_x","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"a.rs\"}"}}]}}]}
+
+data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":10,"completion_tokens":5}}
+
+data: [DONE]
+

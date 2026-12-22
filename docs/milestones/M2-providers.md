@@ -75,15 +75,15 @@ impl Anthropic { pub fn new(client: reqwest::Client, base_url: Url, key: ApiKey)
 **Interface:** `OpenAi::new(client, base_url, Option<ApiKey>, Quirks)`. `Quirks` holds only differences that a fixture proves.
 
 **Tests first:** the list of 2.2 where it applies, and
-- [ ] `tool_arguments_arriving_in_pieces_are_joined`, for two calls whose pieces alternate.
-- [ ] `each_tool_result_is_its_own_message_after_its_call`.
-- [ ] `missing_usage_is_estimated_and_marked`: 1 token per 3 characters, and `Usage.estimated` is true.
-- [ ] `missing_call_ids_are_made_up`, unique within the task.
-- [ ] `no_key_sends_no_authorization_header`.
-- [ ] One recorded conversation with a tool call for each of OpenAI, Gemini, OpenRouter, Ollama and LM Studio.
+- [x] `tool_arguments_arriving_in_pieces_are_joined`, for two calls whose pieces alternate.
+- [x] `each_tool_result_is_its_own_message_after_its_call`.
+- [x] `missing_usage_is_estimated_and_marked`: 1 token per 3 characters, and `Usage.estimated` is true.
+- [x] `missing_call_ids_are_made_up`, unique within the task.
+- [x] `no_key_sends_no_authorization_header`.
+- [ ] One recorded conversation with a tool call for each of OpenAI, Gemini, OpenRouter, Ollama and LM Studio. Only Ollama is recorded; the other fixtures are written from documentation.
 
 **Build**
-- [ ] Remove keys, account IDs and personal data from recordings.
+- [x] Remove keys, account IDs and personal data from recordings.
 
 **Check:** the tests; then by hand against a local Ollama and one hosted provider, with the `ask` example. State which ones you tried.
 
