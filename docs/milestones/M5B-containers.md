@@ -23,12 +23,14 @@ Done on 2026-12-23. The command line sets it with `--image`. Until 5B.2, a task 
 **Files:** create `engine/src/tools/container.rs`; change `engine/src/tools/command.rs`.
 
 **Tests first** (with a real runtime, on Linux)
-- [ ] `a_file_outside_the_worktree_cannot_be_read`; `there_is_no_network`; `git_cannot_be_changed`.
-- [ ] `cancelling_leaves_no_container`; `the_time_limit_ends_the_container`.
-- [ ] `no_key_is_in_the_environment`.
-- [ ] `without_a_runtime_nothing_runs`.
+- [x] `a_file_outside_the_worktree_cannot_be_read`; `there_is_no_network`; `git_cannot_be_changed`.
+- [x] `cancelling_leaves_no_container`; `the_time_limit_ends_the_container`.
+- [x] `no_key_is_in_the_environment`.
+- [x] `without_a_runtime_nothing_runs`.
 
 **Build:** as points 2, 4, 7 and 8 of the record. A leftover container of a killed DevFlow is removed at the next start.
+
+Done on 2026-12-23 in `engine/src/tools/container.rs`, run here with Docker on Windows. A folder that ignores letter case gives `.git` other names that the read-only mount does not cover, so the file is also checked and restored after each command. No task uses it yet; 5B.3 does, and removes leftover containers when a task next runs. Podman is not tried.
 
 ## 5B.3 Setup, and keeping what it installed
 
