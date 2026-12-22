@@ -6,7 +6,7 @@ Branch:     feature/15-keys-logs
 Goal:       keys in the system keychain, and log files without content
 Done:       code, tests, documents; reviewed by a second agent and its findings fixed; dev with 1.3 merged in
 Evidence:   on Windows: cargo fmt --check, clippy -D warnings, test --workspace and the real keychain test pass
-            CI on pull request #16: all checks pass, real keychain on Windows and macOS
+            CI on pull request #16 (4b1d146): all checks but macOS pass, real keychain on Windows; macOS pending
 Not tested: the Linux Secret Service; a locked keychain
 Blocked by: nothing
 Next:       the owner decides on the merge; open question: bind a stored key to its address?
