@@ -10,6 +10,7 @@ use url::Url;
 
 use crate::checks::{Round, run_checks};
 use crate::error::{Error, ErrorCode};
+use crate::limits;
 use crate::paths::DataDir;
 use crate::permission::{Permission, check_command};
 use crate::provider::retry::with_retry;
@@ -30,7 +31,6 @@ use crate::tools::{ToolCall, ToolError, ToolOutput, Workspace, files, search, sp
 const SYSTEM: &str = include_str!("../prompts/system.md");
 const MAX_OUTPUT_TOKENS: u32 = 16_000;
 /// Replies of the model before the task pauses (SPEC.md section 5).
-const MAX_TURNS: i64 = 100;
 const BAD_REPLIES: u32 = 3;
 const COMMAND_TIME: u32 = 600;
 /// What of a command's output, and of any other result, the model is given.
@@ -219,7 +219,9 @@ impl Agent {
                 }
                 continue;
             }
-            if self.store.turns(&task.id).await? >= MAX_TURNS {
+            // Before the call, on what the task was given when this run began.
+            if let Some(why) = limits::why(task, &self.store.used(&task.id).await?) {
+                self.store.set_summary(claim, &why).await?;
                 return Ok(Ending::Blocked(BlockReason::BudgetReached));
             }
             let request = Request {

@@ -208,6 +208,8 @@ impl World {
         let events = self.store.events_after(task, 0).await.unwrap();
         events
             .iter()
+            // One after every model call; tests/limits.rs looks at them.
+            .filter(|event| !matches!(event.kind, EventKind::Usage { .. }))
             .map(|event| match event.kind {
                 EventKind::StatusChanged { .. } => "status",
                 EventKind::StageChanged { .. } => "stage",

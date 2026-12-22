@@ -134,14 +134,16 @@ The checks run before the results of the reply that asked to finish are saved, s
 **Interface:** `pub struct Used { pub tokens: i64, pub cost_microusd: Option<i64>, pub turns: u32 }`, `Store::used(task)`, `limits::reached(&Task, &Used) -> bool`.
 
 **Tests first**
-- [ ] `reaching_tokens_cost_or_turns_pauses`, one case for each: `budget_reached`, and no further model call.
-- [ ] `raising_the_limit_continues`; `continuing_without_raising_pauses_again_at_once`, with a message that says why.
-- [ ] `failed_calls_count_when_usage_is_known`.
-- [ ] `an_unknown_price_uses_only_tokens`, and the total cost is unknown, not a part of it.
-- [ ] `turns_count_from_the_last_continue`.
-- [ ] `changing_the_model_in_the_middle_keeps_the_total`.
+- [x] `reaching_tokens_cost_or_turns_pauses`, one case for each: `budget_reached`, and no further model call.
+- [x] `raising_the_limit_continues`; `continuing_without_raising_pauses_again_at_once`, with a message that says why.
+- [x] `failed_calls_count_when_usage_is_known`.
+- [x] `an_unknown_price_uses_only_tokens`, and the total cost is unknown, not a part of it.
+- [x] `turns_count_from_the_last_continue`.
+- [x] `changing_the_model_in_the_middle_keeps_the_total`.
 
 **Check:** the tests.
+
+Tokens include what was read from and written to the provider's cache. Turns count from the last continue of a paused task. The limit reached is written into the task's summary, and a usage event follows every model call.
 
 ## 4.6 Continuing and following up
 

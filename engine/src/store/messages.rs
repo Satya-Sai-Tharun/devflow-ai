@@ -11,6 +11,7 @@ use super::events::{Actor, EventKind, Stage, append};
 use super::providers::{conflict, failed};
 use super::{Store, new_id, now_ms};
 use crate::error::Error;
+use crate::limits::Used;
 use crate::provider::{Block, Message, Role, Usage};
 use crate::runner::Claim;
 
@@ -335,15 +336,48 @@ impl Store {
         .execute(&mut *tx)
         .await
         .map_err(failed)?;
+        let total = used(&mut tx, &claim.task.id).await?;
+        let kind = EventKind::Usage {
+            total_tokens: total.tokens,
+            cost_microusd: total.cost_microusd,
+        };
+        append(&mut tx, &claim.task.id, Actor::System, kind).await?;
         tx.commit().await.map_err(failed)
     }
 
-    /// How many replies the model has given in this task.
-    pub(crate) async fn turns(&self, task: &str) -> Result<i64, Error> {
-        sqlx::query_scalar("SELECT count(*) FROM messages WHERE task_id = ? AND role = 'assistant'")
-            .bind(task)
-            .fetch_one(&self.pool)
-            .await
-            .map_err(failed)
+    pub async fn used(&self, task: &str) -> Result<Used, Error> {
+        let mut conn = self.pool.acquire().await.map_err(failed)?;
+        used(&mut conn, task).await
     }
+}
+
+async fn used(conn: &mut SqliteConnection, task: &str) -> Result<Used, Error> {
+    // One call without a price makes the whole cost unknown, never a part of it.
+    let (tokens, cost, unpriced): (i64, i64, i64) = sqlx::query_as(
+        "SELECT coalesce(sum(input_tokens + output_tokens
+                     + cache_read_tokens + cache_write_tokens), 0),
+             coalesce(sum(cost_microusd), 0),
+             coalesce(sum(cost_microusd IS NULL AND input_tokens + output_tokens
+                     + cache_read_tokens + cache_write_tokens > 0), 0)
+         FROM model_calls WHERE task_id = ?",
+    )
+    .bind(task)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(failed)?;
+    let turns: u32 = sqlx::query_scalar(
+        "SELECT count(*) FROM messages WHERE task_id = ?1 AND role = 'assistant' AND at >
+             coalesce((SELECT max(at) FROM task_events WHERE task_id = ?1
+                 AND kind = 'status_changed' AND actor = 'user'
+                 AND data ->> 'from' = 'blocked' AND data ->> 'to' = 'queued'), 0)",
+    )
+    .bind(task)
+    .fetch_one(conn)
+    .await
+    .map_err(failed)?;
+    Ok(Used {
+        tokens,
+        cost_microusd: (unpriced == 0).then_some(cost),
+        turns,
+    })
 }
