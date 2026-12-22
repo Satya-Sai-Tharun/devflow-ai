@@ -60,6 +60,6 @@ Version 0.2.0 had a careful task engine around an agent that could not do the jo
 
 ## Open questions for the owner
 
-1. What to do with the eleven unmerged branches ([M0](docs/milestones/M0-alignment.md) task 0.2).
+1. Whether to accept the failure rule for the [security scans](docs/TESTING.md#security-scans).
 2. Signing certificates and the update key, before M6.
 3. The pass mark for the evaluation set, after its first run.

@@ -11,9 +11,9 @@ Done on 2026-12-22. The owner accepted ADRs [0017](../decisions/0017-open-source
 
 ## 0.2 Sort the unmerged branches
 
-Eleven branches hold work on 0.2.0 that is not in `dev`. Recommendation:
+Done on 2026-12-22. Eleven branches held work on 0.2.0 that was not in `dev`. The owner chose this for each:
 
-| Branch | Holds | Recommendation |
+| Branch | Holds | Decision |
 |---|---|---|
 | `docs/27-issue-first-workflow` | A working rule: start from an issue | Merge |
 | `chore/16-ci-security-scans` | Secret scan and dependency audit | Merge, then extend in 0.3 |
@@ -25,8 +25,8 @@ Eleven branches hold work on 0.2.0 that is not in `dev`. Recommendation:
 | `test/18-dispatch-crash` | A test of the outbox | Close. Task 4.6 has the case |
 | `docs/26-current-state-0.2.0` | Old state file | Close |
 
-- [ ] The owner confirms each row.
-- [ ] Merge what is chosen through pull requests, and close the other pull requests and issues with a link to this table. Do not delete the branches without the owner's word.
+- [x] The owner confirms each row.
+- [x] Merge what is chosen through pull requests, and close the other pull requests and issues with a link to this table. Do not delete the branches without the owner's word.
 
 **Check:** `git branch -r --no-merged dev` lists only branches the owner decided to keep.
 
@@ -34,9 +34,9 @@ Eleven branches hold work on 0.2.0 that is not in `dev`. Recommendation:
 
 **Files:** `.github/workflows/ci.yml`
 
-- [ ] Keep the existing jobs. Limit `backend`, `cli`, `agent` and `web` to changes in `backend/`, `cli/`, `agent/`, `frontend/`, `compose.yaml` or the workflow file. Do it with a first job that lists changed files, so that a skipped job still reports success to branch protection.
-- [ ] Add job `engine` for Ubuntu, Windows and macOS. Until `engine/Cargo.toml` exists it only loads the schema: `sqlite3 :memory: ".read engine/migrations/0001_initial.sql"`, on Ubuntu.
-- [ ] Add the secret scan and `cargo audit` from branch 16, for every lockfile.
+- [x] Keep the existing jobs. Limit `backend`, `cli`, `agent` and `web` to changes in `backend/`, `cli/`, `agent/`, `frontend/`, `compose.yaml`, `docs/openapi.json` (the web type check reads it) or the workflow file. Do it with a first job that lists changed files, so that a skipped job still reports success to branch protection.
+- [x] Add job `engine`. Until `engine/Cargo.toml` exists it only loads the schema: `sqlite3 -bail :memory: ".read engine/migrations/0001_initial.sql"`, on Ubuntu. Task 1.1 adds the Rust checks on Ubuntu, Windows and macOS.
+- [x] Add the secret scan and `cargo audit` from branch 16, for every lockfile.
 - [ ] The owner adds `engine` to the required checks.
 
 **Check:** a pull request that changes only a Markdown file is green and does not start PostgreSQL. A deliberately broken schema turns `engine` red; undo it.
