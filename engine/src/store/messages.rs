@@ -54,7 +54,7 @@ async fn check_held(tx: &mut SqliteConnection, claim: &Claim) -> Result<(), Erro
         .ok_or_else(|| conflict("Another DevFlow process is working on this task."))
 }
 
-async fn insert_message(
+pub(super) async fn insert_message(
     tx: &mut SqliteConnection,
     task: &str,
     role: Role,
@@ -366,10 +366,12 @@ async fn used(conn: &mut SqliteConnection, task: &str) -> Result<Used, Error> {
     .await
     .map_err(failed)?;
     let turns: u32 = sqlx::query_scalar(
-        "SELECT count(*) FROM messages WHERE task_id = ?1 AND role = 'assistant' AND at >
-             coalesce((SELECT max(at) FROM task_events WHERE task_id = ?1
-                 AND kind = 'status_changed' AND actor = 'user'
-                 AND data ->> 'from' = 'blocked' AND data ->> 'to' = 'queued'), 0)",
+        // Messages copied from a task this one follows are older than it.
+        "SELECT count(*) FROM messages WHERE task_id = ?1 AND role = 'assistant' AND at >=
+             coalesce((SELECT max(at) + 1 FROM task_events WHERE task_id = ?1
+                     AND kind = 'status_changed' AND actor = 'user'
+                     AND data ->> 'from' = 'blocked' AND data ->> 'to' = 'queued'),
+                 (SELECT created_at FROM tasks WHERE id = ?1))",
     )
     .bind(task)
     .fetch_one(conn)

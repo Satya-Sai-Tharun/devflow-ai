@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use url::Url;
 
 use crate::checks::{Round, run_checks};
+use crate::die::die;
 use crate::error::{Error, ErrorCode};
 use crate::limits;
 use crate::paths::DataDir;
@@ -309,6 +310,7 @@ impl Agent {
     async fn keep(&self, job: &mut Job<'_>, reply: Reply) -> Result<Option<Ending>, Error> {
         let claim = job.claim;
         self.store.append_reply(claim, &reply.content).await?;
+        die("reply_saved");
         let calls = reply
             .content
             .iter()
@@ -386,14 +388,21 @@ impl Agent {
             if claim.cancel.is_cancelled() {
                 return Ok(Some(Ending::Cancelled));
             }
-            if call.status == "pending" {
+            // A command that was cut off is not run a second time: nobody knows what
+            // it did. Reading, searching and editing are.
+            let cut_off = call.status == "running";
+            let command = matches!(
+                crate::tools::parse(&call.tool, &call.args),
+                Ok(ToolCall::RunCommand { .. })
+            );
+            if call.status == "pending" || (cut_off && !command) {
                 match self.gate(job, call).await? {
                     Gate::Go => self.call(job, call).await?,
                     Gate::Answered => {}
                     Gate::Wait => return Ok(Some(Ending::Waiting)),
                     Gate::Cancelled => return Ok(Some(Ending::Cancelled)),
                 }
-            } else if call.status == "running" {
+            } else if cut_off {
                 let output = "The app stopped while this ran. Whether it took effect is unknown.";
                 self.store
                     .finish_call(claim, call, &call.tool, "unknown", output, None)
@@ -484,16 +493,22 @@ impl Agent {
         let parsed = crate::tools::parse(&call.tool, &call.args);
         let description = describe(parsed.as_ref().ok(), &call.tool);
         self.store.start_call(claim, call, &description).await?;
+        die("call_started");
         let (status, mut output, exit_code) = match parsed {
             Ok(ToolCall::RunCommand { command, timeout_s }) => {
-                self.command(job, &command, timeout_s).await?
+                let ran = self.command(job, &command, timeout_s).await?;
+                die("command_done");
+                ran
             }
             Ok(ToolCall::UpdatePlan { steps }) => {
                 let plan = EventKind::PlanUpdated { steps };
                 self.store.record_event(claim, plan).await?;
                 ("succeeded", "The plan is shown.".into(), None)
             }
-            parsed => match parsed.and_then(|tool| file_tool(&mut job.ws, tool)) {
+            parsed => match parsed
+                .and_then(|tool| file_tool(&mut job.ws, tool))
+                .inspect(|_| die("file_done"))
+            {
                 Ok(done) => {
                     let status = if done.is_error { "failed" } else { "succeeded" };
                     (status, shorten(&done.text, RESULT_CHARS), done.exit_code)
@@ -508,7 +523,9 @@ impl Agent {
         }
         self.store
             .finish_call(claim, call, &description, status, &output, exit_code)
-            .await
+            .await?;
+        die("result_saved");
+        Ok(())
     }
 
     /// Runs a command that `gate` let through.
@@ -600,6 +617,7 @@ impl Agent {
         // The change is kept, whatever the checks said.
         self.store.set_summary(claim, &summary).await?;
         changes::commit_all(&job.tree, &claim.task.title).await?;
+        die("committed");
         let changed = changes::summary(&job.tree).await?;
         if !changed.is_empty() {
             let files = changed.len() as u32;

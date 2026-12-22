@@ -22,6 +22,7 @@ mod approvals;
 mod changes;
 mod checks;
 mod events;
+mod follow;
 pub(crate) mod messages;
 mod tasks;
 

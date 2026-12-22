@@ -96,6 +96,20 @@ impl Store {
                 "A decision does not leave the change open.",
             ));
         }
+        // Its worktree holds the newer task's work too.
+        let newer: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM tasks t JOIN tasks n
+                 ON n.worktree_path = t.worktree_path AND n.id > t.id WHERE t.id = ?)",
+        )
+        .bind(task_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(failed)?;
+        if newer {
+            return Err(conflict(
+                "A newer task continues this work. Decide on that one.",
+            ));
+        }
         let row = sqlx::query(
             "UPDATE change_sets SET status = ?2, decided_at = ?3
              WHERE task_id = ?1 AND status = 'open' RETURNING *",

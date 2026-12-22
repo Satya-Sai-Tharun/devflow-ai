@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use crate::die::die;
 use crate::error::{Error, ErrorCode};
 use crate::repo::changes;
 use crate::repo::worktree::Worktree;
@@ -49,6 +50,7 @@ pub(crate) async fn run_checks(
             &mut |_| {},
         )
         .await;
+        die("checking");
         let mut done = CheckRun {
             id,
             round,

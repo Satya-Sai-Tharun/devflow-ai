@@ -152,21 +152,23 @@ Tokens include what was read from and written to the provider's cache. Turns cou
 **Interface:** `Engine::follow_up(&self, task_id: &str, prompt: &str) -> Result<Task, Error>`, `Engine::delete_task(&self, task_id: &str) -> Result<(), Error>`.
 
 **Tests first,** for recovery. Kill the engine process for real, using a small test program:
-- [ ] `killed_at_every_step`: after the reply is saved, while a file tool runs, while a command runs, after the result is saved, during the checks, and after the commit. After continuing, the task completes with the right files and nothing runs twice.
-- [ ] `an_interrupted_command_is_not_repeated`: a command that adds a line to a file. There is one line, and the model is told that the result is unknown.
-- [ ] `a_deleted_worktree_blocks_with_workspace_missing`.
+- [x] `killed_at_every_step`: after the reply is saved, while a file tool runs, while a command runs, after the result is saved, during the checks, and after the commit. After continuing, the task completes with the right files and nothing runs twice.
+- [x] `an_interrupted_command_is_not_repeated`: a command that adds a line to a file. There is one line, and the model is told that the result is unknown.
+- [x] `a_deleted_worktree_blocks_with_workspace_missing`.
 
 **Tests first,** for following up:
-- [ ] `a_follow_up_has_the_worktree_and_the_conversation`: the new prompt comes after the earlier messages.
-- [ ] `only_the_newest_task_can_be_applied`; its diff begins at the first base commit.
-- [ ] `following_up_an_applied_or_running_task_is_refused`.
-- [ ] `deleting_a_parent_keeps_the_shared_worktree`; `deleting_the_last_task_removes_it`.
-- [ ] `deleting_a_running_task_is_refused`.
+- [x] `a_follow_up_has_the_worktree_and_the_conversation`: the new prompt comes after the earlier messages.
+- [x] `only_the_newest_task_can_be_applied`; its diff begins at the first base commit.
+- [x] `following_up_an_applied_or_running_task_is_refused`.
+- [x] `deleting_a_parent_keeps_the_shared_worktree`; `deleting_the_last_task_removes_it`.
+- [x] `deleting_a_running_task_is_refused`.
 
 **Build**
-- [ ] A follow-up copies the parent's messages into its own rows, so that deleting the parent does no harm.
+- [x] A follow-up copies the parent's messages into its own rows, so that deleting the parent does no harm.
 
 **Check:** the tests on three systems.
+
+The tests run on Windows here and on the three systems at the end of M4. The engine under test is killed where it asks to be (`die.rs`, only with `fake-provider`). A task is continued once: a second follow-up of the same work is refused, and a queued, waiting or blocked task may be deleted, a running one not. A change set is made only for tasks that finished their checks; one for a cancelled or otherwise failed task that changed something (`SPEC.md`, Changes) is still to do, in 4.8.
 
 ## 4.7 Long conversations
 
