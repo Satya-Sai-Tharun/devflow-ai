@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- New direction: an open-source desktop app and CLI that work in the user's own repository with the user's own API key. All guiding documents were rewritten, milestones M0 to M7 added, and a SQLite schema written. No program uses it yet.
+- Version 0.2.0 is frozen. Its server, web app and Python worker will be removed in M5.
+
 ## 0.2.0 (2026-12-21)
 
 - A task is verified only by a check you attach (`devflow submit --check`, or the field on the New task screen), run in the sandbox. The model no longer judges its own answer; a task without a check completes as "not checked".

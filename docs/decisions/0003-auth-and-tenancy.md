@@ -1,6 +1,6 @@
 # 0003. Authentication and tenancy model
 
-- **Status:** **Accepted** — approved by the project owner on 2026-10-13
+- **Status:** **Superseded** by [0017](0017-open-source-local-first-desktop.md), 2026-12-22
 - **Date:** 2026-10-12 (proposed); 2026-10-13 (accepted)
 - **Deciders:** project owner
 - **Related requirements:** PR-001, PR-002, PR-004, PR-006, PR-007, PR-010

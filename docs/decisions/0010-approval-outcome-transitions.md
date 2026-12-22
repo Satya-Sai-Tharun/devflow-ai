@@ -179,3 +179,7 @@ needs_approval  -> running | failed | cancelled | blocked
 blocked         -> queued | cancelled
 terminal:         completed | failed | cancelled      (never reopened)
 ```
+
+## Amendment, 2026-12-22
+
+Accepted by the project owner with [ADR 0021](0021-worktrees-and-command-permission.md). The person deciding has a further choice, **Decline**: the command does not run, the agent is told, and the task returns from `needs_approval` to `running`. **Stop** is the rejection described above and still ends the task as `failed` with `approval_rejected`. Approvals expire after 7 days instead of 24 hours. A declined, rejected or expired approval still never permits execution.
