@@ -215,6 +215,7 @@ impl World {
                 EventKind::ToolStarted { .. } => "started",
                 EventKind::ToolFinished { .. } => "finished",
                 EventKind::ChangesUpdated { .. } => "changes",
+                EventKind::CheckFinished { .. } => "check",
                 _ => "other",
             })
             .collect()

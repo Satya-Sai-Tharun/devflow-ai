@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use url::Url;
 
+use crate::checks::{Round, run_checks};
 use crate::error::{Error, ErrorCode};
 use crate::paths::DataDir;
 use crate::permission::{Permission, check_command};
@@ -34,6 +35,8 @@ const BAD_REPLIES: u32 = 3;
 const COMMAND_TIME: u32 = 600;
 /// What of a command's output, and of any other result, the model is given.
 const COMMAND_CHARS: usize = 30_000;
+/// The third round that does not pass ends the task.
+const CHECK_ROUNDS: u32 = 3;
 const RESULT_CHARS: usize = 100_000;
 const INSTRUCTIONS_BYTES: u64 = 32 * 1024;
 
@@ -41,6 +44,40 @@ pub(crate) struct Agent {
     pub store: Store,
     pub data_dir: DataDir,
     pub providers: Arc<dyn ProviderSource>,
+}
+
+/// What came of saying the work is done.
+enum Completion {
+    Ended(Ending),
+    /// What the model is told, so that it can fix it.
+    Repair(String),
+}
+
+fn report(round: &Round, number: u32) -> String {
+    let mut report = format!(
+        "The checks did not pass (round {number} of {CHECK_ROUNDS}). \
+         Fix the cause and call finish again.\n"
+    );
+    if let Some(name) = &round.changed {
+        report.push_str(&format!(
+            "Check \"{name}\" changed files, so this round does not count. \
+             The checks must leave the files as they are.\n"
+        ));
+    }
+    for run in &round.runs {
+        report.push_str(&format!(
+            "\nCheck \"{}\" ({}): {}",
+            run.name, run.command, run.status
+        ));
+        if run.status != "passed" {
+            if let Some(code) = run.exit_code {
+                report.push_str(&format!(", exit code {code}"));
+            }
+            let output = run.output.as_deref().unwrap_or_default();
+            report.push_str(&format!("\n{output}"));
+        }
+    }
+    shorten(&report, COMMAND_CHARS)
 }
 
 /// What may happen with a call.
@@ -283,7 +320,13 @@ impl Agent {
             })
             .collect::<String>();
         match reply.stop {
-            Stop::Refused => return self.complete(job, &text).await.map(Some),
+            // A refusal is the end: nothing is given back to repair.
+            Stop::Refused => {
+                return match self.complete(job, &text, false).await? {
+                    Completion::Ended(ending) => Ok(Some(ending)),
+                    Completion::Repair(_) => Err(Error::internal("A refusal cannot be repaired.")),
+                };
+            }
             Stop::MaxTokens if calls => {
                 let (seq, _) = self
                     .store
@@ -328,7 +371,14 @@ impl Agent {
                     _ => None,
                 })
                 .collect();
-            return self.complete(job, &text).await.map(Some);
+            return match self.complete(job, &text, true).await? {
+                Completion::Ended(ending) => Ok(Some(ending)),
+                Completion::Repair(text) => {
+                    let report = [Block::Text { text }];
+                    self.store.append_message(claim, &report).await?;
+                    Ok(None)
+                }
+            };
         }
         for call in &calls {
             if claim.cancel.is_cancelled() {
@@ -352,7 +402,7 @@ impl Agent {
             return Ok(Some(Ending::Cancelled));
         }
         calls = self.store.calls(task, seq).await?;
-        let results: Vec<Block> = calls
+        let mut results: Vec<Block> = calls
             .iter()
             .map(|call| Block::ToolResult {
                 id: call.call_id.clone(),
@@ -360,18 +410,33 @@ impl Agent {
                 is_error: call.status != "succeeded",
             })
             .collect();
-        self.store.append_message(claim, &results).await?;
-        let summary =
-            calls
-                .iter()
-                .find_map(|call| match crate::tools::parse(&call.tool, &call.args) {
-                    Ok(ToolCall::Finish { summary }) if call.status == "succeeded" => Some(summary),
-                    _ => None,
-                });
-        match summary {
-            Some(summary) => self.complete(job, &summary).await.map(Some),
-            None => Ok(None),
+        let finish = calls.iter().enumerate().find_map(|(n, call)| {
+            match crate::tools::parse(&call.tool, &call.args) {
+                Ok(ToolCall::Finish { summary }) if call.status == "succeeded" => {
+                    Some((n, summary))
+                }
+                _ => None,
+            }
+        });
+        // The checks run before the results are saved: after a stop in between,
+        // this reply is still the last message, and they run again.
+        let mut ending = None;
+        if let Some((n, summary)) = finish {
+            match self.complete(job, &summary, true).await? {
+                Completion::Ended(ended) => ending = Some(ended),
+                Completion::Repair(report) => {
+                    if let Block::ToolResult {
+                        output, is_error, ..
+                    } = &mut results[n]
+                    {
+                        *output = report;
+                        *is_error = true;
+                    }
+                }
+            }
         }
+        self.store.append_message(claim, &results).await?;
+        Ok(ending)
     }
 
     /// Whether a call may run now. Only commands need permission.
@@ -485,10 +550,53 @@ impl Agent {
         Ok((status, output, result.exit_code))
     }
 
-    /// Commits the work and records what changed. Checks are task 4.4.
-    async fn complete(&self, job: &Job<'_>, summary: &str) -> Result<Ending, Error> {
+    /// Runs the checks, and then either ends the task or says what to repair.
+    async fn complete(
+        &self,
+        job: &Job<'_>,
+        summary: &str,
+        may_repair: bool,
+    ) -> Result<Completion, Error> {
         let claim = job.claim;
-        self.store.set_summary(claim, summary).await?;
+        // As they are saved now, for the whole round.
+        let checks = self.store.project(&claim.task.project_id).await?.checks;
+        let mut reason = TerminalReason::CompletedPartial;
+        let mut summary = summary.to_owned();
+        if !checks.is_empty() {
+            self.store.set_stage(claim, Stage::Checking).await?;
+            let Some(round) = run_checks(&self.store, claim, &job.tree, &checks).await? else {
+                return Ok(Completion::Ended(Ending::Cancelled));
+            };
+            if round.passed() {
+                reason = TerminalReason::CompletedVerified;
+            } else {
+                let so_far = self.store.rounds(&claim.task.id).await?;
+                let twice = round.changed.is_some() && so_far.changed >= 2;
+                if may_repair && !twice && so_far.finished < CHECK_ROUNDS {
+                    self.store.set_stage(claim, Stage::Working).await?;
+                    return Ok(Completion::Repair(report(&round, so_far.finished)));
+                }
+                reason = TerminalReason::VerificationFailed;
+                match round.changed.as_ref().filter(|_| twice) {
+                    Some(name) => summary.push_str(&format!(
+                        "\n\nCheck \"{name}\" changed files in two rounds, so no result of it counts."
+                    )),
+                    None => {
+                        let failed: Vec<&str> = round
+                            .runs
+                            .iter()
+                            .filter(|r| r.status != "passed")
+                            .map(|r| r.name.as_str())
+                            .collect();
+                        let failed = failed.join(", ");
+                        summary.push_str(&format!("\n\nChecks that did not pass: {failed}."));
+                    }
+                }
+            }
+        }
+
+        // The change is kept, whatever the checks said.
+        self.store.set_summary(claim, &summary).await?;
         changes::commit_all(&job.tree, &claim.task.title).await?;
         let changed = changes::summary(&job.tree).await?;
         if !changed.is_empty() {
@@ -506,7 +614,7 @@ impl Agent {
             };
             self.store.record_event(claim, event).await?;
         }
-        Ok(Ending::Finished(TerminalReason::CompletedPartial))
+        Ok(Completion::Ended(Ending::Finished(reason)))
     }
 
     /// The instructions, and what is known of the project.
