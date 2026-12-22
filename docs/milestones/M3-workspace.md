@@ -162,7 +162,9 @@ pub fn shorten(output: &str, max_chars: usize) -> String;
 
 **Check:** the tests on three systems, 20 times in a row without a failure.
 
-Windows has no polite way to ask a job to end, so it is ended at once. A command ends everything it started when it ends, also what it left in the background. Of long output the first and last 100,000 bytes are kept. `cargo test -p devflow-engine --test command`, run 20 times in a row on Windows on 2026-12-22, had no failure.
+Windows has no polite way to ask a job to end, so it is ended at once. A command ends everything it started when it ends, also what it left in the background. Of long output the first and last 100,000 bytes are kept. A command of several lines is refused on Windows.
+
+**Known limits:** on Unix a process that starts its own session (`setsid`) outlives the command, so S10 is not fully met there. On Windows, non-English text printed by `cmd` itself (`echo`, `dir`) can come out garbled; programs that write their own output are not affected. `cargo test -p devflow-engine --test command`, run 20 times in a row on Windows on 2026-12-22, had no failure.
 
 ## 3.6 Diff, apply, keep, discard
 
