@@ -1,6 +1,6 @@
 # 0006. Data retention, privacy, and classification
 
-- **Status:** **Accepted** — approved by the project owner on 2026-12-18, with the open items below
+- **Status:** **Superseded** by [0022](0022-local-data-and-retention.md), 2026-12-22
 - **Date:** 2026-10-12
 - **Deciders:** project owner (decision required); agent recommendation
 - **Related requirements:** PR-002, PR-012

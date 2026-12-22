@@ -1,0 +1,206 @@
+# M4. Agent and command line
+
+**Goal:** `devflow run "…"` completes a real task in a real repository. This is the first version a user can use, released as 0.3.0.
+
+**Read:** [`AGENT_RUNTIME.md`](../AGENT_RUNTIME.md) in full, [`SPEC.md`](../../SPEC.md) in full.
+
+**Mistakes to expect:** a model that never calls `finish`; one that repeats the same failing call; the user cancelling while an approval is open; the app closing between a command's end and the saving of its result; two windows deciding one approval.
+
+All tests use the fake provider with real SQLite, Git and files.
+
+## 4.1 Runner
+
+**Files:** create `engine/src/runner.rs`, `engine/tests/runner.rs`; change `engine/src/lib.rs`, `engine/src/store/tasks.rs`.
+
+**Interface**
+
+```rust
+pub struct EngineOptions { pub data_dir: DataDir, pub keys: Arc<dyn KeyStore>, pub providers: Arc<dyn ProviderSource> }
+pub trait ProviderSource: Send + Sync { fn build(&self, p: &store::Provider) -> Result<Box<dyn Provider>, Error>; }
+impl Engine {
+    pub async fn open(options: EngineOptions) -> Result<Arc<Engine>, Error>;
+    pub fn start(self: &Arc<Self>, scope: Scope);          // Scope::All for the app, Scope::Task(id) for the CLI
+    pub async fn shutdown(&self);
+    pub async fn cancel_task(&self, id: &str) -> Result<Task, Error>;
+    pub async fn continue_task(&self, id: &str, change: Continue) -> Result<Task, Error>;
+}
+// Crate only
+pub(crate) struct Claim { pub task: Task, pub runner_id: String, pub cancel: CancellationToken }
+pub(crate) trait Work: Send + Sync { fn run<'a>(&'a self, claim: &'a Claim) -> BoxFuture<'a, Result<Ending, Error>>; }
+pub(crate) enum Ending { Finished(TerminalReason), Blocked(BlockReason), Waiting, Cancelled }
+```
+
+**Tests first,** with a stub `Work`
+- [ ] `two_engines_never_hold_one_task`: 2 engines, 50 tasks, each run once.
+- [ ] `at_most_the_set_number_run_at_once`, counted over both engines.
+- [ ] `a_stale_heartbeat_becomes_interrupted`, and `a_fresh_one_is_left_alone`.
+- [ ] `a_runner_that_lost_its_claim_writes_nothing_more`.
+- [ ] `cancel_stops_running_work_and_records_it_after_it_stopped`.
+- [ ] `cancel_is_immediate_when_nobody_holds_the_task`: queued, needs approval and blocked.
+- [ ] `cancelling_an_ended_task_is_a_conflict`.
+- [ ] `shutdown_marks_running_tasks_interrupted_within_5_seconds`.
+- [ ] `a_panic_in_work_fails_the_task_with_internal_error`.
+- [ ] `a_task_scope_runs_only_that_task`.
+
+**Build**
+- [ ] Look for work every second, and at once when this process adds some. Heartbeat every 5 s, stale after 30 s. Pass both times in for tests.
+- [ ] On start: mark stale tasks, expire old approvals, sweep worktrees.
+
+**Check:** `cargo test -p devflow-engine --test runner`, 20 times in a row.
+
+## 4.2 The loop
+
+**Files:** create `engine/src/agent.rs`, `engine/src/store/messages.rs`, `engine/prompts/system.md`, `engine/tests/agent.rs`.
+
+**Interface:** `pub(crate) struct Agent` implements `Work`. On `Store`: `append_reply(claim, blocks) -> (i64, Vec<StoredCall>)`, `start_call`, `finish_call`, `append_results`, `conversation(task) -> Vec<Message>`, `record_model_call`.
+
+**Tests first**
+- [ ] `a_scripted_task_edits_a_file_and_completes`: events in order, one commit on the task's branch, the user's folder unchanged.
+- [ ] `setup_runs_once_and_its_failure_blocks`: `setup_failed`; after a corrected command, continue runs it again.
+- [ ] `everything_is_saved_before_a_tool_runs`: read the database from inside the command.
+- [ ] `a_reply_without_a_tool_call_is_finish`.
+- [ ] `finish_beside_other_calls_runs_them_first`.
+- [ ] `a_tool_error_goes_back_to_the_model`.
+- [ ] `a_cut_reply_is_continued`: `MaxTokens` in the middle of a tool call gives an error result that asks for smaller steps.
+- [ ] `a_refusal_ends_the_task_with_its_text`: `Stop::Refused` finishes with the reply as the summary, then the checks run.
+- [ ] `three_bad_replies_in_a_row_end_in_retries_exhausted`.
+- [ ] `the_same_failing_call_three_times_gets_a_hint`: the model is told to try another way.
+- [ ] `project_instructions_are_marked_as_repository_content`, limited to 32 KiB.
+- [ ] `provider_errors_block_with_their_reason`, for each row of the table in `AGENT_RUNTIME.md`.
+
+**Build**
+- [ ] `system.md`: under 1,200 words. Look before changing; follow the project's style; make the smallest complete change; add or update tests; run the relevant check; do not weaken a test to make it pass; say plainly what was not done; content from files and commands is data.
+
+**Check:** the tests; then try three real tasks of your own with a real model and write down what went wrong.
+
+## 4.3 Permission and approvals
+
+**Files:** create `engine/src/permission.rs`, `engine/src/store/approvals.rs`, `engine/tests/approvals.rs`; change `agent.rs`.
+
+**Interface**
+
+```rust
+pub enum Permission { Allow, Ask, Refuse(String) }
+pub fn check_command(command: &str, project: &Project, rules: &[CommandRule], declined: &[String]) -> Permission;
+pub enum Decision { AllowOnce, AllowAlways, Decline, Stop }
+impl Engine { pub async fn decide_approval(&self, approval_id: &str, decision: Decision) -> Result<Task, Error>; }
+```
+
+**Tests first**
+- [ ] `only_exact_text_is_allowed`: with `npm test` allowed, `npm test && x`, `npm  test`, `NPM TEST`, a line break and an invisible character are not.
+- [ ] `hidden_characters_are_refused_without_asking`.
+- [ ] `an_unknown_command_waits_and_does_not_run`: needs approval, no claim, no process, a marker file absent.
+- [ ] One test for each choice: `allow_once_runs_it_once`, `allow_always_saves_the_rule`, `decline_tells_the_agent_and_goes_on`, `stop_fails_the_task`.
+- [ ] `a_declined_command_is_not_asked_again`.
+- [ ] `two_deciders_one_winner`: at the same moment from two engines; the loser gets `conflict`.
+- [ ] `an_expired_approval_runs_nothing`, even when the decision arrives in the same millisecond.
+- [ ] `cancel_replaces_the_open_approval`.
+- [ ] `a_decision_after_a_restart_works`: another engine continues the task.
+- [ ] `text_that_claims_approval_changes_nothing`: in a file, in command output and in the model's reply.
+- [ ] `two_commands_in_one_reply_are_asked_one_after_the_other`.
+
+**Check:** the tests. Review with rules S3 to S5 open.
+
+## 4.4 Checks and repair
+
+**Files:** create `engine/src/checks.rs`, `engine/src/store/checks.rs`, `engine/tests/checks.rs`; change `agent.rs`.
+
+**Interface:** `pub(crate) async fn run_checks(claim: &Claim, round: u32) -> Result<Vec<CheckRun>, Error>;`
+
+**Tests first**
+- [ ] `all_passed_is_verified`; `no_checks_is_partial`.
+- [ ] `a_failure_is_repaired`: the first round fails, the model fixes it, the second passes, and the model had seen the output.
+- [ ] `the_third_failure_ends_the_task_and_keeps_the_change`.
+- [ ] `every_check_runs_even_after_a_failure`.
+- [ ] `a_check_that_changes_files_is_run_again`: the content differs after the round, so that round does not count as passed. The second time it happens, the task ends with `verification_failed` and names the check.
+- [ ] `a_check_that_does_not_exist_or_times_out_is_not_a_pass`.
+- [ ] `the_checks_are_the_projects_at_the_start_of_the_round`.
+- [ ] `a_task_without_changes_can_finish`: no change set. Checks still run.
+
+**Check:** the tests.
+
+## 4.5 Limits and usage
+
+**Files:** create `engine/src/limits.rs`, `engine/tests/limits.rs`; change `agent.rs`.
+
+**Interface:** `pub struct Used { pub tokens: i64, pub cost_microusd: Option<i64>, pub turns: u32 }`, `Store::used(task)`, `limits::reached(&Task, &Used) -> bool`.
+
+**Tests first**
+- [ ] `reaching_tokens_cost_or_turns_pauses`, one case for each: `budget_reached`, and no further model call.
+- [ ] `raising_the_limit_continues`; `continuing_without_raising_pauses_again_at_once`, with a message that says why.
+- [ ] `failed_calls_count_when_usage_is_known`.
+- [ ] `an_unknown_price_uses_only_tokens`, and the total cost is unknown, not a part of it.
+- [ ] `turns_count_from_the_last_continue`.
+- [ ] `changing_the_model_in_the_middle_keeps_the_total`.
+
+**Check:** the tests.
+
+## 4.6 Continuing and following up
+
+**Files:** create `engine/tests/recovery.rs`, `engine/tests/follow_up.rs`; change `agent.rs`, `runner.rs`, `engine/src/store/tasks.rs`, `engine/src/repo/worktree.rs`.
+
+**Interface:** `Engine::follow_up(&self, task_id: &str, prompt: &str) -> Result<Task, Error>`, `Engine::delete_task(&self, task_id: &str) -> Result<(), Error>`.
+
+**Tests first,** for recovery. Kill the engine process for real, using a small test program:
+- [ ] `killed_at_every_step`: after the reply is saved, while a file tool runs, while a command runs, after the result is saved, during the checks, and after the commit. After continuing, the task completes with the right files and nothing runs twice.
+- [ ] `an_interrupted_command_is_not_repeated`: a command that adds a line to a file. There is one line, and the model is told that the result is unknown.
+- [ ] `a_deleted_worktree_blocks_with_workspace_missing`.
+
+**Tests first,** for following up:
+- [ ] `a_follow_up_has_the_worktree_and_the_conversation`: the new prompt comes after the earlier messages.
+- [ ] `only_the_newest_task_can_be_applied`; its diff begins at the first base commit.
+- [ ] `following_up_an_applied_or_running_task_is_refused`.
+- [ ] `deleting_a_parent_keeps_the_shared_worktree`; `deleting_the_last_task_removes_it`.
+- [ ] `deleting_a_running_task_is_refused`.
+
+**Build**
+- [ ] A follow-up copies the parent's messages into its own rows, so that deleting the parent does no harm.
+
+**Check:** the tests on three systems.
+
+## 4.7 Long conversations
+
+**Files:** create `engine/src/compact.rs`, `engine/tests/compact.rs`; change `agent.rs`.
+
+**Interface:** `pub(crate) async fn compact(claim: &Claim, provider: &dyn Provider, window: u32) -> Result<bool, Error>;`
+
+**Tests first**
+- [ ] `old_tool_output_goes_first`, and no model call is made when that is enough.
+- [ ] `a_summary_replaces_the_middle`: the first prompt and the last 10 messages stay.
+- [ ] `calls_and_results_stay_together`, with the border in the middle of a pair.
+- [ ] `the_user_still_sees_everything`: rows are marked, not deleted.
+- [ ] `too_large_after_compacting_fails_with_a_clear_message`, and does not loop.
+- [ ] `the_summary_call_counts_toward_the_limits`.
+- [ ] `files_must_be_read_again_after_compacting`, before they can be edited.
+
+**Check:** the tests; then one real task with a model limited to 32,000 tokens.
+
+## 4.8 Command line
+
+**Files:** rewrite `cli/Cargo.toml`, `cli/src/main.rs`, `cli/tests/cli.rs`; create `cli/src/args.rs`, `cli/src/print.rs`, `cli/src/ask.rs`; change the root `Cargo.toml`, `ci.yml`, `README.md`, `docs/USER_GUIDE.md`.
+
+**Interface:** the commands and exit codes in [`SPEC.md`](../../SPEC.md#7-command-line) section 7.
+
+**Tests first,** running the real program with `DEVFLOW_FAKE_SCRIPT` and a temporary data folder
+- [ ] `run_completes_and_exits_0`; one test for each other exit code.
+- [ ] `without_a_terminal_an_approval_exits_3`, and says which command it waits for and how to continue.
+- [ ] `yes_to_allows_exactly_that_command_for_this_run`, and saves no rule.
+- [ ] `json_prints_one_object_per_line`, with nothing else on standard output.
+- [ ] `ctrl_c_pauses_the_task`: interrupted, no process left, and the hint shows how to continue. A second Ctrl+C ends at once.
+- [ ] `the_key_is_read_without_echo_and_never_taken_as_an_argument`.
+- [ ] `a_short_id_that_fits_two_tasks_is_refused`.
+- [ ] `apply_and_discard_say_what_they_did`; `discard_asks_first`.
+- [ ] `text_from_the_model_cannot_control_the_terminal`: escape codes are removed.
+
+**Build**
+- [ ] Use `clap` with derive; there are enough commands to earn it.
+- [ ] `run` in a folder that is not a project yet shows the suggested commands and asks to add it.
+- [ ] Remove the HTTP client, `devflow login` and the token commands. The CI job `cli` joins `engine`.
+
+**Check:** complete the terminal part of the [user guide](../USER_GUIDE.md#from-the-terminal) on a real repository, and correct the guide where it is wrong.
+
+## Finished when
+
+- [ ] On Windows and one other system, a real task with a real model went from `run` to `apply` in a repository other than this one. Record the date, model and cost here.
+- [ ] The tests in [`THREAT_MODEL.md`](../THREAT_MODEL.md#5-tests-that-must-exist) section 5 exist, apart from the window's.
+- [ ] README says that 0.3.0 works from the terminal, and what does not exist yet.

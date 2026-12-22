@@ -1,6 +1,6 @@
 # 0005. Model provider strategy and spend controls
 
-- **Status:** **Accepted** — by the project owner on 2026-12-20, with the dated decisions below
+- **Status:** **Superseded** by [0018](0018-built-in-agent-own-keys.md), 2026-12-22
 - **Date:** 2026-10-12
 - **Deciders:** project owner (direction recorded as approved); agent recommendation for specifics
 - **Related requirements:** PR-005, PR-009, PR-010, PR-013

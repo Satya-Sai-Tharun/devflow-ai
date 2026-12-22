@@ -2,7 +2,7 @@
 
 > **Amended 2026-12-18:** SQLAlchemy and `asyncpg` are replaced by SQLx per [0012](0012-rust-backend-and-tauri-clients.md). Transaction, loading and pooling rules still apply. The record below is kept as written.
 
-- **Status:** **Accepted** — approved by the project owner on 2026-10-13
+- **Status:** **Superseded** by [0020](0020-sqlite-storage.md), 2026-12-22
 - **Date:** 2026-10-13
 - **Deciders:** project owner
 - **Related requirements:** PR-001, PR-002, PR-003, PR-011

@@ -1,6 +1,6 @@
 # 0002. Durable job dispatch and recovery strategy
 
-- **Status:** **Accepted** — approved by the project owner on 2026-10-13
+- **Status:** **Superseded** by [0020](0020-sqlite-storage.md), 2026-12-22
 - **Date:** 2026-10-12 (proposed); 2026-10-13 (accepted)
 - **Deciders:** project owner
 - **Related requirements:** PR-005, PR-008, PR-011, PR-012

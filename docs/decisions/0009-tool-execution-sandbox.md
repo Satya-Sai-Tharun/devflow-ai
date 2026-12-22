@@ -1,6 +1,6 @@
 # 0009. Tool execution sandbox and permission model
 
-- **Status:** **Accepted** — by the project owner on 2026-12-20, with the dated decisions below. MCP tools of operator-listed stdio servers were added on 2026-12-21 under the same limits and approval ([design](../superpowers/specs/2026-12-21-mcp-design.md))
+- **Status:** **Superseded** by [0021](0021-worktrees-and-command-permission.md), 2026-12-22
 - **Date:** 2026-10-12
 - **Deciders:** project owner (decision required); agent recommendation
 - **Related requirements:** PR-010, PR-007, PR-009

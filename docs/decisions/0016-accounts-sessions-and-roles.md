@@ -1,6 +1,6 @@
 # 0016. Accounts, credential lifetimes and role permissions
 
-- **Status:** **Accepted** — approved by the project owner on 2026-12-18
+- **Status:** **Superseded** by [0017](0017-open-source-local-first-desktop.md), 2026-12-22
 - **Date:** 2026-12-18
 - **Deciders:** project owner
 - **Supersedes / Superseded by:** resolves items ADR 0003 left open

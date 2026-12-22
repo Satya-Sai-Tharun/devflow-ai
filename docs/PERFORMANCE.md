@@ -1,60 +1,41 @@
-# Performance Budgets and Measurement
+# Performance
 
-## Objective
-Make DevFlow AI responsive without conflating web/API latency with model or tool execution time.
+This document is authoritative for performance budgets.
 
-## Initial targets
-| Metric | Target |
+**Status:** the budgets are targets for 1.0 and nothing has been measured against them. The measurements at the end are of version 0.2.0.
+
+## Budgets
+
+| What the user feels | Target |
 |---|---:|
-| Lightweight/cached API read p95 | < 100 ms |
-| Database-backed API read p95 | < 200 ms |
-| Task submission p95 | < 200 ms |
-| INP | ≤ 200 ms |
-| LCP | ≤ 2.5 s |
-| UI animation | Aim for 60 FPS |
+| App start to a usable window, p95 | < 2 s |
+| Any command that reads local data, p95 | < 50 ms |
+| Start pressed to task visible, p95 | < 200 ms |
+| Worktree ready, repository of 10,000 files, without setup | < 5 s |
+| Diff of 100 changed files shown | < 500 ms |
+| Delay DevFlow adds between model turns, p95 | < 100 ms |
+| Cancel pressed to everything stopped, p95 | < 2 s |
+| Memory, idle, all processes | < 300 MB |
+| Installer size | < 30 MB |
+| Interaction to Next Paint | <= 200 ms |
 
-These are engineering budgets, not claims of current performance.
+Model time, command time and DevFlow's own time are always reported separately.
 
-## Required timing breakdown
-Capture:
-- API server processing time.
-- Database query and pool wait time.
-- Queue dispatch and queue wait.
-- Worker startup and graph stage durations.
-- LLM provider latency.
-- Tool/MCP latency.
-- Verification duration.
-- Total end-to-end task duration.
+## How to keep them
 
-## Backend tactics
-- Return promptly after durable task acceptance and dispatch intent.
-- Execute long-running graphs in a worker.
-- Use async I/O correctly; isolate CPU-heavy work.
-- Bound worker concurrency, timeouts, retries, and output sizes.
-- Use connection pools and query indexes based on evidence.
-- Cache only when invalidation is explicit.
-- Trace slow paths and monitor queue depth, failures, and pool saturation.
+- Send one `text_delta` per 50 ms at most, joined, and render at most once per frame.
+- Load the diff file by file. Show the first 2,000 lines of a file and offer the rest.
+- Virtualise the activity list above 200 rows.
+- Save per turn, not per token.
+- Measure before optimising.
 
-## Frontend tactics
-- Prefer Server Components for static content.
-- Lazy-load expensive editors and visualizations.
-- Keep client bundles small and avoid duplicate state.
-- Batch noisy SSE events and update only affected components.
-- Use skeletons and immediate action feedback.
-- Prefer transform/opacity animations and respect reduced motion.
-- Avoid expensive effects on frequently updated panels.
+## Recording a measurement
 
-## Server cost and native app measures
-Record these once the features exist; no targets are set and none has been measured:
-- Resident memory and CPU of the API and worker, idle and under load.
-- Container image size.
-- App download size and cold start time on each platform.
-- Model tokens and cost per completed task.
+State the system, hardware, version, workload, number of runs, whether it was a warm start, p50, p95, and the exact command. One run is not a result.
 
-## Benchmark protocol
-Record runtime, OS, hardware, dependency versions, workload, concurrency, warm/cold status, duration, percentiles, and command. Compare results before and after a change. Report p50/p95/p99 and error rates. Test a representative workload; do not use a single local request as proof of production performance.
+## Measurements of version 0.2.0
 
-## Measurements
+History: they describe the server and the Python worker, which are being replaced.
 
 ### API reads and submission, local, 2026-12-19
 
