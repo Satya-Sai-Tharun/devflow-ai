@@ -39,6 +39,10 @@ npm --prefix frontend run e2e -- --trace off
 powershell -File tools/validate-docs.ps1
 ```
 
+## Security scans
+
+The `security` CI job runs gitleaks over the whole history, `cargo audit` on the three Rust lockfiles and `npm audit` on the web lockfile. **Proposed** failure rule: any secret found, any Rust vulnerability advisory, or an npm advisory rated high or critical. Unmaintained Rust crates are only reported. The Python lockfile is not audited, because Python leaves the project in M5.
+
 ## A change is ready when
 
 The commands above succeed locally and in CI, the behaviour matches the documents or the documents changed with it, and the pull request states what was not tested.
