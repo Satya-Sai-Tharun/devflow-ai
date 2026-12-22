@@ -45,11 +45,13 @@
 **Files:** create `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md` (a pointer to `docs/SECURITY.md`), `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md`, `THIRD_PARTY_LICENSES`; change `README.md`.
 
 - [ ] `CONTRIBUTING.md`: from clone to a running app in under 10 commands, tried on a clean computer; how to choose a task; what a good pull request holds. Contributions are under the Apache License 2.0.
-- [ ] CI makes the licence list and fails on a licence that is not compatible.
+- [x] CI makes the licence list and fails on a licence that is not compatible.
 - [ ] README: a real screenshot, a short recording, download links, measured results, and limits. No claim without a source.
 - [ ] The owner turns on private vulnerability reporting and branch protection.
 
 **Check:** someone new builds the app with only `CONTRIBUTING.md`.
+
+Done on 2026-12-23: the licence list and its CI step, the contributor guide, the security pointer and the templates. Open: the code of conduct needs a contact address from the owner; the guide was not tried on a clean computer; the README has no recording, downloads or measured results yet.
 
 ## 6.5 Data, deletion and diagnostics
 

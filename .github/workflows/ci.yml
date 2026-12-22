@@ -28,6 +28,9 @@ jobs:
       - run: npm run typecheck
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e -- --trace off
+      # Every dependency's licence goes with Apache-2.0, and the list is current.
+      - run: node --test ../tools/licenses.test.mjs
+      - run: node ../tools/licenses.mjs --check
 
   engine:
     strategy:
