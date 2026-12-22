@@ -16,7 +16,7 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 | R4 | Keys in the keychain only | 1.5 | `a_key_never_prints`, `a_missing_keychain_is_a_clear_error`, `a_key_is_only_given_for_the_address_it_was_saved_for`, `the_real_keychain_round_trips` | Partial: nothing asks for or uses a key yet; the keychain test is not run on Linux |
 | R5 | Open a repository, suggested commands | 3.1, 5.3 | `suggestions_come_from_the_files`, `a_subfolder_finds_the_top_folder` | Partial: engine only; no interface yet |
 | R6 | Worktree per task | 3.2 | `creating_leaves_the_users_folder_unchanged`, `untracked_files_are_not_copied` | Partial: engine only; no task uses it yet |
-| R7 | File tools and commands | 3.3, 3.4, 3.5 | `edit_needs_exactly_one_match`, `line_endings_and_bom_are_kept` | Partial: file tools |
+| R7 | File tools and commands | 3.3, 3.4, 3.5 | `edit_needs_exactly_one_match`, `line_endings_and_bom_are_kept`, `ignored_files_are_left_out`, `secret_files_are_left_out` | Partial: file tools and search |
 | R8 | Command approval | 4.3, 5.5 | | Not started |
 | R9 | Checks and repair | 4.4 | | Not started |
 | R10 | Live activity | 4.2, 5.5 | | Not started |
