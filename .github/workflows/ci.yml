@@ -168,7 +168,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sqlite3 -bail :memory: ".read engine/migrations/0001_initial.sql"
+      - run: |
+          sqlite3 -bail :memory: ".read engine/migrations/0001_initial.sql"
 
   security:
     runs-on: ubuntu-latest
