@@ -25,11 +25,13 @@ Done on 2026-12-23: the harness and the tasks. Recording (the third box after th
 **Files:** create `.github/workflows/release.yml`; change `frontend/src-tauri/tauri.conf.json`, `docs/DEPLOYMENT.md`. The owner keeps an earlier Windows bundle outside this repository; ask for it as a reference.
 
 - [ ] A version tag builds every file in [`DEPLOYMENT.md`](../DEPLOYMENT.md#what-a-release-contains) and makes a draft release with checksums.
-- [ ] The build fails when the tag and the versions in the files differ, or when the `fake-provider` feature is on.
-- [ ] Actions are pinned to a commit. Only the release job can write, and only it sees secrets.
+- [x] The build fails when the tag and the versions in the files differ, or when the `fake-provider` feature is on.
+- [x] Actions are pinned to a commit. Only the release job can write, and only it sees secrets.
 - [ ] The Windows installer works without administrator rights and offers to put `devflow` on the `PATH`.
 
 **Check:** the manual list in `DEPLOYMENT.md` with unsigned files, on three systems.
+
+State on 2026-12-23: `release.yml` is written. A test push built the Windows and Linux files. The macOS build has not succeeded yet: it failed once on icon sizes, now added, and then no runner was free. No tag, no release, and no installer has been installed by hand.
 
 ## 6.3 Signing and updates
 
