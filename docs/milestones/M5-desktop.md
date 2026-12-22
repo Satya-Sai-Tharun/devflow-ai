@@ -42,12 +42,14 @@ Done on 2026-12-22 except the check below: the pages that would show `app_status
 **Files:** create `frontend/app/welcome/page.tsx` and its parts; `frontend/components/provider-form.tsx`, `frontend/components/commands-form.tsx`.
 
 **Tests first**
-- [ ] `the_steps_lead_to_a_project`: provider, test, model, folder, commands, tasks.
-- [ ] `a_refused_key_says_so_and_keeps_the_form`, with the key field empty.
-- [ ] `ollama_without_a_model_explains_what_to_do`; `ollama_not_running_explains_what_to_do`.
-- [ ] One for each folder problem: not a repository, no commits, Git missing.
-- [ ] `the_last_step_names_where_code_is_sent`: the provider's name, or "Nothing leaves this computer" for a local one.
-- [ ] `closing_halfway_comes_back_to_the_same_step`.
+- [x] `the_steps_lead_to_a_project`: provider, test, model, folder, commands, tasks.
+- [x] `a_refused_key_says_so_and_keeps_the_form`, with the key field empty.
+- [x] `ollama_without_a_model_explains_what_to_do`; `ollama_not_running_explains_what_to_do`.
+- [x] One for each folder problem: not a repository, no commits, Git missing.
+- [x] `the_last_step_names_where_code_is_sent`: the provider's name, or "Nothing leaves this computer" for a local one.
+- [x] `closing_halfway_comes_back_to_the_same_step`.
+
+Built on 2026-12-22 at `/welcome`; the tests are in `app/welcome/welcome.test.tsx`, and the steps were clicked through in a browser with a fake shell. The redirect to it from the first page comes with 5.4. The check below needs a person and is open.
 
 **Check:** a person who does not know the project does it while you watch and stay silent. Write down where they stopped.
 
