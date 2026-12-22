@@ -1,8 +1,7 @@
 # Active task
 
-**Task:** [M0](../docs/milestones/M0-alignment.md) task 0.3, CI for the rebuild. Issue #40.
-**Branch:** `chore/40-ci-for-rebuild`, from `dev` at `6950187`, in a pull request into `dev`.
-**Left for the owner:** add `engine` to the required checks once this reaches `main`.
+**Task:** none. [M0](../docs/milestones/M0-alignment.md) is finished except for one step.
+**Left for the owner:** add `engine` to the required checks once it reaches `main`.
 **Next:** [M1](../docs/milestones/M1-engine.md) task 1.1.
 
 ## Template for the next task

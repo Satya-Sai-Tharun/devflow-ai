@@ -11,7 +11,7 @@ Done on 2026-12-22. The owner accepted ADRs [0017](../decisions/0017-open-source
 
 ## 0.2 Sort the unmerged branches
 
-Done on 2026-12-22. Eleven branches held work on 0.2.0 that was not in `dev`. The owner chose this for each:
+Done on 2026-12-22. Eleven branches held work on 0.2.0 that was not in `dev`. The owner chose this for each. The branches are not in this repository; the owner keeps a copy:
 
 | Branch | Holds | Decision |
 |---|---|---|

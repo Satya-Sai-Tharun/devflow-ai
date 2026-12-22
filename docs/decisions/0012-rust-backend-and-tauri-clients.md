@@ -12,7 +12,7 @@
 > - Native sign-in follows the bearer-token proposal below: tokens in the OS keychain, issued by a sign-in that ends in a short-lived one-time code. Its design is reviewed before it is built.
 > - Windows first. macOS, Android and iOS only after Windows works.
 >
-> **Owner decisions (2026-12-20):** the sign-in opens the system browser and returns a one-time code on `127.0.0.1` with PKCE; the app asks for the server address; its token has `write` scope for 30 days. Design: [`../superpowers/specs/2026-12-20-desktop-app-design.md`](../superpowers/specs/2026-12-20-desktop-app-design.md). The Windows app is built in `frontend/src-tauri/`; nothing is signed or released, and no other platform is built.
+> **Owner decisions (2026-12-20):** the sign-in opens the system browser and returns a one-time code on `127.0.0.1` with PKCE; the app asks for the server address; its token has `write` scope for 30 days. Design: [`superpowers/specs/2026-12-20-desktop-app-design.md`](https://github.com/Satya-Sai-Tharun/devflow-ai/blob/v0.2.0/docs/superpowers/specs/2026-12-20-desktop-app-design.md). The Windows app is built in `frontend/src-tauri/`; nothing is signed or released, and no other platform is built.
 
 ## Context
 
