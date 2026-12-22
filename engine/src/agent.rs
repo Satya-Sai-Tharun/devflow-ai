@@ -181,8 +181,15 @@ impl Agent {
             };
             return Ok(tree.path.join(".git").exists().then_some(tree));
         }
-        let tree =
-            worktree::create(&project.path, &self.data_dir, &task.id, &task.title, "HEAD").await?;
+        let tree = worktree::create(
+            &project.path,
+            &self.data_dir,
+            &task.id,
+            &task.title,
+            "HEAD",
+            project.container_image.is_some(),
+        )
+        .await?;
         self.store
             .set_workspace(claim, &tree.base_commit, &tree.branch, &tree.path)
             .await?;

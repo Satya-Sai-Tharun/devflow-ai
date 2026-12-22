@@ -145,3 +145,28 @@ async fn the_project_can_allow_the_network() {
     assert!(output.ends_with("\n1\n"), "{output:?}");
     assert!(runtime(&["rmi", &image_of(&task)]));
 }
+
+#[tokio::test]
+#[ignore = "needs Docker"]
+async fn a_shell_script_runs_when_git_checks_out_with_crlf() {
+    let w = contained(vec![finish("ok")], "true", Some("sh test.sh")).await;
+    std::fs::write(w.user.path().join("test.sh"), "set -e\ntrue\n").unwrap();
+    // As Git for Windows is set up.
+    git_output(w.user.path(), &["config", "core.autocrlf", "true"]);
+    git_output(w.user.path(), &["add", "test.sh"]);
+    let who = ["-c", "user.name=t", "-c", "user.email=t@t"];
+    git_output(
+        w.user.path(),
+        &[&who[..], &["commit", "-qm", "script"]].concat(),
+    );
+
+    let task = w.run().await;
+
+    assert_eq!(
+        task.terminal_reason,
+        Some(TerminalReason::CompletedVerified),
+        "{:?}",
+        task.summary
+    );
+    assert!(runtime(&["rmi", &image_of(&task)]));
+}

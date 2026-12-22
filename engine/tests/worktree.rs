@@ -58,7 +58,9 @@ fn files(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 }
 
 async fn make(project: &Path, dir: &DataDir, title: &str) -> Worktree {
-    create(project, dir, ID, title, "HEAD").await.unwrap()
+    create(project, dir, ID, title, "HEAD", false)
+        .await
+        .unwrap()
 }
 
 #[tokio::test]
