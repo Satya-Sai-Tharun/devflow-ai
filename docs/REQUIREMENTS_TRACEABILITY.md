@@ -26,7 +26,7 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 | R14 | Limits | 2.5, 4.5 | `cost_counts_each_kind_of_token`, `reaching_the_token_limit_pauses`, `an_unknown_price_uses_only_tokens` | Partial: the engine pauses at a limit; nothing shows the usage yet |
 | R15 | Cancel | 3.5, 4.1 | `timeout_ends_the_whole_tree`, `cancel_stops_running_work_and_records_it_after_it_stopped`, `cancel_is_immediate_when_nobody_holds_the_task` | Partial: engine only; no command of a task is cancelled yet |
 | R16 | Continue after a crash | 4.1, 4.6 | `a_stale_heartbeat_becomes_interrupted`, `shutdown_marks_running_tasks_interrupted_within_5_seconds`, `killed_at_every_step`, `an_interrupted_command_is_not_repeated` | Partial: tried on Windows; the other systems at the end of M4 |
-| R17 | Command line | 4.8 | | Not started |
+| R17 | Command line | 4.8 | `cli/tests/cli.rs`: exit codes, `without_a_terminal_an_approval_exits_3_and_says_how_to_continue`, `json_prints_one_object_per_line`, `text_from_the_model_cannot_control_the_terminal`, `ctrl_c_pauses_the_task` | Partial: scripted model only; no real task yet |
 | R18 | Deleting data | 3.2, 6.5 | | Not started |
 | R19 | Accessibility, themes | 5.8 | | Not started |
 | R20 | Signed updates | 6.3 | | Not started |

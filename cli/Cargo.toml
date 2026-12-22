@@ -1,8 +1,8 @@
 [package]
 name = "devflow-cli"
-version = "0.2.0"
-edition = "2024"
-license = "Apache-2.0"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 publish = false
 
 [[bin]]
@@ -10,13 +10,13 @@ name = "devflow"
 path = "src/main.rs"
 
 [dependencies]
-getrandom = "0.4.4"
+clap = { version = "4", features = ["derive"] }
+devflow-engine = { path = "../engine" }
 rpassword = "7.5.5"
-serde_json = "1.0.157"
-ureq = { version = "3.6.0", default-features = false, features = ["rustls"] }
+serde_json = "1"
+tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "signal", "time"] }
 
 [dev-dependencies]
-axum = "0.8.9"
-devflow-api = { path = "../backend" }
-sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "migrate", "macros"] }
-tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "net", "process"] }
+# Turns the scripted model on in the program the tests run.
+devflow-engine = { path = "../engine", features = ["fake-provider"] }
+tempfile = "3"

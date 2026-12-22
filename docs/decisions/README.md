@@ -31,7 +31,7 @@ Nothing. The owner accepted 0017, 0020, 0021 and 0022 on 2026-12-22.
 
 ## Records of version 0.2.0
 
-They explain the code in `backend/`, `agent/` and the current `cli/` and `frontend/`.
+They explain the code in `backend/`, `agent/` and the current `frontend/`.
 
 | ADR | Title | Status |
 |---|---|---|

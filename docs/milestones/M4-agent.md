@@ -196,20 +196,24 @@ Not done: the real task with a 32,000 token model, and a setting for the user to
 **Interface:** the commands and exit codes in [`SPEC.md`](../../SPEC.md#7-command-line) section 7.
 
 **Tests first,** running the real program with `DEVFLOW_FAKE_SCRIPT` and a temporary data folder
-- [ ] `run_completes_and_exits_0`; one test for each other exit code.
-- [ ] `without_a_terminal_an_approval_exits_3`, and says which command it waits for and how to continue.
-- [ ] `yes_to_allows_exactly_that_command_for_this_run`, and saves no rule.
-- [ ] `json_prints_one_object_per_line`, with nothing else on standard output.
-- [ ] `ctrl_c_pauses_the_task`: interrupted, no process left, and the hint shows how to continue. A second Ctrl+C ends at once.
-- [ ] `the_key_is_read_without_echo_and_never_taken_as_an_argument`.
-- [ ] `a_short_id_that_fits_two_tasks_is_refused`.
-- [ ] `apply_and_discard_say_what_they_did`; `discard_asks_first`.
-- [ ] `text_from_the_model_cannot_control_the_terminal`: escape codes are removed.
+- [x] `run_completes_and_exits_0`; one test for each other exit code.
+- [x] `without_a_terminal_an_approval_exits_3`, and says which command it waits for and how to continue.
+- [x] `yes_to_allows_exactly_that_command_for_this_run`, and saves no rule.
+- [x] `json_prints_one_object_per_line`, with nothing else on standard output.
+- [x] `ctrl_c_pauses_the_task`: interrupted, no process left, and the hint shows how to continue. A second Ctrl+C ends at once.
+- [x] `the_key_is_read_without_echo_and_never_taken_as_an_argument`.
+- [x] `a_short_id_that_fits_two_tasks_is_refused`.
+- [x] `apply_and_discard_say_what_they_did`; `discard_asks_first`.
+- [x] `text_from_the_model_cannot_control_the_terminal`: escape codes are removed.
 
 **Build**
-- [ ] Use `clap` with derive; there are enough commands to earn it.
-- [ ] `run` in a folder that is not a project yet shows the suggested commands and asks to add it.
-- [ ] Remove the HTTP client, `devflow login` and the token commands. The CI job `cli` joins `engine`.
+- [x] Use `clap` with derive; there are enough commands to earn it.
+- [x] `run` in a folder that is not a project yet shows the suggested commands and asks to add it.
+- [x] Remove the HTTP client, `devflow login` and the token commands. The CI job `cli` joins `engine`.
+
+The terminal cannot take over: escape codes are removed from all text, and a command that is asked about has its right-to-left letters spelled out. A change set is also made for a cancelled or failed task that changed something, when it is first looked at. `ctrl_c_pauses_the_task` runs on Linux and macOS only; it passed on Linux (Docker) with the rest of the workspace tests on 2026-12-22.
+
+Not done: the check below on a real repository with a real model.
 
 **Check:** complete the terminal part of the [user guide](../USER_GUIDE.md#from-the-terminal) on a real repository, and correct the guide where it is wrong.
 
@@ -217,4 +221,4 @@ Not done: the real task with a 32,000 token model, and a setting for the user to
 
 - [ ] On Windows and one other system, a real task with a real model went from `run` to `apply` in a repository other than this one. Record the date, model and cost here.
 - [ ] The tests in [`THREAT_MODEL.md`](../THREAT_MODEL.md#5-tests-that-must-exist) section 5 exist, apart from the window's.
-- [ ] README says that 0.3.0 works from the terminal, and what does not exist yet.
+- [x] README says that 0.3.0 works from the terminal, and what does not exist yet.

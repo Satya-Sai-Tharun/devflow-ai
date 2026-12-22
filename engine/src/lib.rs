@@ -27,6 +27,7 @@ macro_rules! words {
 mod agent;
 mod checks;
 mod compact;
+mod decide;
 mod die;
 pub mod error;
 pub mod limits;
@@ -38,6 +39,7 @@ pub mod repo;
 mod runner;
 pub mod secrets;
 pub mod store;
+pub mod system;
 pub mod task;
 pub mod tools;
 

@@ -245,6 +245,26 @@ impl Store {
         tx.commit().await.map_err(failed)?;
         Ok(task)
     }
+    /// The one task whose id begins or ends with `short`.
+    pub async fn find_task(&self, short: &str) -> Result<Task, Error> {
+        let usable = !short.is_empty() && short.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
+        let ids: Vec<String> = sqlx::query_scalar(
+            "SELECT id FROM tasks
+             WHERE ?2 AND (substr(id, 1, length(?1)) = ?1 OR substr(id, -length(?1)) = ?1)
+             LIMIT 2",
+        )
+        .bind(short)
+        .bind(usable)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(failed)?;
+        match ids.as_slice() {
+            [id] => self.task(id).await,
+            [] => Err(not_found("task")),
+            _ => Err(conflict("More than one task has this id. Type more of it.")),
+        }
+    }
+
     pub async fn task(&self, id: &str) -> Result<Task, Error> {
         let mut db = self.pool.acquire().await.map_err(failed)?;
         read(&mut db, id).await
