@@ -1,5 +1,7 @@
 //! The providers that can be set up with one choice, and how a saved one is used.
 
+use url::Url;
+
 use super::anthropic::Anthropic;
 use super::openai::{OpenAi, Quirks};
 use super::{Provider, http_client};
@@ -84,6 +86,13 @@ pub fn presets() -> &'static [Preset] {
     PRESETS
 }
 
+/// Where the server at `url` differs from the others.
+fn quirks(url: &Url) -> Quirks {
+    Quirks {
+        max_completion_tokens: url.host_str() == Some("api.openai.com"),
+    }
+}
+
 /// The client for a saved provider. It reads the keychain, which blocks: call it off the
 /// async threads, with a time limit.
 pub fn build(
@@ -113,9 +122,7 @@ pub fn build(
             Box::new(Anthropic::new(client, url, key))
         }
         ProviderKind::OpenAiCompatible => {
-            let quirks = Quirks {
-                max_completion_tokens: url.host_str() == Some("api.openai.com"),
-            };
+            let quirks = quirks(&url);
             Box::new(OpenAi::new(client, url, key, quirks))
         }
     })
@@ -181,6 +188,31 @@ mod tests {
                 assert_eq!(asked[0], check_base_url(preset.base_url).unwrap().as_str());
             }
         }
+    }
+
+    /// Written out again: a wrong address would send a key to the wrong place.
+    #[test]
+    fn each_preset_is_what_it_says() {
+        use ProviderKind::{Anthropic as A, OpenAiCompatible as O};
+        let got: Vec<_> = presets()
+            .iter()
+            .map(|p| {
+                let url = check_base_url(p.base_url).unwrap();
+                (p.id, p.kind, p.base_url, quirks(&url).max_completion_tokens)
+            })
+            .collect();
+        let gemini = "https://generativelanguage.googleapis.com/v1beta/openai";
+        assert_eq!(
+            got,
+            [
+                ("anthropic", A, "https://api.anthropic.com", false),
+                ("openai", O, "https://api.openai.com/v1", true),
+                ("gemini", O, gemini, false),
+                ("openrouter", O, "https://openrouter.ai/api/v1", false),
+                ("ollama", O, "http://localhost:11434/v1", false),
+                ("lmstudio", O, "http://localhost:1234/v1", false),
+            ]
+        );
     }
 
     #[test]

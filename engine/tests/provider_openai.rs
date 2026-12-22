@@ -280,6 +280,13 @@ async fn an_error_inside_the_stream_is_an_error() {
             ProviderError::RateLimited { retry_after: None },
         ),
         (json!({"type": "server_error"}), ProviderError::Unavailable),
+        (json!({"type": "authentication_error"}), ProviderError::Auth),
+        (json!({"type": "permission_error"}), ProviderError::Auth),
+        (json!({"code": "invalid_api_key"}), ProviderError::Auth),
+        (
+            json!({"code": 500, "message": "no valid API key pool"}),
+            ProviderError::Unavailable,
+        ),
     ] {
         let failed = chunk(json!({"error": error, "choices": [{"finish_reason": "error"}]}));
         let body = format!("{start}{failed}");
@@ -366,6 +373,13 @@ async fn each_status_maps_to_its_error() {
             "",
             "<html>no</html>".into(),
             Unavailable,
+        ),
+        // Only Gemini's 400 and a bare stream error mean the key by their words alone.
+        (
+            "429 Too Many Requests",
+            "",
+            error("x", "API key not valid for this rate"),
+            limited(None),
         ),
     ];
     for (status, headers, body, expected) in cases {

@@ -31,6 +31,8 @@ async fn main() -> Result<(), String> {
         last_check_error: None,
         created_at: 0,
     };
+    // The key goes there, and `DEVFLOW_BASE_URL` may be left over from another run.
+    eprintln!("asking {}", provider.base_url);
     let provider = match key {
         Some(key) => build(
             &provider,

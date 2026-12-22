@@ -110,16 +110,29 @@ impl OpenAi {
         {
             return ProviderError::TooLarge;
         }
-        // Gemini answers a wrong key with 400 and no code of its own.
-        if message.is_some_and(|m| m.contains("valid API key") || m.contains("API key not valid")) {
+        // Gemini answers a wrong key with 400 and no code of its own. Under another status
+        // the words may be quoted from the request.
+        let status = status.or(number);
+        if matches!(status.map(|status| status.as_u16()), Some(400) | None)
+            && message
+                .is_some_and(|m| m.contains("valid API key") || m.contains("API key not valid"))
+        {
             return ProviderError::Auth;
         }
-        match status.or(number).map(|status| status.as_u16()) {
+        match status.map(|status| status.as_u16()) {
             Some(401 | 403) => ProviderError::Auth,
             Some(402) => ProviderError::Credit,
             Some(413) => ProviderError::TooLarge,
             Some(429) => ProviderError::RateLimited { retry_after },
             Some(408 | 500..) => ProviderError::Unavailable,
+            // Retrying cannot mend a refused key.
+            None if matches!(
+                word,
+                "authentication_error" | "permission_error" | "invalid_api_key"
+            ) =>
+            {
+                ProviderError::Auth
+            }
             None if word.starts_with("rate_limit") => ProviderError::RateLimited { retry_after },
             None if word != "invalid_request_error" => ProviderError::Unavailable,
             status => match (message, status) {
