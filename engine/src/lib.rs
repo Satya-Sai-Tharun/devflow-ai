@@ -32,3 +32,4 @@ pub mod repo;
 pub mod secrets;
 pub mod store;
 pub mod task;
+pub mod tools;

@@ -93,21 +93,21 @@ pub fn parse(name: &str, input: &serde_json::Value) -> Result<ToolCall, ToolErro
 ```
 
 **Tests first,** for `guard`
-- [ ] `refused_paths`: a table with `/etc/passwd`, `C:\x`, `C:x`, `\\server\x`, `../x`, `a/../../x`, an empty path, NUL, `.git/config`, `.GIT/config`, `a/.git/hooks/x`, `.env`, `sub/.env.local`, `id_rsa`, `key.pem`; on Windows also `NUL`, `con.txt`, `a.txt:stream`, `.env.` and `.git `.
-- [ ] `allowed_paths`: `src/a.rs`, `./a`, `a/../b`, `.env.example`, `.github/x.yml`, `ünï/ファイル.txt`.
-- [ ] `a_symlink_out_of_the_tree_is_refused`: for a file, a folder, a chain, and a new file below a linked folder. A link that stays inside works.
+- [x] `refused_paths`: a table with `/etc/passwd`, `C:\x`, `C:x`, `\\server\x`, `../x`, `a/../../x`, an empty path, NUL, `.git/config`, `.GIT/config`, `a/.git/hooks/x`, `.env`, `sub/.env.local`, `id_rsa`, `key.pem`; on Windows also `NUL`, `con.txt`, `a.txt:stream`, `.env.` and `.git `.
+- [x] `allowed_paths`: `src/a.rs`, `./a`, `a/../b`, `.env.example`, `.github/x.yml`, `ünï/ファイル.txt`.
+- [x] `a_symlink_out_of_the_tree_is_refused`: for a file, a folder, a chain, and a new file below a linked folder. A link that stays inside works.
 
 **Tests first,** for the tools
-- [ ] `edit_needs_exactly_one_match`: 0 and 2 matches change nothing and state the count.
-- [ ] `edit_needs_a_read_first`; `edit_after_an_outside_change_is_refused`.
-- [ ] `line_endings_and_bom_are_kept`: the model sends `\n` for a file with `\r\n`.
-- [ ] `read_numbers_lines_and_says_what_is_left`; `binary_and_large_files_are_refused`.
-- [ ] `a_failed_write_keeps_the_old_file`.
-- [ ] `unknown_tools_and_arguments_are_invalid`: a missing, an extra and a wrongly typed argument, for every tool.
+- [x] `edit_needs_exactly_one_match`: 0 and 2 matches change nothing and state the count.
+- [x] `edit_needs_a_read_first`; `edit_after_an_outside_change_is_refused`.
+- [x] `line_endings_and_bom_are_kept`: the model sends `\n` for a file with `\r\n`.
+- [x] `read_numbers_lines_and_says_what_is_left`; `binary_and_large_files_are_refused`.
+- [x] `a_failed_write_keeps_the_old_file`.
+- [x] `unknown_tools_and_arguments_are_invalid`: a missing, an extra and a wrongly typed argument, for every tool.
 
 **Build**
-- [ ] Write to a temporary file beside the target and rename it. Keep the permission bits.
-- [ ] Tool descriptions are part of the product: say what the tool is for, its limits, and when to use another.
+- [x] Write to a temporary file beside the target and rename it. Keep the permission bits.
+- [x] Tool descriptions are part of the product: say what the tool is for, its limits, and when to use another.
 
 **Check:** the tests on three systems. Review with [`THREAT_MODEL.md`](../THREAT_MODEL.md) T3 and T4 open.
 
