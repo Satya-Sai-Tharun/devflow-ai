@@ -1,74 +1,47 @@
-# Security Baseline
+# Security
 
-This is a design baseline, not a claim that controls are already implemented or independently audited.
+**Status:** rules for 1.0. None is built yet, so every box below is empty. The threats behind them are in [`THREAT_MODEL.md`](THREAT_MODEL.md).
 
-**Scope of this document vs [`THREAT_MODEL.md`](THREAT_MODEL.md):** this file is the concise baseline and review checklist. [`THREAT_MODEL.md`](THREAT_MODEL.md) is authoritative for the full analysis — assets, trust boundaries, STRIDE and AI-specific threats, the 25 testable security requirements (`SR-01`…`SR-25`), and the threat-to-test plan. Where this checklist is terse, the threat model carries the reasoning and the verification method. Neither document may weaken the other.
+## Reporting a problem
 
-## Identity and authorization
-- Authenticate every non-public API endpoint.
-- Authorize every task read, event stream, cancellation, approval, and result access against the caller and tenant/project boundary.
-- Do not rely on opaque task IDs as authorization.
-- Rate-limit task submission and sensitive actions.
+Use **Security → Report a vulnerability** on the GitHub repository, and do not open a public issue. The owner must turn that feature on before 1.0 ([M6](milestones/M6-release.md) task 6.4).
 
+## What DevFlow does not protect you from
 
-**Retention and erasure (ADR 0006, accepted 2026-12-18):** windows are in [`DATABASE.md`](DATABASE.md) §9.2. Raw prompts and model replies are not stored. An erasure removes the person and the content but keeps the anonymised approval fact. A manual `devflow-api prune` enforces the windows and `devflow-api erase` removes a user or a task on request ([`DATABASE.md`](DATABASE.md) §9.3); nothing schedules either.
+**An allowed command runs with your user rights.** It can read your files and use the network. Your test command runs code the agent has just written. A separate worktree keeps the agent's edits away from your folder; it does not contain a running program.
 
-**Sign-in (ADR 0016):** Argon2id password hashes, hashed server-side session tokens, hashed personal access tokens scoped `read` or `write` and at most 90 days old, lockout after 5 failures, and workspace-scoped queries. There is no rate limit by network address, no token or password rotation, and no independent security review: the reviews so far were run by the coding agent.
+So:
 
-## Secrets and data handling
-- Keep provider keys, database credentials, and tokens outside source control.
-- Use environment variables for local development and a secret manager for deployed environments.
-- Provide `.env.example` with placeholders only; never copy real values.
-- Redact secrets and sensitive payloads from logs.
-- Define retention and deletion behavior for prompts, repository content, checkpoints, results, and audit events before production.
+- Use DevFlow on repositories you trust.
+- Read a command before you allow it, and more carefully before you always allow it.
+- Work in a virtual machine or container when you must work on code you do not trust.
 
-## Agent and tool boundaries
-- Treat model output, user prompts, repository files, retrieved documents, and tool output as untrusted.
-- Deny tool access by default; use explicit allowlists and least privilege.
-- Validate tool names and arguments against schemas.
-- Enforce timeouts, output limits, concurrency limits, and filesystem/network restrictions.
-- Run shell or repository-modifying operations in a restricted sandbox, not with unrestricted host privileges.
-- MCP servers are privileged integrations: review their identity, permissions, transport, credentials, and allowed methods. As built, a server is a digest-pinned image the operator lists, reached over stdio in a container with no network, files or secrets; only `tools/call` of a listed tool is sent, and a person approves each call.
-- Require human approval for configured consequential actions; record actor, decision, timestamp, and scope.
-- Retrieved content can inform a decision but cannot grant permissions or override system policy. As built, `search_files` reads only the task's own workspace, needs no approval, changes nothing, and returns at most 16 KiB wrapped as untrusted data.
+DevFlow also cannot control what a model provider does with the content it receives, or protect data from someone who can already use your computer account.
 
-## API and worker safety
-- Validate request size, content type, parameters, and payload shape.
-- Apply task ownership checks to SSE connections and reconnects.
-- Use explicit cancellation semantics; do not imply that a cancellation request means execution has already stopped.
-- Design retries and duplicate delivery for idempotency.
-- Bound worker concurrency, execution duration, model/tool spend where possible, and result sizes.
-- Protect health and operational endpoints appropriately.
+## Rules
 
-## Web app
-- The API serves the exported files with a content security policy: scripts from the same origin plus, on each page, the hashes of that page's own inline scripts as the build lists them, no framing, no plugins (`backend/src/web.rs`, `backend/tests/web.rs`). Inline styles and style elements are refused.
-- Any request other than `GET`, `HEAD` or `OPTIONS` that a browser marks as coming from another origin is refused with `403`: `Sec-Fetch-Site` must be `same-origin` or `none`, or, from a browser without it, `Origin` must match `Host`. This is the cross-site request forgery control, alongside the `SameSite=Strict` cookie (`backend/src/http.rs`).
-- A `viewer` is not shown the prompt of a task someone else submitted.
-- Paths under `/api/` never fall back to a page. HSTS belongs to whatever terminates TLS.
+| ID | Rule |
+|---|---|
+| S1 | The user's working folder changes only in Apply |
+| S2 | File tools reach only the task's worktree, after symlinks are resolved. `.git` and likely secret files are refused |
+| S3 | A command runs only if the user saved it, always allowed exactly it, or allowed this call |
+| S4 | Nothing the model, a file or a command says can grant permission, change a limit or answer an approval |
+| S5 | A declined, expired or replaced approval never leads to execution |
+| S6 | API keys are only in the system keychain, in memory, and in requests to their own provider |
+| S7 | Keys never appear in the database, logs, errors, prompts, diagnostics or a command's environment |
+| S8 | A key is sent only to the address it was saved for. Changing the address asks for the key again. Plain `http` is allowed only for this computer |
+| S9 | Every command, file read, output, reply and task has a limit |
+| S10 | Cancelling or closing ends the whole process tree |
+| S11 | The window shows text from models, files and commands as text only: never as HTML, and never as a link that opens by itself |
+| S12 | The window loads no remote content and can call only the commands in [`API_CONTRACTS.md`](API_CONTRACTS.md) |
+| S13 | Git runs with hooks, external diff programs and text conversion turned off |
+| S14 | Updates install only with a valid signature |
+| S15 | "Passed" is shown only for an exit code of 0 on the final content |
+| S16 | Dependencies come from lockfiles and are checked for known problems in CI |
 
-## Native clients
-- Grant the smallest Tauri capability set; no shell or unrestricted filesystem access from the web view.
-- Set a strict content security policy and load no remote code into the app.
-- Keep tokens in the operating system keychain or keystore, never in web storage.
-- Treat deep links as untrusted input.
-- Verify signatures on updates.
+## Before 1.0
 
-## Audit and incident readiness
-- Record security-relevant decisions and tool invocations with correlation IDs.
-- Avoid storing raw sensitive content in audit records unless justified and governed.
-- Keep enough event history to investigate failures and approvals.
-- Define incident response, credential rotation, and data deletion procedures before production use.
-
-## Security review checklist
-
-Each item maps to a testable requirement in [`THREAT_MODEL.md`](THREAT_MODEL.md). All items remain **unchecked** because each checklist item covers broader product controls than are built. Local tests give partial evidence for authentication, workspace authorization, approval decisions and secret-safe configuration errors; tool restrictions, sandboxing and most resource limits are not built. See [`REQUIREMENTS_TRACEABILITY.md`](REQUIREMENTS_TRACEABILITY.md) for partial evidence status.
-
-- [ ] Authentication and authorization tests cover task and SSE access. → `SR-01`, `SR-02`, `SR-03`
-- [ ] Secrets are absent from tracked files and logs. → `SR-15`
-- [ ] Tools are deny-by-default and permission-scoped. → `SR-05`, `SR-06`, `SR-07`
-- [ ] Sandbox restrictions are tested. → `SR-10`, `SR-24`
-- [ ] Approval gates cannot be bypassed through alternate API/CLI paths. → `SR-11`, `SR-25`
-- [ ] Request, execution, concurrency, and output limits are enforced. → `SR-08`, `SR-12`, `SR-13`, `SR-18`
-- [ ] Retention and deletion policy is documented. → `SR-23`
-
-For every item, the corresponding row in [`REQUIREMENTS_TRACEABILITY.md`](REQUIREMENTS_TRACEABILITY.md) must link to real evidence before it is checked.
+- [ ] Every rule S1 to S16 has a test or a recorded manual check in [`REQUIREMENTS_TRACEABILITY.md`](REQUIREMENTS_TRACEABILITY.md).
+- [ ] Someone who did not write the code has reviewed the path guard, permission, process and keychain code.
+- [ ] The first-allow message was understood by the people in the five-person test.
+- [ ] Private vulnerability reporting is on.

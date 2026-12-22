@@ -1,96 +1,65 @@
-# DevFlow AI — Product Requirements
+# Product requirements
 
-## Product statement
-DevFlow AI is a controlled agentic software-engineering platform that helps developers coordinate AI coding agents through task workflows, repository context, policy-governed tools, human approval, and automated verification.
+**Status:** target for version 1.0. The owner accepted the direction and its [decisions](docs/decisions/README.md) on 2026-12-22.
 
-## Target users
-- Individual developers coordinating one or more coding agents.
-- Small engineering teams that need repeatable, auditable AI-assisted development.
-- Maintainers who want to evaluate task outcomes and reduce unsafe or unverified changes.
+## The product in one sentence
 
-## User problem
-Using multiple coding agents can create fragmented context, conflicting edits, inconsistent tool permissions, weak progress visibility, and unreliable verification. DevFlow AI aims to provide one task lifecycle and a governed execution path.
+DevFlow is an open-source desktop app that completes coding tasks in your own repository with your own API key, and shows you tested changes to accept or refuse.
 
-## MVP interfaces and stack
-- Web dashboard: Next.js App Router, React, TypeScript, Tailwind CSS, shadcn/ui.
-- API: Rust (Axum, Tokio, SQLx).
-- Workflow orchestration: Python worker with a checkpointed LangGraph graph.
-- Platforms: web, Windows 11, macOS, Android, iOS (Tauri 2).
-- CLI: Rust client using the same HTTP API as the UI.
-- Durable data: PostgreSQL.
-- Redis: only where justified for queue coordination, caching, rate limiting, or ephemeral coordination.
-- Long-running agent work runs in a background worker, not in the task-submission request.
-- SSE provides task progress updates.
+## Who it is for
 
-## Goals
-1. Submit and inspect tasks through both dashboard and CLI.
-2. Keep task submission and ordinary API reads responsive.
-3. Represent task state with explicit, validated transitions.
-4. Run agent workflows asynchronously with observable progress.
-5. Support human approval and cancellation at defined checkpoints.
-6. Verify outputs with tests and report outcomes honestly.
-7. Establish secure boundaries for tool and MCP execution.
-8. Build measurable frontend and backend performance budgets.
+A developer who has a Git repository and an API key, or a computer that can run a local model. They want to hand over a piece of work, do something else, and come back to a change they can judge quickly.
 
-## Functional requirements
+## Why they would choose it
 
-- **PR-001 Task submission:** Authenticated clients can submit a task and receive `202 Accepted` plus a stable task identifier after durable acceptance.
-- **PR-002 Task inspection:** Clients can retrieve the authoritative task state, timestamps, attempts, and permitted result details.
-- **PR-003 Lifecycle integrity:** State transitions are validated centrally; invalid transitions are rejected and tested.
-- **PR-004 Shared API:** Dashboard and CLI use the same API contract and authorization rules.
-- **PR-005 Background execution:** Long-running agent workflows execute in a worker, independent of HTTP request lifetime.
-- **PR-006 Progress events:** Clients can receive task progress via SSE and recover by fetching the current task snapshot.
-- **PR-007 Approval:** Tasks can pause for an explicit human decision before configured consequential operations.
-- **PR-008 Cancellation and timeout:** Supported tasks can be cancelled; deadlines and timeout outcomes are visible.
-- **PR-009 Verification:** Workflow results include verification status and test evidence when checks are run.
-- **PR-010 Tool governance:** Tool/MCP execution is allowlisted, validated, bounded, permissioned, and audited.
-- **PR-011 Recovery:** Worker errors, retries, duplicate deliveries, and restarts do not silently corrupt lifecycle state.
-- **PR-012 Observability:** Logs and metrics correlate API requests, tasks, attempts, workflow stages, and tool calls without leaking secrets.
-- **PR-013 Performance:** The project measures API latency, UI responsiveness, queue wait, and task execution separately.
-- **PR-014 CLI parity:** CLI supports core task submission, status, event/progress viewing, cancellation, and approval actions as authorized.
-- **PR-015 Usable UI states:** Dashboard includes loading, empty, success, error, reconnecting, approval-needed, and cancelled states.
+1. **It cannot surprise your working folder.** Each task has its own copy, so you keep working while it runs.
+2. **It proves its work.** Your checks run on the result, and the app separates "checks passed" from "not checked".
+3. **It works with the provider you choose,** including a model on your own computer.
+4. **You see what it costs,** and it stops at your limit.
+5. **It survives being closed.** A task continues from its last saved step.
 
-## Non-goals for the first foundation milestone
-- Unrestricted autonomous shell or filesystem access.
-- Automatically merging or deploying code without explicit policy and approval.
-- Building every agent adapter or MCP integration at once.
-- Premature microservices or distributed infrastructure without measured need.
-- Implementing advanced RAG/vector search before core task lifecycle and execution are reliable.
-- Promising exactly-once execution or fixed LLM response times.
-- Optimizing based on intuition without reproducible measurements.
+## Requirements
 
-## Performance budgets
-Initial targets to benchmark, not claims of achieved performance:
-- Lightweight/cached API reads: p95 < 100 ms.
-- Database-backed reads: p95 < 200 ms.
-- Task submission: p95 < 200 ms.
-- INP ≤ 200 ms and LCP ≤ 2.5 s on representative test conditions.
-- Aim for 60 FPS during representative UI interactions.
-- Report API latency separately from model/tool latency and total task completion time.
+| ID | Requirement | Milestone |
+|---|---|---|
+| R1 | Install from one file per platform. Git is the only prerequisite | M6 |
+| R2 | First start leads through adding a model, testing it and opening a project | M5 |
+| R3 | Anthropic, OpenAI, Gemini, OpenRouter, Ollama, LM Studio and custom compatible addresses | M2 |
+| R4 | Keys are kept in the system keychain and nowhere else | M1 |
+| R5 | Open any Git repository, with suggested setup and check commands the user can edit | M3, M5 |
+| R6 | Each task works in its own worktree and branch | M3 |
+| R7 | The agent can list, read, search, edit, create and delete files, and run commands | M3, M4 |
+| R8 | An unknown command waits for a decision: allow once, always allow, decline, or stop | M4 |
+| R9 | The project's checks run on the result. Failures go back to the agent, at most 3 rounds | M4 |
+| R10 | Live activity: what the agent says, does and is waiting for | M4, M5 |
+| R11 | Review the diff by file, with the check results beside it | M5 |
+| R12 | Apply to the working folder, keep as a branch, or discard | M3, M5 |
+| R13 | Follow up on a finished task, in the same worktree | M4, M5 |
+| R14 | Token and cost limits per task. Reaching one pauses the task | M4 |
+| R15 | Cancel stops the model call and the running command | M4 |
+| R16 | After a crash or restart, an unfinished task can be continued | M4 |
+| R17 | The `devflow` command does the same work without the app | M4 |
+| R18 | Deleting a task or project removes its data, worktree and branch | M3, M6 |
+| R19 | The interface works by keyboard and screen reader, in light and dark | M5 |
+| R20 | Signed updates, offered and never forced | M6 |
 
-## MVP acceptance criteria
-1. A task can be submitted from CLI and dashboard and returns the same task identifier and status contract.
-2. Submission does not wait for full graph execution.
-3. Lifecycle transitions are unit-tested, including invalid transitions.
-4. Task state survives API/worker restart under the chosen persistence design.
-5. A client can reconnect to task progress and recover the current state.
-6. Approval, failure, cancellation, and success states are distinguishable.
-7. Tool access is denied by default unless explicitly allowed by policy.
-8. Core API and UI paths have unit/integration tests.
-9. Performance results include environment, load, percentiles, and test command.
-10. Documentation distinguishes implemented features from planned features.
+## Not in 1.0
 
-## Success metrics
-- API p50/p95/p99 latency under defined load.
-- Queue wait and task completion duration by workflow stage.
-- Task success/failure/retry rates and verification pass rate.
-- UI Core Web Vitals and interaction responsiveness.
-- Recovery correctness after worker interruption.
-- Percentage of consequential tool actions governed by policy and approval.
-- Reproducibility of local setup and tests.
+- Accounts, teams, a server, a web app or mobile apps.
+- Selling, proxying or bundling model access.
+- Driving other coding agents.
+- MCP servers, container isolation and pull requests. They are planned for [after 1.0](docs/milestones/M7-after-1.0.md).
+- Pushing, merging or deploying without the user doing it.
 
-## Constraints and open decisions
-- Preserve the current repository and agent configuration; reconcile before moving files.
-- Choose and document package managers and supported runtime versions during the foundation milestone.
-- Select a durable queue/dispatch design and recovery guarantees before implementing workers.
-- Define authentication, tenancy, data retention, deployment, and sandbox policy before production use.
+## Accepted when
+
+1. A person who has never seen DevFlow, with Git and an API key, goes from the download page to an applied change in their own repository without a terminal and without help. Five people try it; four succeed.
+2. On the [evaluation set](docs/milestones/M6-release.md), results are published with model, cost and time for each task. The owner sets the pass mark after the first run.
+3. No task ever changes the user's working folder before Apply. A test proves it for every way a task can end.
+4. Killing the app at any step loses no more than the step in progress, and the task can continue.
+5. No key appears in the database, the logs, the prompts, a command's environment or the diagnostics file.
+6. The app never shows "checks passed" unless every configured check exited with 0 on the final change.
+
+## How we will know it works
+
+DevFlow sends no telemetry, so the measures are the evaluation set, the five-person test, and what people report: tasks applied without edits, issues opened by strangers, and contributors who return.

@@ -1,0 +1,140 @@
+# M5. Desktop app
+
+**Goal:** everything from M4 in a window that a new user understands without help. The old code goes. Released as 0.4.0.
+
+**Read:** [`API_CONTRACTS.md`](../API_CONTRACTS.md), [`Design-system.md`](../../Design-system.md) sections 2, 3, 8, 9, 10 and 12.
+
+**Mistakes to expect:** a window reloaded during a task; thousands of activity lines; a diff with a line of a million characters; a decision made in the terminal while the window shows the question; a user with no keychain, no Git or no network.
+
+Tell the owner at the start of this milestone that signing certificates for M6 take time to arrange.
+
+## 5.1 Commands, events and types
+
+**Files:** create `engine/src/wire.rs`, `frontend/src-tauri/src/commands.rs`, `frontend/src-tauri/src/follow.rs`, `frontend/lib/engine.ts`, `frontend/lib/engine-types.ts` (generated), `frontend/lib/fake-shell.ts`; rewrite `frontend/src-tauri/src/main.rs`; change `frontend/src-tauri/Cargo.toml`, `tauri.conf.json`, the root `Cargo.toml`, `ci.yml`.
+
+**Interface:** every command in `API_CONTRACTS.md`, and in TypeScript:
+
+```ts
+export async function call<K extends keyof Commands>(name: K, input: Commands[K]["input"]): Promise<Commands[K]["output"]>;
+export class EngineError extends Error { code: ErrorCode; detail: string | null }
+export function follow(taskId: string, afterSeq: number, on: (event: FollowEvent) => void): () => void;
+```
+
+**Tests first**
+- [ ] Rust `each_command_reaches_the_engine`, with the fake provider; `an_error_keeps_its_code`; `no_command_returns_a_key`.
+- [ ] Rust `following_replays_then_continues_without_gaps`: events are added while the replay runs. `a_closed_window_ends_the_follow`.
+- [ ] Rust `types_are_up_to_date`: the generated file equals the one in Git.
+- [ ] TypeScript `a_missing_number_reloads_the_task`; `text_pieces_are_joined_per_frame`.
+
+**Build**
+- [ ] `ts-rs` for types. Remove `openapi-typescript`.
+- [ ] One running program per user: a second start brings the window to the front (`tauri-plugin-single-instance`).
+- [ ] Capabilities: only these commands, the folder and save dialogs, and notifications. No shell, file system or HTTP plugin. `withGlobalTauri` is off. Keep the strict content policy and allow no remote address.
+- [ ] `open_key_page` opens only an address in the presets.
+
+**Check:** `npx tauri dev` opens, and `app_status` is shown.
+
+## 5.2 First start
+
+**Files:** create `frontend/app/welcome/page.tsx` and its parts; `frontend/components/provider-form.tsx`, `frontend/components/commands-form.tsx`.
+
+**Tests first**
+- [ ] `the_steps_lead_to_a_project`: provider, test, model, folder, commands, tasks.
+- [ ] `a_refused_key_says_so_and_keeps_the_form`, with the key field empty.
+- [ ] `ollama_without_a_model_explains_what_to_do`; `ollama_not_running_explains_what_to_do`.
+- [ ] One for each folder problem: not a repository, no commits, Git missing.
+- [ ] `the_last_step_names_where_code_is_sent`: the provider's name, or "Nothing leaves this computer" for a local one.
+- [ ] `closing_halfway_comes_back_to_the_same_step`.
+
+**Check:** a person who does not know the project does it while you watch and stay silent. Write down where they stopped.
+
+## 5.3 Sidebar and settings
+
+**Files:** create `frontend/components/sidebar.tsx`, `frontend/app/project/page.tsx`; rewrite `frontend/app/settings/page.tsx`, `frontend/app/layout.tsx`.
+
+**Tests first**
+- [ ] `projects_show_how_many_tasks_wait`.
+- [ ] `commands_can_be_added_moved_and_removed`; `an_always_allowed_command_can_be_removed`.
+- [ ] `replacing_a_key_never_shows_the_old_one`; `changing_the_address_asks_for_the_key`.
+- [ ] `removing_a_project_says_what_is_kept`: "Your folder is not changed."
+- [ ] `a_moved_folder_is_reported_and_can_be_chosen_again`.
+
+**Check:** the tests, and both themes by eye.
+
+## 5.4 New task and task list
+
+**Files:** rewrite `frontend/app/page.tsx`; create `frontend/components/new-task.tsx`, `frontend/components/task-row.tsx`; rewrite `frontend/components/status-badge.tsx`, `frontend/lib/tasks.ts`.
+
+**Tests first**
+- [ ] `every_state_and_reason_has_its_label`: the tables in the design system, row by row.
+- [ ] `green_only_for_passed_checks`.
+- [ ] `uncommitted_changes_are_mentioned_before_start`.
+- [ ] `a_double_press_starts_one_task`; `a_failed_start_keeps_the_text`.
+- [ ] `tasks_that_need_the_user_come_first`; `a_finished_change_says_not_applied`.
+- [ ] `the_list_updates_when_the_terminal_changes_a_task`, within 2 s.
+
+**Check:** the tests.
+
+## 5.5 Activity and approval
+
+**Files:** rewrite `frontend/app/task/page.tsx`, `task-view.tsx`, `approval-panel.tsx`; create `activity.tsx`, `tool-line.tsx`, `frontend/components/command-text.tsx`; rewrite `frontend/components/agent-text.tsx`.
+
+**Tests first**
+- [ ] `a_task_replays_the_same_after_reload`.
+- [ ] `text_cannot_become_markup_or_a_link`: tags, a `javascript:` link and an image in Markdown, in agent text, file names and output (S11).
+- [ ] `the_whole_command_is_visible`: long, several lines, with trailing spaces.
+- [ ] `each_choice_sends_its_decision_once`.
+- [ ] `a_decision_made_elsewhere_closes_the_panel`; `an_expired_one_cannot_be_pressed`.
+- [ ] `focus_goes_to_the_panel_heading_and_not_to_a_button`.
+- [ ] `the_first_allow_explains_the_risk`, once.
+- [ ] `reading_older_lines_is_not_interrupted` by new ones.
+- [ ] `ten_thousand_lines_stay_usable`.
+- [ ] `each_block_reason_offers_its_action`.
+
+**Check:** the tests; then a real task with an approval, minimised, until the notification appears.
+
+## 5.6 Reviewing the change
+
+**Files:** create `frontend/app/task/changes.tsx`, `checks.tsx`, `action-bar.tsx`, `frontend/components/diff-view.tsx`, `frontend/lib/diff.ts`.
+
+**Tests first**
+- [ ] `added_removed_renamed_and_binary_files_are_clear`, without colour too.
+- [ ] `large_files_and_long_lines_do_not_freeze_the_window`.
+- [ ] `changed_tests_are_marked`.
+- [ ] `apply_after_failed_checks_warns`.
+- [ ] `a_refused_apply_names_the_files_and_offers_the_branch`.
+- [ ] `discard_asks_and_names_what_is_lost`.
+- [ ] `ask_for_more_opens_the_new_task`, and the old one points to it.
+- [ ] `the_diff_updates_while_the_agent_works`.
+
+**Check:** review and apply a real change of 10 files.
+
+## 5.7 Remove version 0.2.0
+
+**Files:** delete `backend/`, `agent/`, `compose.yaml`, `.env.example`, `.dockerignore`, `start-dev.bat`, `docs/openapi.json`, `tools/backup.sh`, `tools/restore-drill.sh`, `tools/loadtest.js`, `tools/measure_*.py`; in `frontend/` the pages `connect`, `files`, `sign-in`, the token settings, `lib/api*.ts`, `lib/connect*.ts`, `src-tauri/src/client.rs`, and what only they use. Change `ci.yml`, `.gitignore`, `.githooks/`, `.github/`.
+
+- [ ] Ask the owner before deleting, and show the list. Tag `v0.2.0` keeps all of it.
+- [ ] Before `agent/tests/` goes, read each test name and note the new test that covers the same behaviour, or why it no longer applies. Put that table in the pull request.
+- [ ] Remove what describes two designs from `PROJECT_CONTEXT.md`, `AGENTS.md`, `CLAUDE.md`, `ARCHITECTURE.md` section 8, `CODE_STYLE.md`, `frontend/README.md` and the index.
+- [ ] The owner removes `backend`, `cli`, `agent` and `web` from the required checks and adds the new ones.
+
+**Check:** `rg -i "postgres|langgraph|compose|DEVFLOW_DATABASE_URL"` finds only history folders, decisions and the changelog. A fresh clone builds with only Rust, Node and Git installed.
+
+## 5.8 Whole flows and accessibility
+
+**Files:** rewrite `frontend/e2e/`; create `frontend/e2e/flow.spec.ts`, `a11y.spec.ts`, `keyboard.spec.ts`; change `docs/USER_GUIDE.md`, `Design-system.md`.
+
+**Tests first**
+- [ ] `first_start_to_applied_change`, with the fake shell.
+- [ ] `the_same_with_the_keyboard_only`.
+- [ ] No automatic accessibility finding on any screen, in both themes, with reduced motion and at 200 % zoom.
+- [ ] `status_changes_are_announced_once`.
+- [ ] `closing_with_work_running_asks`.
+
+**Check:** go through one task with Narrator or VoiceOver and note the problems. Measure the window budgets in [`PERFORMANCE.md`](../PERFORMANCE.md).
+
+## Finished when
+
+- [ ] The [user guide](../USER_GUIDE.md) was followed word by word on Windows and one other system, and corrected.
+- [ ] The owner has decided the points in section 14 of the design system.
+- [ ] One design is left in the repository.

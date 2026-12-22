@@ -1,6 +1,6 @@
 # 0015. Workspace roles, cancellation, approval expiry and event sequencing
 
-- **Status:** **Accepted** — approved by the project owner on 2026-12-18
+- **Status:** **Superseded** by [0020](0020-sqlite-storage.md), 2026-12-22
 - **Date:** 2026-12-18
 - **Deciders:** project owner
 - **Supersedes / Superseded by:** resolves the workspace-roles item ADR 0003 left open

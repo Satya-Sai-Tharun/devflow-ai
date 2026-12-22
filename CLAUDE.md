@@ -30,6 +30,7 @@ This project has a knowledge graph at graphify-out/ with god nodes, community st
 - SQL migrations are not graphed: the optional `tree_sitter_sql` dependency is not installed.
 - `graphify update` re-reads files without a language model; run `/graphify --update` for semantic extraction of documents.
 - There is no `graphify-out/wiki/index.md`.
+- It describes version 0.2.0. The new design exists only in the documents until M1 adds code.
 
 The Markdown source-of-truth documents ([`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) and [`docs/DOCUMENTATION_INDEX.md`](docs/DOCUMENTATION_INDEX.md)) win over the graph.
 

@@ -1,6 +1,6 @@
 # 0013. Agent orchestration in Python with LangGraph
 
-- **Status:** **Accepted** — directed by the project owner on 2026-12-18
+- **Status:** **Superseded** by [0019](0019-rust-engine.md), 2026-12-22
 - **Date:** 2026-12-18
 - **Deciders:** project owner
 - **Supersedes / Superseded by:** amends ADR 0012 (orchestration) and ADR 0007 (tooling)

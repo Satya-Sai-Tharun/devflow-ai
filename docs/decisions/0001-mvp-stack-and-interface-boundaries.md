@@ -2,7 +2,7 @@
 
 > **Amended 2026-12-18:** Language and framework choices are replaced by [0012](0012-rust-backend-and-tauri-clients.md). The interface boundaries still apply. The record below is kept as written.
 
-- **Status:** Accepted — owner-approved direction (recorded, not inferred)
+- **Status:** **Accepted**; its web, mobile and HTTP API parts are superseded by [0017](0017-open-source-local-first-desktop.md), 2026-12-22
 - **Date:** 2026-10-12
 - **Deciders:** project owner
 - **Related requirements:** PR-001 … PR-015

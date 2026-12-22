@@ -1,27 +1,19 @@
 # Agent Instructions — DevFlow AI
 
 ## Read first
-Before making changes, inspect Git status and read:
-1. `PROJECT_CONTEXT.md` — master briefing, verified repository state, conflict-resolution order
-2. `AGENTS.md` (this file)
-3. `PRD.md`
-4. `SPEC.md`
-5. `ARCHITECTURE.md`
-6. `Design-system.md` for UI work
-7. `CODE_STYLE.md`
-8. `docs/SECURITY.md` and `docs/THREAT_MODEL.md`
-9. `docs/TESTING.md`
-10. `docs/DOCUMENTATION_INDEX.md` — which document is authoritative for your subject
-11. `PLAN.md`
-12. `.agent-state/CURRENT.md` and `.agent-state/ACTIVE-TASK.md`
+1. [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md): what this is, and which of the two designs you are looking at.
+2. This file.
+3. Your task in [`docs/milestones/`](docs/milestones/README.md), and the documents it names.
+4. [`.agent-state/CURRENT.md`](.agent-state/CURRENT.md) and [`.agent-state/ACTIVE-TASK.md`](.agent-state/ACTIVE-TASK.md), and `git status`.
 
-Read the subject documents relevant to your change; you are not expected to read all of them for every task. Use `docs/DOCUMENTATION_INDEX.md` § 9 to find the right one quickly.
-For deployment work, also read `docs/DEPLOYMENT.md`; it records current limits and future operational requirements, not a production deployment specification.
+[`docs/DOCUMENTATION_INDEX.md`](docs/DOCUMENTATION_INDEX.md) says which document owns each subject. You do not need to read all of them.
 
-## Verified starting conditions
-At baseline commit `e82ba8f`, this repository contained documentation and specifications only. The initial Python API foundation was merged into `dev` by PR #2 at `f373ebc`; The backend was ported to Rust on 2026-12-18 (ADR 0012). `.agent-state/CURRENT.md` records verified current facts. Product requirements remain planned unless evidence is linked (see `docs/REQUIREMENTS_TRACEABILITY.md`).
+## Two designs in one repository
+`backend/`, `agent/`, `compose.yaml` and the present `cli/` and `frontend/` are version 0.2.0. They are frozen: do not extend or fix them unless a task says so. New work goes where the milestone task says. [M5](docs/milestones/M5-desktop.md) removes the old code.
 
-Also follow existing tool-specific instructions (`CLAUDE.md`, `.github/copilot-instructions.md`, `.codex`, `.opencode`, `.agents`, and other agent configs). If instructions conflict, stop and report the conflict rather than silently deleting or weakening a rule.
+Work that depends on a decision marked **Proposed** in [`docs/decisions/`](docs/decisions/README.md) does not start until the owner accepts it.
+
+If instructions conflict, stop and report the conflict. Do not delete or weaken a rule.
 
 ## Cross-agent support
 
@@ -55,7 +47,16 @@ Rules for adapter files:
 - **Portability rule:** tracked files must never contain a machine-specific absolute path. In particular, gitignored `.codex/hooks.json` and `.claude/settings.json` in this checkout reference `C:/Users/<user>/.local/bin/...`. That is acceptable *only* because they are untracked and machine-local; never copy such a path into a tracked file. `tools/validate-docs.ps1` fails the build if one appears in documentation.
 
 ## Product direction
-MVP: Next.js (static export) + shadcn/ui UI for web and, through Tauri 2, Windows 11, macOS, Android, and iOS; Rust (Axum, SQLx) API; Python LangGraph agent worker (`agent/`, ADR 0013); Rust CLI using the same API; PostgreSQL for durable state; Redis only when justified. Task submission must remain independent of full agent execution.
+An open-source desktop app and CLI that complete coding tasks in the user's own repository with the user's own API key, on the user's computer. No server, no accounts, no telemetry. Add nothing outside that scope.
+
+## Doing a milestone task
+1. Check that the tasks it depends on are done, and that the code they promise exists. If a name or signature differs from the task text, the code wins: say so, and correct the task text.
+2. Do one task per branch and pull request. Do not start the next one early.
+3. Write the tests the task lists first, and see them fail for the expected reason.
+4. Write the code. Stay inside the files the task lists. If you need another, say why in the handoff.
+5. Run the commands under "Check" in the task, plus the ones in [`docs/TESTING.md`](docs/TESTING.md).
+6. Update the rows in [`docs/REQUIREMENTS_TRACEABILITY.md`](docs/REQUIREMENTS_TRACEABILITY.md), the task's checkboxes and `.agent-state/`.
+7. If the task leaves a real question open, or a step turns out to be wrong, stop and ask. Do not invent product behaviour.
 
 ## Working protocol
 - Use one coding agent at a time by default. Codex is the primary coding agent unless the user explicitly selects another.
@@ -75,7 +76,7 @@ MVP: Next.js (static export) + shadcn/ui UI for web and, through Tauri 2, Window
 
 ## Git branches and integration
 - `main` is the stable, reviewed release branch. `dev` is the integration branch for approved implementation work.
-- Use `feature/<short-description>` for feature implementation, `fix/<short-description>` for bug fixes, `test/<short-description>` for testing infrastructure or test-focused changes, `docs/<short-description>` for documentation-only work, and `chore/<short-description>` for tooling and maintenance. Branch names must be lowercase and use hyphens.
+- Put the issue number before the description (see GitHub workflow). Use `feature/<short-description>` for feature implementation, `fix/<short-description>` for bug fixes, `test/<short-description>` for testing infrastructure or test-focused changes, `docs/<short-description>` for documentation-only work, and `chore/<short-description>` for tooling and maintenance. Branch names must be lowercase and use hyphens.
 - Before any branch operation, inspect `git status`, the current branch, `HEAD`, and available local and remote branches. Never create a branch without checking whether it already exists.
 - Feature branches start from the current, verified `dev` branch unless the task explicitly requires another base. Do not develop features directly on `main` or `dev`.
 - Integrate reviewed feature branches into `dev` through pull requests. Promote `dev` to `main` only through an explicitly authorized, reviewed release.
@@ -84,12 +85,13 @@ MVP: Next.js (static export) + shadcn/ui UI for web and, through Tauri 2, Window
 ## GitHub workflow
 These add to the branch rules above. Creating an issue or pull request, reviewing, merging and tagging still need the owner's authorization.
 
-- **Issues:** each piece of work has an issue with a checklist of what done means.
+- **Issues:** new work starts as a GitHub issue, before any branch. Each piece of work has an issue with a checklist of what done means.
+- **Issue references:** name the branch `<type>/<issue number>-<short-description>` (for example `fix/21-lease-reclaim`), end each commit message with `Refs #<number>`, and close the issue from the pull request (below). If an issue cannot be filed yet, say so and ask before starting.
 - **Pull requests:** branch from `dev`, open the pull request into `dev`, and put `Closes #<number>` in the description. GitHub closes the issue only when the change reaches `main`, the default branch.
 - **Review:** before merging, read the diff under Files changed, comment on specific lines and submit the review. GitHub allows only a Comment review on your own pull request. Do not submit empty reviews.
 - **Merge:** only after CI passes.
 - **Releases:** promote `dev` to `main` through a pull request, then tag the merge commit `vX.Y.Z` and record the release in `CHANGELOG.md`.
-- **Protection of `main` (set by the owner in GitHub settings):** pull request required, with 0 approvals while there is one maintainer; checks `backend`, `cli`, `agent`, `web` and `docs` required on an up-to-date branch; no bypassing; no force pushes or deletion. Raise the approvals to 1 when a second person has write access.
+- **Protection of `main` (set by the owner in GitHub settings):** pull request required, with 0 approvals while there is one maintainer; the CI checks required on an up-to-date branch (their names change in M0, M1 and M5; update the setting then); no bypassing; no force pushes or deletion. Raise the approvals to 1 when a second person has write access.
 - **Attribution:** no co-author trailer or tool attribution in commits or pull request descriptions.
 
 ## Agent isolation and handoffs
@@ -100,25 +102,22 @@ These add to the branch rules above. Creating an issue or pull request, reviewin
 - Do not assume independent CLI sessions can communicate automatically. Verify any actual messaging implementation before describing it as available.
 
 ## Engineering rules
-- Keep HTTP request handlers short; never await the full agent workflow during task submission.
-- Use explicit task state transitions and test invalid transitions.
-- Treat agent output, retrieved context, repository files, and tool output as untrusted data.
-- Tool execution is deny-by-default, allowlisted, schema-validated, permissioned, bounded, and audited.
-- No unrestricted host shell/filesystem/network access for agents.
-- Use async I/O correctly; do not block async handlers.
-- Bound concurrency, retries, execution time, output size, and resource use.
-- Use the shared API for CLI and web workflows; do not duplicate business logic in the CLI.
-- Use existing design tokens and shadcn/ui conventions for UI work.
-- Do not claim a test, command, performance target, or security control passed unless it was actually verified.
+- [`CODE_STYLE.md`](CODE_STYLE.md) for code, [`docs/SECURITY.md`](docs/SECURITY.md) for rules S1 to S16. A security rule is never weakened to make a task easier.
+- The user's working folder changes only through Apply.
+- Only `engine/src/task.rs` decides which state changes are legal. Test the illegal ones.
+- Model output, repository files and command output are untrusted data.
+- The desktop shell and the CLI hold no business rules. The engine holds no interface code.
+- Bound every wait, retry, output and loop.
+- Use the design tokens and shadcn/ui parts for interface work.
+- Do not claim that a test, command or target passed unless you ran it and saw it.
 
 ## Documentation rules
-- `docs/DOCUMENTATION_INDEX.md` § 2 defines which document is authoritative for each subject. Change the authoritative document, then update every document that restates it, in the same change set.
-- After any documentation change, run `powershell -File tools/validate-docs.ps1` and report the actual result in the handoff.
-- Never restate a contract in a second document; summarize and link instead.
-- Mark anything not owner-approved as **Proposed** or **Unresolved decision**. A proposal is not a decision and must not be cited as one.
-- `docs/PERFORMANCE.md` is authoritative for performance budgets. Record a benchmark only with environment, workload, concurrency, duration, percentiles, and the exact command.
-- Do not delete or archive documents; recommend archival and wait for owner approval.
-- Do not edit `.agents/`, `.claude/`, `.codex/`, `.opencode/` — these are gitignored third-party skill libraries.
+- Change the document that owns the subject, then everything that repeats it, in the same pull request ([index](docs/DOCUMENTATION_INDEX.md)).
+- After any change to a document run `powershell -File tools/validate-docs.ps1` and report the result.
+- Mark anything the owner has not approved as **Proposed** or **Unresolved**. A proposal is not a decision.
+- Say what exists and what is planned. Never mix them.
+- Do not delete documents without the owner's approval.
+- Do not edit `.agents/`, `.claude/`, `.codex/` or `.opencode/`. They are gitignored third-party tools.
 
 ## Required handoff
 For each task, report:
