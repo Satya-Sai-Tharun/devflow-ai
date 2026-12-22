@@ -1,0 +1,8 @@
+{
+  "language": "python",
+  "kind": "feature",
+  "prompt": "Add export_csv(people) to people.py. It returns CSV text with the header name,age and one row for each person, correct also for names with commas or quotes.",
+  "check": "python -m unittest -q",
+  "hidden": "python -m unittest -q hidden_test",
+  "held_out": true
+}

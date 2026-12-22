@@ -1,0 +1,8 @@
+{
+  "language": "rust",
+  "kind": "refactor",
+  "prompt": "parse_port panics on bad input. Change it to return Result<u16, String> and do not panic. Port 0 is bad input too. Update the callers.",
+  "check": "cargo test --offline -q",
+  "hidden": "cargo test --offline -q --test hidden",
+  "held_out": true
+}

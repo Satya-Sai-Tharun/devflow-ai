@@ -376,3 +376,39 @@ fn diagnostics_are_shown_and_saved_as_shown() {
     let saved = std::fs::read_to_string(file).unwrap();
     assert!(shown.starts_with(&saved), "{shown}");
 }
+
+fn last_json(out: &Output) -> Value {
+    serde_json::from_str(text(&out.stdout).lines().last().unwrap()).unwrap()
+}
+
+#[test]
+fn the_json_of_a_task_says_what_it_used() {
+    let w = World::new(Some("exit 0"));
+
+    let out = w.run(
+        &["--json", "run", "Add b"],
+        &[write("b.txt"), finish("Done")],
+    );
+
+    let used = &last_json(&out)["used"];
+    assert_eq!(used["turns"], 2, "{used}");
+    assert!(
+        used["tokens"].is_i64() && used["cost_microusd"].is_i64(),
+        "{used}"
+    );
+}
+
+#[test]
+fn decline_others_refuses_a_command_not_named_and_goes_on() {
+    let w = World::new(Some("exit 0"));
+    let script = [
+        run_command("echo x > made.txt"),
+        write("b.txt"),
+        finish("Done"),
+    ];
+
+    let out = w.run(&["--json", "run", "Add b", "--decline-others"], &script);
+
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    assert_eq!(last_json(&out)["change"]["files_changed"], 1);
+}

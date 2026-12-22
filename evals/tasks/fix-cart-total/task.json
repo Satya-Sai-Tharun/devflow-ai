@@ -1,0 +1,7 @@
+{
+  "language": "javascript",
+  "kind": "bug",
+  "prompt": "A cart with a quantity above 1 shows the wrong total. Find the cause and fix it.",
+  "check": "node --test",
+  "hidden": "node --test hidden.mjs"
+}

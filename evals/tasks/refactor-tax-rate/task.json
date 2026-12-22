@@ -1,0 +1,7 @@
+{
+  "language": "python",
+  "kind": "refactor",
+  "prompt": "The tax rate is written three times in prices.py. Give it one name, TAX_RATE, at the top of the file and use it everywhere. Behaviour must not change.",
+  "check": "python -m unittest -q",
+  "hidden": "python -m unittest -q hidden_test"
+}

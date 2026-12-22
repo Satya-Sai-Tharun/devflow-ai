@@ -115,13 +115,13 @@ devflow apply 9c41ab3e
 
 **Contain its commands.** With Docker or Podman installed, `devflow project set --image node:24` (or **Container image** in the project's settings) runs setup, checks and the agent's commands in a container that sees only the task's copy. Choose an image that has your project's tools, and let setup install the rest. Only setup has network, unless you add `--image-network true`. Git does not work inside. `--image ""` turns it off.
 
-**Run a task.** `devflow run` shows progress and stays until the task ends. When the agent wants to run a command you have not allowed, answer `y` (once), `a` (always), `n` (decline) or `s` (stop the task). Without a terminal it stops and tells you how to go on; `--yes-to "COMMAND"` allows exactly that command for this run. Ctrl+C pauses the task, a second Ctrl+C ends at once, and `devflow continue TASK` goes on.
+**Run a task.** `devflow run` shows progress and stays until the task ends. When the agent wants to run a command you have not allowed, answer `y` (once), `a` (always), `n` (decline) or `s` (stop the task). Without a terminal it stops and tells you how to go on; `--yes-to "COMMAND"` allows exactly that command for this run; with `--decline-others` every other command is refused and the task goes on. Ctrl+C pauses the task, a second Ctrl+C ends at once, and `devflow continue TASK` goes on.
 
 **Ignore build output.** A change holds everything in the copy that `.gitignore` does not name, also files a test run leaves behind, such as `__pycache__/`.
 
 **Look and decide.** `devflow tasks` lists them, newest first. The short id at the start of each line is enough. `devflow show TASK --diff` prints the change. Then `apply`, `keep` (as a branch), `discard` (asks first; `--yes` in a script) or `continue TASK "what else"`. `devflow cancel TASK` stops a task and keeps what it changed.
 
-Exit codes: 0 completed with every check passed or none configured, 1 failed or cancelled, 2 wrong usage, 3 paused or waiting for you. `--json` prints one JSON object per line. Where there is no keychain, such as in CI, `DEVFLOW_API_KEY` supplies the key for that run only.
+Exit codes: 0 completed with every check passed or none configured, 1 failed or cancelled, 2 wrong usage, 3 paused or waiting for you. `--json` prints one JSON object per line; a task's line says what it used (tokens, cost in millionths of a dollar, turns). Where there is no keychain, such as in CI, `DEVFLOW_API_KEY` supplies the key for that run only.
 
 `devflow --help` lists everything.
 

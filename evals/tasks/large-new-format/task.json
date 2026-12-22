@@ -1,0 +1,8 @@
+{
+  "language": "javascript",
+  "kind": "large",
+  "prompt": "Add a format named 'slug' that lower-cases the text and joins its words with hyphens. Follow the way the other formats are built and registered.",
+  "check": "node --test",
+  "hidden": "node --test hidden.mjs",
+  "held_out": true
+}

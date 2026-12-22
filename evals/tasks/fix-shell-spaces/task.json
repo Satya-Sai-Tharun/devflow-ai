@@ -1,0 +1,7 @@
+{
+  "language": "shell",
+  "kind": "bug",
+  "prompt": "count.sh fails on a file whose name has a space in it. Fix it.",
+  "check": "sh test.sh",
+  "hidden": "sh hidden.sh"
+}

@@ -1,0 +1,7 @@
+{
+  "language": "python",
+  "kind": "tests",
+  "prompt": "Write tests in test_roman.py for roman(n) in roman.py, good enough to catch mistakes for numbers from 1 to 39. Do not change roman.py.",
+  "check": "python -m unittest -q",
+  "hidden": "python -m unittest -q hidden_test"
+}

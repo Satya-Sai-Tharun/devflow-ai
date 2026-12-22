@@ -1,0 +1,7 @@
+{
+  "language": "python",
+  "kind": "bug",
+  "prompt": "The last page of results is missing when the items do not fill it. Fix page_count in pages.py.",
+  "check": "python -m unittest -q",
+  "hidden": "python -m unittest -q hidden_test"
+}

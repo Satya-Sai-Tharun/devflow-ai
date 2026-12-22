@@ -92,6 +92,9 @@ pub struct Approve {
     /// Allow exactly this command, for this run only. Can be repeated.
     #[arg(long = "yes-to", value_name = "COMMAND")]
     pub yes_to: Vec<String>,
+    /// Refuse every other command and go on, instead of waiting to be asked.
+    #[arg(long)]
+    pub decline_others: bool,
 }
 
 #[derive(Subcommand)]

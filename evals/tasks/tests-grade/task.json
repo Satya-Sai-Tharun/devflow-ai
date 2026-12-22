@@ -1,0 +1,7 @@
+{
+  "language": "javascript",
+  "kind": "tests",
+  "prompt": "Write tests in grade.test.mjs for grade(score) in grade.mjs, covering every boundary and the error cases. Do not change grade.mjs.",
+  "check": "node --test",
+  "hidden": "node --test hidden.mjs"
+}

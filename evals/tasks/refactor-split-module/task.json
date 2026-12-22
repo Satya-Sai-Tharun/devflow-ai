@@ -1,0 +1,7 @@
+{
+  "language": "javascript",
+  "kind": "refactor",
+  "prompt": "Move the date functions out of utils.mjs into a new file dates.mjs. utils.mjs must go on exporting them, so that nothing that imports it changes.",
+  "check": "node --test",
+  "hidden": "node --test hidden.mjs"
+}

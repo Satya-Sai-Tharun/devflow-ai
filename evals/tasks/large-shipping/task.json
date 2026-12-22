@@ -1,0 +1,7 @@
+{
+  "language": "python",
+  "kind": "large",
+  "prompt": "A customer in Lithuania (LT) ordered for exactly the amount that ships free and was still charged shipping. Fix it.",
+  "check": "python -m unittest -q",
+  "hidden": "python -m unittest -q hidden_test"
+}
