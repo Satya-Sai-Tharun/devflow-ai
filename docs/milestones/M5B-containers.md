@@ -54,4 +54,6 @@ Done on 2026-12-23, run here with Docker on Windows. The image belongs to the ta
 
 Done on 2026-12-23. The contained warning is shown once per opened task and is not saved, so it never stands in for the warning about the computer. The command line says where a command will run when it asks; it shows no first-allow warning, as before.
 
+A copy made for a project with an image is checked out with LF line endings (issue #94). An image named after a task made its copy does not change that copy.
+
 **Finished when:** on a computer with Docker and on one with Podman, a real task builds and tests a project inside, and a command that reads a file of the home folder fails.

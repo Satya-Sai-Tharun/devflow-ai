@@ -26,6 +26,7 @@ pub async fn create(
     task_id: &str,
     title: &str,
     base: &str,
+    lf: bool,
 ) -> Result<Worktree, Error> {
     // The id becomes a folder name.
     if task_id.is_empty()
@@ -67,8 +68,13 @@ pub async fn create(
         branch = format!("{wanted}-{number}");
     }
 
-    let args = ["worktree", "add", "-q", "-b", &branch].map(OsStr::new);
-    let mut args = args.to_vec();
+    let mut args = Vec::new();
+    // A Linux container reads these files, and Git for Windows would otherwise
+    // end their lines for Windows. What is committed is the same either way.
+    if lf {
+        args.extend(["-c", "core.autocrlf=false", "-c", "core.eol=lf"].map(OsStr::new));
+    }
+    args.extend(["worktree", "add", "-q", "-b", &branch].map(OsStr::new));
     args.extend([path.as_os_str(), OsStr::new(&base_commit)]);
     git.run(&args).await?;
     Ok(Worktree {

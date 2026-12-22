@@ -51,7 +51,9 @@ async fn fixture(files: &[(&str, &str)]) -> Fixture {
 async fn fixture_of(project: tempfile::TempDir) -> Fixture {
     let data = tempfile::tempdir().unwrap();
     let dir = DataDir::at(data.path().join("data")).unwrap();
-    let tree = create(project.path(), &dir, ID, "t", "HEAD").await.unwrap();
+    let tree = create(project.path(), &dir, ID, "t", "HEAD", false)
+        .await
+        .unwrap();
     Fixture {
         project,
         tree,
