@@ -77,6 +77,10 @@ fn parts(given: &str) -> Result<Vec<String>, ToolError> {
     if given.is_empty() || given.contains('\0') {
         return Err(refused("The path is empty or holds a NUL."));
     }
+    // Building a very long path takes minutes, and a deep one makes many folders.
+    if given.len() > 4096 || given.split(['/', '\\']).count() > 64 {
+        return Err(refused("The path is too long."));
+    }
     if given.starts_with(['/', '\\']) || drive {
         return Err(refused("Only paths relative to the project are allowed."));
     }
