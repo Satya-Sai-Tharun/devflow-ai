@@ -23,8 +23,6 @@ pub fn read_file(
 ) -> Result<ToolOutput, ToolError> {
     let at = resolve(&ws.root, path)?;
     let content = load(&at.real)?;
-    ws.seen.insert(key(&at), hash(content.as_bytes()));
-
     let start = start_line.unwrap_or(1).max(1);
     let count = line_count.unwrap_or(MOST_LINES).min(MOST_LINES);
     let lines = content.strip_prefix(BOM).unwrap_or(&content).lines();
@@ -38,6 +36,10 @@ pub fn read_file(
     for (n, line) in shown {
         next = n + 2;
         out.push_str(&format!("{}\t{line}\n", n + 1));
+    }
+    // A file counts as read when some of it was shown.
+    if !out.is_empty() || total == 0 {
+        ws.seen.insert(key(&at), hash(content.as_bytes()));
     }
     if next <= total {
         let left = total - next + 1;
@@ -59,30 +61,31 @@ pub fn edit_file(
     }
     let at = resolve(&ws.root, path)?;
     let content = unchanged(ws, &at)?;
-    let windows = content.contains("\r\n");
-    // The model writes `\n`, whatever the file uses.
-    let mut old = if windows {
-        crlf(old_text)
-    } else {
-        old_text.into()
-    };
-    if windows && !content.contains(&old) {
-        old = old_text.into();
+    // The model writes `\n`, whatever the file uses, and a file can use both.
+    let plain = old_text.replace("\r\n", "\n");
+    let windows = crlf(&plain);
+    let mut forms = vec![plain];
+    if forms[0] != windows {
+        forms.push(windows);
     }
-    match content.matches(&old).count() {
-        1 => {}
-        count => {
+    let count: usize = forms.iter().map(|f| content.matches(f).count()).sum();
+    let found = forms.iter().find(|f| content.contains(*f));
+    // `matches` skips a second match that overlaps the first.
+    let old = match found {
+        Some(old) if count == 1 && content.find(old) == content.rfind(old) => old,
+        _ => {
+            let count = if count == 1 { 2 } else { count };
             return Err(ToolError::Failed(format!(
                 "old_text occurs {count} times, not once. Nothing was changed."
             )));
         }
-    }
-    let new = if windows {
+    };
+    let new = if old.contains("\r\n") || all_crlf(&content) {
         crlf(new_text)
     } else {
         new_text.into()
     };
-    save(ws, &at, &content.replacen(&old, &new, 1))?;
+    save(ws, &at, &content.replacen(old, &new, 1))?;
     Ok(ToolOutput::ok(format!("Changed {}.", key(&at))))
 }
 
@@ -91,7 +94,7 @@ pub fn write_file(ws: &mut Workspace, path: &str, content: &str) -> Result<ToolO
     let content = if at.real.exists() {
         let old = unchanged(ws, &at)?;
         let mut new = content.strip_prefix(BOM).unwrap_or(content).to_owned();
-        if old.contains("\r\n") {
+        if all_crlf(&old) {
             new = crlf(&new);
         }
         if old.starts_with(BOM) {
@@ -112,8 +115,13 @@ pub fn delete_file(ws: &mut Workspace, path: &str) -> Result<ToolOutput, ToolErr
     }
     // A link goes, not what it leads to.
     fs::remove_file(&at.named).map_err(|e| failed("deleted", e))?;
-    ws.seen.remove(&key(&at));
-    Ok(ToolOutput::ok(format!("Deleted {}.", key(&at))))
+    if at.named == at.real {
+        ws.seen.remove(&key(&at));
+    }
+    // By its own name: what a link led to is still there.
+    let named = at.named.strip_prefix(&at.root).unwrap_or(&at.named);
+    let named = named.to_string_lossy().replace('\\', "/");
+    Ok(ToolOutput::ok(format!("Deleted {named}.")))
 }
 
 /// The path in the tree, the same for every way of naming the file.
@@ -128,6 +136,12 @@ fn hash(content: &[u8]) -> [u8; 32] {
 
 fn crlf(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\n', "\r\n")
+}
+
+/// Whether every line ends the Windows way.
+fn all_crlf(text: &str) -> bool {
+    let crlf = text.matches("\r\n").count();
+    crlf > 0 && crlf == text.matches('\n').count()
 }
 
 fn failed(what: &str, error: std::io::Error) -> ToolError {
