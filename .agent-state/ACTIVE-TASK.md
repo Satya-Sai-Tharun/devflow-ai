@@ -10,7 +10,7 @@ Not tested: Podman; the window by hand
 Blocked by: nothing
 Next:       6.4 contributor files; 6.1 to 6.3 need the owner (money, signing, product name, pass mark)
 M5 CI:      passed on the three systems, run 51134400886
-Open:       M2 "Finished when" hand checks; issue #23; M5 checks by hand; task images left by deleted projects
+Open:       M2 "Finished when" hand checks; issue #23; M5 checks by hand
 ```
 
 **Left for the owner:** require `engine (ubuntu-latest)`, `engine (windows-latest)` and `engine (macos-latest)` once they reach `main`. The single check `engine` no longer exists.

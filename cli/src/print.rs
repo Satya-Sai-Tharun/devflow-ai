@@ -28,6 +28,20 @@ pub fn command(text: &str) -> String {
         .collect()
 }
 
+/// What an allowed command can do, said before the first one is allowed (ADR 0021).
+pub fn notice(image: Option<&str>, network: bool) -> String {
+    match image {
+        None => "\nAn allowed command runs on your computer with your rights. It can read, change \
+                 and delete your files and use the network. It is not shut in a box."
+            .into(),
+        Some(_) => format!(
+            "\nAn allowed command runs in a container. It can change any file in the task's copy \
+             and cannot read your other files. It {} use the network.",
+            if network { "can" } else { "cannot" }
+        ),
+    }
+}
+
 fn outcome(task: &Task) -> String {
     let reason = task
         .terminal_reason
@@ -143,4 +157,18 @@ pub fn change_value(change: &ChangeSet) -> Value {
         "deletions": change.deletions,
         "status": change.status.as_str(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_allow_warning_says_what_an_allowed_command_can_do() {
+        let computer = notice(None, false);
+        assert!(computer.contains("your rights") && computer.contains("network"));
+        let closed = notice(Some("node:24"), false);
+        assert!(closed.contains("container") && closed.contains("cannot use the network"));
+        assert!(notice(Some("node:24"), true).contains("It can use the network"));
+    }
 }

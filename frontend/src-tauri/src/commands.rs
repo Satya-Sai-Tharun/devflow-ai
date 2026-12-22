@@ -112,7 +112,7 @@ async fn list_projects(engine: App<'_>) -> Result<Vec<ProjectView>> {
 
 #[tauri::command]
 async fn remove_project(engine: App<'_>, input: ProjectId) -> Result<()> {
-    engine.store().delete_project(&input.project_id).await
+    engine.remove_project(&input.project_id).await
 }
 
 #[tauri::command]

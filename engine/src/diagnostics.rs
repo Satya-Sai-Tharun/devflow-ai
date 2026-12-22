@@ -39,7 +39,7 @@ impl Engine {
     /// user kept stay.
     pub async fn delete_all_data(&self) -> Result<(), Error> {
         let store = self.store();
-        if store.any_running().await? {
+        if store.any_running(None).await? {
             return Err(Error {
                 code: ErrorCode::Conflict,
                 message: "Cancel the running tasks first.".into(),
@@ -47,7 +47,7 @@ impl Engine {
             });
         }
         // Oldest first: work that a later task goes on with is deleted from its start.
-        for id in store.task_ids().await? {
+        for id in store.task_ids(None).await? {
             self.delete_task(&id).await?;
         }
         for project in store.projects().await? {
