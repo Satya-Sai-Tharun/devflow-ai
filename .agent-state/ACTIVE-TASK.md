@@ -1,14 +1,14 @@
 # Active task
 
 ```text
-Task:       M1 1.2, issue #9
-Branch:     feature/9-open-database
-Goal:       data folder and database opening
-Done:       code, tests, CI step removed, documents
+Task:       M1 1.4, issue #12
+Branch:     feature/12-providers-projects-settings
+Goal:       storage of providers, projects, command rules and settings
+Done:       code, tests, documents
 Evidence:   on Windows: cargo fmt --check, clippy -D warnings and test --workspace pass
-Not tested: Unix-only tests (folder mode, XDG) run only in CI
+Not tested: the symlink case of one_folder_is_one_project (Unix) runs only in CI
 Blocked by: nothing
-Next:       task 1.3 after the pull request is merged
+Next:       review and merge the pull request; task 1.5 also needs 1.3
 ```
 
 **Left for the owner:** require `engine (ubuntu-latest)`, `engine (windows-latest)` and `engine (macos-latest)` once they reach `main`. The single check `engine` no longer exists.
