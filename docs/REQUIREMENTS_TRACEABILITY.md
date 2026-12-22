@@ -28,7 +28,7 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 | R16 | Continue after a crash | 4.1, 4.6 | `a_stale_heartbeat_becomes_interrupted`, `shutdown_marks_running_tasks_interrupted_within_5_seconds`, `killed_at_every_step`, `an_interrupted_command_is_not_repeated` | Verified by tests on Windows, Linux and macOS (M4 CI run) |
 | R17 | Command line | 4.8 | `cli/tests/cli.rs`: exit codes, `without_a_terminal_an_approval_exits_3_and_says_how_to_continue`, `json_prints_one_object_per_line`, `text_from_the_model_cannot_control_the_terminal`, `ctrl_c_pauses_the_task` | Partial: tests on three systems; small real tasks with a local model on Windows and Linux |
 | R18 | Deleting data | 3.2, 6.5 | | Not started |
-| R19 | Accessibility, themes | 5.8 | | Not started |
+| R19 | Accessibility, themes | 5.8 | `frontend/e2e/a11y.spec.ts`, `the_same_with_the_keyboard_only`, `status_changes_are_announced_once` | Partial: automatic checks only; no screen reader yet |
 | R20 | Signed updates | 6.3 | | Not started |
 
 ## Security

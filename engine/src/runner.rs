@@ -240,6 +240,11 @@ impl Engine {
         }
     }
 
+    /// How many tasks this process is working on.
+    pub fn working(&self) -> usize {
+        held(&self.runs).len()
+    }
+
     fn running(&self) -> Vec<String> {
         held(&self.runs).keys().cloned().collect()
     }

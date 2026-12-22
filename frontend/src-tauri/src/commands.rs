@@ -22,6 +22,17 @@ use tauri::{Builder, Runtime, State};
 use crate::follow::Follows;
 
 type Result<T> = std::result::Result<T, Error>;
+
+/// What to ask before the window closes while tasks run. `None` when none does.
+pub fn closing_question(working: usize) -> Option<String> {
+    match working {
+        0 => None,
+        1 => Some("1 task is working. It will pause and you can continue it later.".into()),
+        n => Some(format!(
+            "{n} tasks are working. They will pause and you can continue them later."
+        )),
+    }
+}
 type App<'a> = State<'a, Arc<Engine>>;
 
 fn invalid(message: &str) -> Error {
