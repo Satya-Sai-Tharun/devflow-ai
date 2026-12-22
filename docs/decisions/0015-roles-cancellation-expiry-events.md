@@ -7,7 +7,7 @@
 - **Related requirements:** PR-003, PR-006
 - **Related documents:** `docs/DATABASE.md`, `docs/API_CONTRACTS.md` §7, ADRs 0002, 0003, 0010
 
-> **Owner decision (2026-12-18):** Accept the four proposals in `docs/reviews/2026-12-18-architecture-gaps.md` set out below.
+> **Owner decision (2026-12-18):** Accept the four proposals in [`docs/reviews/2026-12-18-architecture-gaps.md`](https://github.com/Satya-Sai-Tharun/devflow-ai/blob/v0.2.0/docs/reviews/2026-12-18-architecture-gaps.md) set out below.
 
 ## Context
 

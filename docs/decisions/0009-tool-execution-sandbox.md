@@ -13,7 +13,7 @@
 > - Untrusted third-party code is out of scope.
 > - Ceilings: 60 s per tool call, 512 MB memory, 64 processes, 64 KiB of captured output.
 > - Sandboxes are started by a separate runner process, the only code that calls Docker (2026-12-20). The worker has no Docker access.
-> - First built 2026-12-20: design in [`../superpowers/specs/2026-12-20-tool-sandbox-design.md`](../superpowers/specs/2026-12-20-tool-sandbox-design.md).
+> - First built 2026-12-20: design in [`superpowers/specs/2026-12-20-tool-sandbox-design.md`](https://github.com/Satya-Sai-Tharun/devflow-ai/blob/v0.2.0/docs/superpowers/specs/2026-12-20-tool-sandbox-design.md).
 
 ## Context
 

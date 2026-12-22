@@ -20,7 +20,7 @@
 
 ## 6.2 Installers
 
-**Files:** create `.github/workflows/release.yml`; change `frontend/src-tauri/tauri.conf.json`, `docs/DEPLOYMENT.md`. Branch `chore/22-windows-bundle` is a reference.
+**Files:** create `.github/workflows/release.yml`; change `frontend/src-tauri/tauri.conf.json`, `docs/DEPLOYMENT.md`. The owner keeps an earlier Windows bundle outside this repository; ask for it as a reference.
 
 - [ ] A version tag builds every file in [`DEPLOYMENT.md`](../DEPLOYMENT.md#what-a-release-contains) and makes a draft release with checksums.
 - [ ] The build fails when the tag and the versions in the files differ, or when the `fake-provider` feature is on.

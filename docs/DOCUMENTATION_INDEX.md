@@ -36,8 +36,7 @@ Each subject has one owner document. Change the owner first, then anything that 
 
 Kept as they were written. Do not build from them and do not update them:
 
-- [`superpowers/`](superpowers/README.md): plans and designs of version 0.2.0.
-- [`reviews/`](reviews/2026-12-18-repository-review.md): reviews from 2026-12-18.
+- The plans, designs and reviews of version 0.2.0 are in tag `v0.2.0`, under `docs/superpowers/` and `docs/reviews/`.
 - `openapi.json`: the 0.2.0 HTTP API, removed in M5.
 
 ## If documents disagree
