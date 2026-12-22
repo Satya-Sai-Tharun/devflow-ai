@@ -1,0 +1,164 @@
+//! What every model provider speaks (docs/AGENT_RUNTIME.md, section 2).
+
+use std::future::Future;
+use std::pin::Pin;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+#[cfg(feature = "fake-provider")]
+pub mod fake;
+
+pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+pub trait Provider: Send + Sync {
+    /// Streams one reply. Dropping the future cancels the request.
+    fn complete<'a>(
+        &'a self,
+        request: &'a Request,
+        on_text: &'a mut (dyn FnMut(&str) + Send),
+    ) -> BoxFuture<'a, Result<Reply, ProviderError>>;
+
+    fn models(&self) -> BoxFuture<'_, Result<Vec<ModelInfo>, ProviderError>>;
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Request {
+    pub model: String,
+    pub system: String,
+    pub messages: Vec<Message>,
+    pub tools: Vec<ToolSpec>,
+    pub max_output_tokens: u32,
+}
+
+words!(Role {
+    User = "user",
+    Assistant = "assistant",
+});
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Message {
+    pub role: Role,
+    pub content: Vec<Block>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolSpec {
+    pub name: String,
+    pub description: String,
+    /// A JSON Schema for the arguments.
+    pub input_schema: Value,
+}
+
+/// Saved in `messages.content` in this form.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Block {
+    Text {
+        text: String,
+    },
+    ToolUse {
+        id: String,
+        name: String,
+        input: Value,
+    },
+    ToolResult {
+        id: String,
+        output: String,
+        is_error: bool,
+    },
+    /// Returned unchanged to the provider that sent it, and to no other.
+    Opaque {
+        provider: String,
+        value: Value,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reply {
+    pub content: Vec<Block>,
+    pub stop: Stop,
+    pub usage: Usage,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stop {
+    EndTurn,
+    ToolUse,
+    MaxTokens,
+    Refused,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Usage {
+    /// Without the two cache counts.
+    pub input: u64,
+    pub output: u64,
+    pub cache_read: u64,
+    pub cache_write: u64,
+    /// The server sent no counts.
+    pub estimated: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelInfo {
+    pub id: String,
+    pub name: String,
+    pub context_window: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProviderError {
+    Auth,
+    Credit,
+    RateLimited { retry_after: Option<Duration> },
+    Unavailable,
+    TooLarge,
+    Rejected { message: String },
+    BadReply,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// The stored form: changing it breaks saved conversations.
+    #[test]
+    fn blocks_round_trip_through_json() {
+        let cases = [
+            (
+                Block::Text { text: "hi".into() },
+                json!({"type": "text", "text": "hi"}),
+            ),
+            (
+                Block::ToolUse {
+                    id: "t1".into(),
+                    name: "read_file".into(),
+                    input: json!({"path": "a"}),
+                },
+                json!({"type": "tool_use", "id": "t1", "name": "read_file", "input": {"path": "a"}}),
+            ),
+            (
+                Block::ToolResult {
+                    id: "t1".into(),
+                    output: "no".into(),
+                    is_error: true,
+                },
+                json!({"type": "tool_result", "id": "t1", "output": "no", "is_error": true}),
+            ),
+            (
+                Block::Opaque {
+                    provider: "anthropic".into(),
+                    value: json!({"signature": "x"}),
+                },
+                json!({"type": "opaque", "provider": "anthropic", "value": {"signature": "x"}}),
+            ),
+        ];
+        for (block, stored) in cases {
+            assert_eq!(serde_json::to_value(&block).unwrap(), stored);
+            assert_eq!(serde_json::from_value::<Block>(stored).unwrap(), block);
+        }
+    }
+}
