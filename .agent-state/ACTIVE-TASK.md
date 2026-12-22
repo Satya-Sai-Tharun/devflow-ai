@@ -1,16 +1,16 @@
 # Active task
 
 ```text
-Task:       M2 2.5, issue #27
-Branch:     feature/27-prices
-Goal:       the cost of a model call, or "unknown"
-Done:       code, tests, documents
-Evidence:   on Windows: fmt, clippy -D warnings, test --workspace, docs validator
+Task:       none active; M2 tasks 2.1 to 2.5 are merged
+Branch:     docs/29-record-m2-ci (status documents only)
+Goal:       close out M2
+Done:       2.5 merged (#28); M2 CI check
+Evidence:   CI run 51054237838 on 876c5a9: engine on Ubuntu, Windows and macOS, security, docs and changes passed
 Not tested: a real task's cost against the provider's usage page (needs a real key)
-Blocked by: nothing
-Next:       the owner decides on the merge; then check CI for M2 (the owner's rule of 2026-12-22)
-Open:       M2 "Finished when": ask by hand with Anthropic and one other hosted provider, and the tests with
-            the network off; recordings for four servers (issue #23)
+Blocked by: real provider keys, for the checks under Open
+Next:       the owner picks the next task
+Open:       M2 "Finished when": ask by hand with Anthropic, one other hosted provider and Ollama, and the tests
+            with the network off; recordings for four servers (issue #23)
             before M4: newer Claude models refuse a history that was edited while thinking blocks are kept,
             and compaction (AGENT_RUNTIME.md section 5) edits it
 ```

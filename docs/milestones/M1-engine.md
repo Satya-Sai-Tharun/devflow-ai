@@ -191,6 +191,6 @@ pub fn init_logging(dir: &DataDir) -> Result<LogGuard, Error>;
 
 ## Finished when
 
-- [ ] CI is green on three systems.
+- [x] CI is green on three systems.
 - [x] A second person or session reviewed 1.5.
 - [ ] `DATABASE.md` matches the code.
