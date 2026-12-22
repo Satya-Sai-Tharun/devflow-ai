@@ -1,14 +1,14 @@
 # Active task
 
 ```text
-Task:       M5B 5B.1, issue #86
-Branch:     feature/86-container-image-setting
-Goal:       the container image is saved with the project; nothing runs on this computer in its place
-Done:       ADR 0024 accepted (PR #85); 5B.1
-Evidence:   on Windows: fmt, clippy -D warnings, test --workspace, typecheck, lint, vitest 57, docs validator
-Not tested: the window by hand; a hosted provider with a real key
+Task:       M5B 5B.2, issue #88
+Branch:     feature/88-run-in-container
+Goal:       one command runs inside a container, ADR 0024 points 2, 4, 7 and 8
+Done:       5B.1; 5B.2
+Evidence:   on Windows with Docker: fmt, clippy -D warnings, test --workspace, the container tests (9), docs validator
+Not tested: Podman; a Linux host (CI runs the container tests there); the window by hand
 Blocked by: nothing
-Next:       5B.2, running one command inside (its tests need a runtime, on Linux)
+Next:       5B.3, setup with network and keeping what it installed; then 5B.4
 Open:       M2 "Finished when" hand checks; issue #23; M5 checks by hand
 ```
 

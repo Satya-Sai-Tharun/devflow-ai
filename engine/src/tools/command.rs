@@ -53,10 +53,6 @@ pub async fn run(
     cancel: &CancellationToken,
     on_output: &mut (dyn FnMut(&str) + Send),
 ) -> Result<CommandResult, Error> {
-    let failed = |e: std::io::Error| Error {
-        detail: Some(e.to_string()),
-        ..Error::internal("The command could not be started.")
-    };
     if cfg!(windows) && command.contains(['\n', '\r']) {
         return Err(Error {
             code: ErrorCode::InvalidInput,
@@ -64,18 +60,33 @@ pub async fn run(
             detail: None,
         });
     }
+    let mut shell = shell(command);
+    shell.current_dir(folder);
+    watch(shell, limit, cancel, on_output).await
+}
+
+/// Runs a prepared program the same way: bounded in time and output, and with
+/// its tree ended afterwards.
+pub(super) async fn watch(
+    mut program: Command,
+    limit: Duration,
+    cancel: &CancellationToken,
+    on_output: &mut (dyn FnMut(&str) + Send),
+) -> Result<CommandResult, Error> {
+    let failed = |e: std::io::Error| Error {
+        detail: Some(e.to_string()),
+        ..Error::internal("The command could not be started.")
+    };
     let started = Instant::now();
     // One pipe for both, so that the order is the one they were written in.
     let (mut reader, writer) = std::io::pipe().map_err(failed)?;
     let mut tree = {
-        let mut shell = shell(command);
-        shell
-            .current_dir(folder)
+        program
             .stdin(Stdio::null())
             .stdout(writer.try_clone().map_err(failed)?)
             .stderr(writer);
         // Dropped at the end of this block, with its ends of the pipe.
-        Tree(wrap(shell).spawn().map_err(failed)?)
+        Tree(wrap(program).spawn().map_err(failed)?)
     };
 
     let (sender, mut chunks) = mpsc::channel::<Vec<u8>>(16);
@@ -148,12 +159,16 @@ fn shell(command: &str) -> Command {
         shell.arg("-c").arg(command);
         shell
     };
+    without_keys(&mut shell);
+    shell
+}
+
+pub(super) fn without_keys(program: &mut Command) {
     for (name, _) in std::env::vars_os() {
         if is_private(&name.to_string_lossy()) {
-            shell.env_remove(name);
+            program.env_remove(name);
         }
     }
-    shell
 }
 
 fn is_private(name: &str) -> bool {

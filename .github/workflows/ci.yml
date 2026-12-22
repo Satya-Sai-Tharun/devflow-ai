@@ -47,6 +47,9 @@ jobs:
       # The ignored test uses the real keychain. A Linux runner has no Secret Service.
       - if: runner.os != 'Linux'
         run: cargo test -p devflow-engine --locked --test secrets -- --include-ignored
+      # Only the Linux runner has a container runtime for Linux images.
+      - if: runner.os == 'Linux'
+        run: cargo test -p devflow-engine --locked --test container -- --include-ignored
 
   security:
     runs-on: ubuntu-latest
