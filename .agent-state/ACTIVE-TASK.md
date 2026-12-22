@@ -6,7 +6,8 @@ Branch:     feature/15-keys-logs
 Goal:       keys in the system keychain, and log files without content
 Done:       code, tests, documents
 Evidence:   on Windows: cargo fmt --check, clippy -D warnings, test --workspace and the real keychain test pass
-Not tested: macOS (CI pending); the Linux Secret Service; a locked keychain
+            CI on pull request #16: all checks pass, real keychain on Windows and macOS
+Not tested: the Linux Secret Service; a locked keychain
 Blocked by: nothing
 Next:       review by a second session, then the owner decides on the merge
 ```

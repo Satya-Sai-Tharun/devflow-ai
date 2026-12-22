@@ -13,7 +13,7 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 | R1 | One-file install | 6.2, 6.3 | | Not started |
 | R2 | Guided first start | 5.2 | | Not started |
 | R3 | Providers | 2.2, 2.3, 2.4 | | Not started |
-| R4 | Keys in the keychain only | 1.5 | `a_key_never_prints`, `a_missing_keychain_is_a_clear_error`, `the_real_keychain_round_trips` | Partial: nothing asks for or uses a key yet; the keychain test is not run on Linux, and macOS CI is pending |
+| R4 | Keys in the keychain only | 1.5 | `a_key_never_prints`, `a_missing_keychain_is_a_clear_error`, `the_real_keychain_round_trips` | Partial: nothing asks for or uses a key yet; the keychain test is not run on Linux |
 | R5 | Open a repository, suggested commands | 3.1, 5.3 | | Not started |
 | R6 | Worktree per task | 3.2 | | Not started |
 | R7 | File tools and commands | 3.3, 3.4, 3.5 | | Not started |
