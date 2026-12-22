@@ -161,8 +161,8 @@ pub async fn world(files: &[(&str, &str)], script: Vec<Step>, setup: Option<&str
 }
 
 impl World {
-    pub async fn start(&self) -> String {
-        let new = NewTask {
+    pub fn new_task(&self) -> NewTask {
+        NewTask {
             project_id: self.project.id.clone(),
             parent_id: None,
             prompt: "Do the thing".into(),
@@ -170,8 +170,11 @@ impl World {
             model: "m".into(),
             token_limit: 1_000_000,
             cost_limit_microusd: None,
-        };
-        let id = self.store.create_task(new).await.unwrap().id;
+        }
+    }
+
+    pub async fn start(&self) -> String {
+        let id = self.store.create_task(self.new_task()).await.unwrap().id;
         self.engine.start(Scope::All);
         id
     }

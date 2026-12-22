@@ -25,6 +25,11 @@ impl Fake {
         }
     }
 
+    /// Adds a step for a test that only knows it after the engine is set up.
+    pub fn push(&self, step: Step) {
+        self.script.lock().unwrap().push_back(step);
+    }
+
     pub fn requests(&self) -> Vec<Request> {
         self.requests.lock().unwrap().clone()
     }

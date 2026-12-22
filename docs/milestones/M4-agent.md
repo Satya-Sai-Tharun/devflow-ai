@@ -220,5 +220,5 @@ Not done: the check below on a real repository with a real model.
 ## Finished when
 
 - [ ] On Windows and one other system, a real task with a real model went from `run` to `apply` in a repository other than this one. Record the date, model and cost here.
-- [ ] The tests in [`THREAT_MODEL.md`](../THREAT_MODEL.md#5-tests-that-must-exist) section 5 exist, apart from the window's.
+- [x] The tests in [`THREAT_MODEL.md`](../THREAT_MODEL.md#5-tests-that-must-exist) section 5 exist, apart from the window's. The last two are in `engine/tests/threats.rs`.
 - [x] README says that 0.3.0 works from the terminal, and what does not exist yet.
