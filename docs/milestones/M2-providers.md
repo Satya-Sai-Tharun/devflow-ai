@@ -107,7 +107,7 @@ pub async fn with_retry(provider: &dyn Provider, request: &Request, on_text: &mu
 - [ ] `auth_and_credit_are_not_retried`; `the_sixth_failure_is_returned`.
 - [ ] `text_from_a_failed_try_is_withdrawn`: `on_restart` is called before new text.
 - [ ] `a_server_without_a_model_list_still_works`: a 404 on the list lets the user type a name.
-- [ ] `a_missing_key_is_provider_auth`, without any request.
+- [ ] `a_missing_key_is_provider_auth`, without any request. `build` asks for the key with the provider's address (`KeyStore::get`), so a key saved for another address counts as missing.
 
 **Check:** by hand, a wrong key gives "refused the key", and an unplugged network gives "not answering".
 

@@ -154,8 +154,8 @@ pub fn check_base_url(url: &str) -> Result<Url, Error>;
 ```rust
 pub struct ApiKey(String);              // Debug prints [key]; no Display, no Serialize; new(&str), expose() -> &str
 pub trait KeyStore: Send + Sync {
-    fn get(&self, provider_id: &str) -> Result<Option<ApiKey>, Error>;
-    fn set(&self, provider_id: &str, key: &ApiKey) -> Result<(), Error>;
+    fn get(&self, provider_id: &str, address: &Url) -> Result<Option<ApiKey>, Error>;
+    fn set(&self, provider_id: &str, address: &Url, key: &ApiKey) -> Result<(), Error>;
     fn delete(&self, provider_id: &str) -> Result<(), Error>;
 }
 pub struct Keychain;                    // crate `keyring`, service "DevFlow"
@@ -178,6 +178,7 @@ pub fn init_logging(dir: &DataDir) -> Result<LogGuard, Error>;
 - [x] Logs are files in `logs/`, one a day, the newest 7 kept, level `info`. Log codes and IDs only (ADR 0022).
 
 **Behaviour**
+- A key is stored with the address (scheme, host, port) it was saved for, and `get` returns it for that address only, so a `set` that finishes late cannot move a key (S8). A key stored without an address is asked for again.
 - The key is removed before the row changes, so a failure never leaves it with a new address.
 - Turning `needs_key` off removes the key too. A provider with it off can be changed and deleted where there is no keychain.
 - A save gives `conflict`, and keeps the key, when the new name is taken. It also gives `conflict` when the address or `needs_key` changed while it was saving.

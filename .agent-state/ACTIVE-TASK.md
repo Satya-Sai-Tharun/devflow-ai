@@ -1,15 +1,15 @@
 # Active task
 
 ```text
-Task:       M1 1.5, issue #15
-Branch:     feature/15-keys-logs
-Goal:       keys in the system keychain, and log files without content
-Done:       code, tests, documents; reviewed by a second agent and its findings fixed; dev with 1.3 merged in
-Evidence:   on Windows: cargo fmt --check, clippy -D warnings, test --workspace and the real keychain test pass
-            CI on pull request #16 (4b1d146): all checks but macOS pass, real keychain on Windows; macOS pending
+Task:       issue #17, follow-up to M1 1.5
+Branch:     fix/17-bind-key-address
+Goal:       a key saved for one address is never returned for another
+Done:       code, tests, documents
+Evidence:   on Windows: cargo fmt --check, clippy -D warnings, test --workspace, the real keychain test pass
+            CI on the pull request: see it; macOS pending
 Not tested: the Linux Secret Service; a locked keychain
 Blocked by: nothing
-Next:       the owner decides on the merge; open question: bind a stored key to its address?
+Next:       the owner decides on the merge; then M2 task 2.1
 ```
 
 **Left for the owner:** require `engine (ubuntu-latest)`, `engine (windows-latest)` and `engine (macos-latest)` once they reach `main`. The single check `engine` no longer exists.

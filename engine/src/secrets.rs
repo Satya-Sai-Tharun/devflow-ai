@@ -4,6 +4,7 @@ use std::fmt;
 use std::time::Duration;
 
 use keyring::{Entry, Error as KeyringError};
+use url::Url;
 
 use crate::error::{Error, ErrorCode};
 
@@ -40,10 +41,12 @@ impl fmt::Debug for ApiKey {
     }
 }
 
-/// Where keys are kept, by provider id. The calls block.
+/// Where keys are kept, by provider id. A key is saved for one address (scheme, host and
+/// port) and is never given out for another (S8). The calls block.
 pub trait KeyStore: Send + Sync {
-    fn get(&self, provider_id: &str) -> Result<Option<ApiKey>, Error>;
-    fn set(&self, provider_id: &str, key: &ApiKey) -> Result<(), Error>;
+    /// `None` when there is no key for this address.
+    fn get(&self, provider_id: &str, address: &Url) -> Result<Option<ApiKey>, Error>;
+    fn set(&self, provider_id: &str, address: &Url, key: &ApiKey) -> Result<(), Error>;
     /// Deleting a key that is not there succeeds.
     fn delete(&self, provider_id: &str) -> Result<(), Error>;
 }
@@ -52,17 +55,17 @@ pub trait KeyStore: Send + Sync {
 pub struct Keychain;
 
 impl KeyStore for Keychain {
-    fn get(&self, provider_id: &str) -> Result<Option<ApiKey>, Error> {
+    fn get(&self, provider_id: &str, address: &Url) -> Result<Option<ApiKey>, Error> {
         match entry(provider_id)?.get_password() {
-            Ok(text) => ApiKey::new(&text).map(Some),
+            Ok(text) => unseal(&text, address),
             Err(KeyringError::NoEntry) => Ok(None),
             Err(_) => Err(unavailable("The system keychain could not be read.")),
         }
     }
 
-    fn set(&self, provider_id: &str, key: &ApiKey) -> Result<(), Error> {
+    fn set(&self, provider_id: &str, address: &Url, key: &ApiKey) -> Result<(), Error> {
         entry(provider_id)?
-            .set_password(key.expose())
+            .set_password(&seal(address, key))
             .map_err(|_| unavailable("The key could not be saved in the system keychain."))
     }
 
@@ -73,6 +76,24 @@ impl KeyStore for Keychain {
                 "The key could not be removed from the system keychain.",
             )),
         }
+    }
+}
+
+// One secret holds both, so they cannot get out of step. Neither part has a line break.
+fn seal(address: &Url, key: &ApiKey) -> String {
+    format!(
+        "{}\n{}",
+        address.origin().ascii_serialization(),
+        key.expose()
+    )
+}
+
+fn unseal(secret: &str, address: &Url) -> Result<Option<ApiKey>, Error> {
+    match secret.split_once('\n') {
+        Some((saved, key)) if saved == address.origin().ascii_serialization() => {
+            ApiKey::new(key).map(Some)
+        }
+        _ => Ok(None),
     }
 }
 
@@ -110,7 +131,8 @@ fn entry(provider_id: &str) -> Result<Entry, Error> {
     Ok(entry)
 }
 
-/// The key of `DEVFLOW_API_KEY`: read-only, for this process only.
+/// The key of `DEVFLOW_API_KEY`: read-only, for this process only. It is not stored, so it
+/// goes to whatever address the chosen provider has.
 pub struct OneKey(ApiKey);
 
 impl OneKey {
@@ -120,11 +142,11 @@ impl OneKey {
 }
 
 impl KeyStore for OneKey {
-    fn get(&self, _: &str) -> Result<Option<ApiKey>, Error> {
+    fn get(&self, _: &str, _: &Url) -> Result<Option<ApiKey>, Error> {
         Ok(Some(ApiKey(self.0.0.clone())))
     }
 
-    fn set(&self, _: &str, _: &ApiKey) -> Result<(), Error> {
+    fn set(&self, _: &str, _: &Url, _: &ApiKey) -> Result<(), Error> {
         Err(read_only())
     }
 
@@ -150,6 +172,29 @@ fn unavailable(message: &str) -> Error {
 mod tests {
     use super::*;
     use std::sync::mpsc;
+
+    #[test]
+    fn a_key_is_only_given_for_the_address_it_was_saved_for() {
+        let url = |text| Url::parse(text).unwrap();
+        let saved = seal(
+            &url("https://api.example.com/v1"),
+            &ApiKey::new("sk-1").unwrap(),
+        );
+        for same in ["https://api.example.com/v2", "https://API.example.com:443"] {
+            let key = unseal(&saved, &url(same)).unwrap();
+            assert_eq!(key.expect(same).expose(), "sk-1");
+        }
+        for other in [
+            "http://api.example.com/v1",
+            "https://other.example.com/v1",
+            "https://api.example.com:8443/v1",
+        ] {
+            assert!(unseal(&saved, &url(other)).unwrap().is_none(), "{other}");
+        }
+        // Saved by 0.3.0 before the address was kept with it: asked for again.
+        let old = unseal("sk-1", &url("https://api.example.com")).unwrap();
+        assert!(old.is_none());
+    }
 
     #[tokio::test]
     async fn a_keychain_that_never_answers_is_given_up_on() {

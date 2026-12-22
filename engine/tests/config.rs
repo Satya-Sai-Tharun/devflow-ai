@@ -13,15 +13,16 @@ use devflow_engine::store::providers::{Provider, ProviderKind, check_base_url};
 use devflow_engine::store::settings::{Settings, Theme};
 use sqlx::Connection;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection};
+use url::Url;
 
 /// These tests are not about keys; `secrets.rs` is.
 struct NoKeys;
 
 impl KeyStore for NoKeys {
-    fn get(&self, _: &str) -> Result<Option<ApiKey>, Error> {
+    fn get(&self, _: &str, _: &Url) -> Result<Option<ApiKey>, Error> {
         Ok(None)
     }
-    fn set(&self, _: &str, _: &ApiKey) -> Result<(), Error> {
+    fn set(&self, _: &str, _: &Url, _: &ApiKey) -> Result<(), Error> {
         Ok(())
     }
     fn delete(&self, _: &str) -> Result<(), Error> {
