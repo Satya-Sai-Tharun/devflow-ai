@@ -75,7 +75,7 @@ MVP: Next.js (static export) + shadcn/ui UI for web and, through Tauri 2, Window
 
 ## Git branches and integration
 - `main` is the stable, reviewed release branch. `dev` is the integration branch for approved implementation work.
-- Use `feature/<short-description>` for feature implementation, `fix/<short-description>` for bug fixes, `test/<short-description>` for testing infrastructure or test-focused changes, `docs/<short-description>` for documentation-only work, and `chore/<short-description>` for tooling and maintenance. Branch names must be lowercase and use hyphens.
+- Put the issue number before the description (see GitHub workflow). Use `feature/<short-description>` for feature implementation, `fix/<short-description>` for bug fixes, `test/<short-description>` for testing infrastructure or test-focused changes, `docs/<short-description>` for documentation-only work, and `chore/<short-description>` for tooling and maintenance. Branch names must be lowercase and use hyphens.
 - Before any branch operation, inspect `git status`, the current branch, `HEAD`, and available local and remote branches. Never create a branch without checking whether it already exists.
 - Feature branches start from the current, verified `dev` branch unless the task explicitly requires another base. Do not develop features directly on `main` or `dev`.
 - Integrate reviewed feature branches into `dev` through pull requests. Promote `dev` to `main` only through an explicitly authorized, reviewed release.
@@ -84,7 +84,8 @@ MVP: Next.js (static export) + shadcn/ui UI for web and, through Tauri 2, Window
 ## GitHub workflow
 These add to the branch rules above. Creating an issue or pull request, reviewing, merging and tagging still need the owner's authorization.
 
-- **Issues:** each piece of work has an issue with a checklist of what done means.
+- **Issues:** new work starts as a GitHub issue, before any branch. Each piece of work has an issue with a checklist of what done means.
+- **Issue references:** name the branch `<type>/<issue number>-<short-description>` (for example `fix/21-lease-reclaim`), end each commit message with `Refs #<number>`, and close the issue from the pull request (below). If an issue cannot be filed yet, say so and ask before starting.
 - **Pull requests:** branch from `dev`, open the pull request into `dev`, and put `Closes #<number>` in the description. GitHub closes the issue only when the change reaches `main`, the default branch.
 - **Review:** before merging, read the diff under Files changed, comment on specific lines and submit the review. GitHub allows only a Comment review on your own pull request. Do not submit empty reviews.
 - **Merge:** only after CI passes.
