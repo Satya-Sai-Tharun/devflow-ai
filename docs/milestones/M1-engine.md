@@ -103,19 +103,19 @@ async fn append(tx: &mut SqliteConnection, task: &str, actor: Actor, kind: Event
 ```
 
 **Tests first**
-- [ ] `creating_a_task_stores_it_queued_with_event_1`.
-- [ ] `the_title_is_the_first_line_of_the_prompt`: trimmed, at most 80 characters, cut between characters; checked with an emoji at the cut.
-- [ ] `prompt_length_is_checked`: 0 and 20,001 characters are refused with `invalid_input`, 20,000 is accepted.
-- [ ] `an_illegal_transition_writes_nothing`: neither row nor event.
-- [ ] `another_runner_cannot_write`: `Holder::Runner("b")` on a task held by `a` gives `conflict` and changes nothing.
-- [ ] `events_are_numbered_without_gaps`: 2 stores append 100 each to one task; the numbers are 1 to 201.
-- [ ] `leaving_running_lets_go_of_the_claim`.
-- [ ] `paging_skips_and_repeats_nothing`: tasks created in the same millisecond, pages of 2.
+- [x] `creating_a_task_stores_it_queued_with_event_1`.
+- [x] `the_title_is_the_first_line_of_the_prompt`: the first line that is not blank, trimmed, at most 80 characters, cut between characters; checked with an emoji at the cut.
+- [x] `prompt_length_is_checked`: 0 and 20,001 characters are refused with `invalid_input`, 20,000 is accepted.
+- [x] `an_illegal_transition_writes_nothing`: neither row nor event.
+- [x] `another_runner_cannot_write`: `Holder::Runner("b")` on a task held by `a` gives `conflict` and changes nothing.
+- [x] `events_are_numbered_without_gaps`: 2 stores append 100 each to one task; the numbers are 1 to 201.
+- [x] `leaving_running_lets_go_of_the_claim`.
+- [x] `paging_skips_and_repeats_nothing`: tasks created in the same millisecond, pages of 2.
 
 **Build**
-- [ ] Transactions begin with `BEGIN IMMEDIATE`. Use `max(now, last)` for times, so that they never go backwards.
+- [x] Transactions begin with `BEGIN IMMEDIATE`. Use `max(now, last)` for times, so that they never go backwards.
 
-**Check:** `cargo test -p devflow-engine --test tasks`. `rg "SET state" engine/src` finds one place.
+**Check:** `cargo test -p devflow-engine`. The tests that need `transition` or `append` are in `store/tasks.rs` and `store/events.rs`, so that both stay inside the crate. `rg "SET state" engine/src` finds one place.
 
 ## 1.4 Providers, projects and settings
 

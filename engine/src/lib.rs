@@ -3,9 +3,9 @@
 /// An enum whose values are stored and sent as fixed words.
 macro_rules! words {
     ($name:ident { $($variant:ident = $word:literal),+ $(,)? }) => {
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
         pub enum $name {
-            $($variant),+
+            $(#[serde(rename = $word)] $variant),+
         }
 
         impl $name {

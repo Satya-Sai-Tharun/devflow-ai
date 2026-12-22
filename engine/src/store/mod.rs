@@ -18,6 +18,12 @@ use sqlx::sqlite::{
 use crate::error::{Error, ErrorCode};
 use crate::paths::DataDir;
 
+mod events;
+mod tasks;
+
+pub use events::{Actor, Event, EventKind, PlanStep, Stage};
+pub use tasks::{NewTask, Task};
+
 static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 const BACKUPS_KEPT: usize = 3;
 const LOCK_WAIT: Duration = Duration::from_secs(30);
