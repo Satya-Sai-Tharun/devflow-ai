@@ -365,3 +365,70 @@ fn unknown_tools_and_arguments_are_invalid() {
         }
     );
 }
+
+#[test]
+fn a_very_long_path_is_refused_at_once() {
+    let (folder, mut ws) = workspace(&[]);
+    let started = std::time::Instant::now();
+    for path in [
+        "a/".repeat(100) + "f",
+        "a/".repeat(100_000) + "f",
+        "x".repeat(5000),
+    ] {
+        assert!(refused(&mut ws, &path));
+        assert!(write_file(&mut ws, &path, "x").is_err());
+    }
+    assert!(started.elapsed().as_secs() < 5);
+    assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn a_read_that_showed_nothing_does_not_count() {
+    let (folder, mut ws) = workspace(&[("a", "one\ntwo\n"), ("empty", "")]);
+    for (start, count) in [(None, Some(0)), (Some(u32::MAX), None)] {
+        read_file(&mut ws, "a", start, count).unwrap();
+        assert!(write_file(&mut ws, "a", "x").is_err());
+    }
+    assert_eq!(text(folder.path(), "a"), "one\ntwo\n");
+    read_file(&mut ws, "empty", None, None).unwrap();
+    write_file(&mut ws, "empty", "x").unwrap();
+}
+
+#[test]
+fn overlapping_matches_are_more_than_one() {
+    let (folder, mut ws) = workspace(&[("a", "a {\n}\n}\n}\n")]);
+    read_file(&mut ws, "a", None, None).unwrap();
+    assert!(edit_file(&mut ws, "a", "}\n}\n", "}\n// x\n}\n").is_err());
+    assert_eq!(text(folder.path(), "a"), "a {\n}\n}\n}\n");
+}
+
+#[test]
+fn mixed_line_endings_are_left_as_they_are() {
+    let mixed = "a\nb\nc\r\nd\n";
+    let (folder, mut ws) = workspace(&[("a", mixed), ("b", "x\ny\nq\r\nx\r\ny\r\n")]);
+    read_file(&mut ws, "a", None, None).unwrap();
+    write_file(&mut ws, "a", mixed).unwrap();
+    assert_eq!(text(folder.path(), "a"), mixed);
+    edit_file(&mut ws, "a", "c\nd", "C\nD").unwrap();
+    assert_eq!(text(folder.path(), "a"), "a\nb\nC\r\nD\n");
+
+    // The same text once with each ending is two matches.
+    read_file(&mut ws, "b", None, None).unwrap();
+    assert!(edit_file(&mut ws, "b", "x\ny", "z").is_err());
+}
+
+#[test]
+fn errors_about_arguments_stay_short() {
+    let long = "A".repeat(100_000);
+    for (name, input) in [
+        ("read_file", json!({"path": "a", "start_line": long})),
+        (long.as_str(), json!({})),
+    ] {
+        let Err(ToolError::Invalid(message)) = parse(name, &input) else {
+            panic!("accepted");
+        };
+        assert!(message.len() < 400, "{}", message.len());
+    }
+    let step = json!({"steps": [{"text": "a", "status": "b", "more": 1}]});
+    assert!(parse("update_plan", &step).is_err());
+}

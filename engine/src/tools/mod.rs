@@ -97,8 +97,12 @@ pub fn parse(name: &str, input: &Value) -> Result<ToolCall, ToolError> {
             "The arguments must be an object.".into(),
         ));
     }
-    serde_json::from_value(json!({ "name": name, "input": input }))
-        .map_err(|e| ToolError::Invalid(format!("The call of `{name}` is not valid: {e}.")))
+    serde_json::from_value(json!({ "name": name, "input": input })).map_err(|e| {
+        // Both can echo what the model sent, however long.
+        let short = |text: &str| text.chars().take(100).collect::<String>();
+        let (name, why) = (short(name), short(&e.to_string()));
+        ToolError::Invalid(format!("The call of `{name}` is not valid: {why}."))
+    })
 }
 
 pub fn specs() -> Vec<ToolSpec> {

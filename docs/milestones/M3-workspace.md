@@ -109,6 +109,8 @@ pub fn parse(name: &str, input: &serde_json::Value) -> Result<ToolCall, ToolErro
 - [x] Write to a temporary file beside the target and rename it. Keep the permission bits.
 - [x] Tool descriptions are part of the product: say what the tool is for, its limits, and when to use another.
 
+A path may have 4096 bytes and 64 names. A file counts as read once some of it was shown, so `write_file` can replace a file of which only a part was read. **Unresolved:** whether overwriting should need every line to have been shown.
+
 **Check:** the tests on three systems. Review with [`THREAT_MODEL.md`](../THREAT_MODEL.md) T3 and T4 open.
 
 ## 3.4 Listing and searching
