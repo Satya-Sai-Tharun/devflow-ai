@@ -8,7 +8,7 @@ import type { Approval, FollowEvent } from "../../lib/engine-types";
 import { fakeShell } from "../../lib/fake-shell";
 import { newlyWaiting } from "../../components/sidebar";
 import { ActivityView, atBottom, empty, next, SHOWN, type Activity } from "./activity";
-import { ApprovalPanel, decider, focusHeading, needsNotice } from "./approval-panel";
+import { ApprovalPanel, decider, focusHeading, needsNotice, Notice } from "./approval-panel";
 import { Stopped } from "./task-view";
 import { ToolLine } from "./tool-line";
 
@@ -161,3 +161,18 @@ it("the_notification_names_the_project_and_no_command", () => {
   // The first look after a start is not news.
   expect(newlyWaiting(undefined, [{ id: "p", name: "my-app", waiting: 1 }])).toEqual([]);
 });
+
+it("the_first_allow_warning_says_whether_commands_are_contained", () => {
+  const open = renderToStaticMarkup(<Notice image={null} network={false} />);
+  expect(open).toContain("on your computer with your rights");
+  const closed = renderToStaticMarkup(<Notice image="node:24" network={false} />);
+  expect(closed).toContain("in a container");
+  expect(closed).toContain("cannot use the network");
+  expect(renderToStaticMarkup(<Notice image="node:24" network />)).toContain("It can use the network");
+
+  const panelOf = (image: string | null) =>
+    renderToStaticMarkup(<ApprovalPanel approval={approval} project="my-app" image={image} now={0} busy={false} onDecide={() => {}} />);
+  expect(panelOf("node:24")).toContain("It runs in a container of node:24");
+  expect(panelOf(null)).toContain("It runs on your computer with your rights.");
+});
+

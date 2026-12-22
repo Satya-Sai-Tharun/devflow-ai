@@ -13,7 +13,7 @@ function install(ready: boolean) {
     default_model: "model-1", has_key: true, last_checked_at: null, last_check_error: null, created_at: 0,
   };
   const project = {
-    id: "p", name: "my-app", path: "/code/my-app", provider_id: "a", model: null, setup_command: null, container_image: null,
+    id: "p", name: "my-app", path: "/code/my-app", provider_id: "a", model: null, setup_command: null, container_image: null, container_network: false,
     created_at: 0, last_opened_at: 0, checks: [{ name: "test", command: "npm test", timeout_s: 600 }],
   };
   const task = {

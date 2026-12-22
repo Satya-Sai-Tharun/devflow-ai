@@ -1,0 +1,1 @@
+ALTER TABLE projects ADD COLUMN container_network INTEGER NOT NULL DEFAULT 0;

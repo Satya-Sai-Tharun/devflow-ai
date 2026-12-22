@@ -58,7 +58,7 @@ In the window, choose the project in the list on the left. **Ctrl+N** (⌘N on m
 | Decline | Do not run it. The agent looks for another way |
 | Stop | Do not run it, and end the task |
 
-Read the command first. It runs on your computer with your rights. The first time you allow one, DevFlow explains this and asks you to confirm. A character that hides or reorders text is shown as its code, such as `⟨U+202E⟩`.
+Read the command first. It runs on your computer with your rights, or in a container when the project names an image. The first time you allow one, DevFlow explains this and asks you to confirm. A character that hides or reorders text is shown as its code, such as `⟨U+202E⟩`.
 
 While the window is not in front, a notification says which project needs you.
 
@@ -112,6 +112,8 @@ devflow apply 9c41ab3e
 **Add a model.** The choices are `anthropic`, `openai`, `gemini`, `openrouter`, `ollama` and `lmstudio`. A key is asked for and not shown; it is never an argument. `devflow provider test NAME` lists the models the provider offers. Without `--model` here, name one with `devflow run --model`.
 
 **Add a repository.** `devflow project add` shows the commands it suggests and asks before saving them, because saved commands run without asking. In a script, `--accept` saves them. Set your own with `--setup "COMMAND"` and `--check NAME=COMMAND`, later also with `devflow project set`.
+
+**Contain its commands.** With Docker or Podman installed, `devflow project set --image node:24` (or **Container image** in the project's settings) runs setup, checks and the agent's commands in a container that sees only the task's copy. Choose an image that has your project's tools, and let setup install the rest. Only setup has network, unless you add `--image-network true`. Git does not work inside. `--image ""` turns it off.
 
 **Run a task.** `devflow run` shows progress and stays until the task ends. When the agent wants to run a command you have not allowed, answer `y` (once), `a` (always), `n` (decline) or `s` (stop the task). Without a terminal it stops and tells you how to go on; `--yes-to "COMMAND"` allows exactly that command for this run. Ctrl+C pauses the task, a second Ctrl+C ends at once, and `devflow continue TASK` goes on.
 

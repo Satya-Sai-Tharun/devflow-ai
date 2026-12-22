@@ -28,7 +28,7 @@ The [user guide](docs/USER_GUIDE.md) covers each step.
 
 - **Your code goes to the model provider you choose.** Use a local model if it must not leave your computer.
 - **You pay your provider directly.** Every task has a limit, and DevFlow pauses when it is reached.
-- **Commands you allow run with your user rights.** DevFlow is not a sandbox. Use it on repositories you trust. [Why](docs/SECURITY.md#what-devflow-does-not-protect-you-from)
+- **Commands you allow run with your user rights.** DevFlow is not a sandbox unless you give a project a container image. Use it on repositories you trust. [Why](docs/SECURITY.md#what-devflow-does-not-protect-you-from)
 - **DevFlow has no server and no telemetry.** Keys are kept in your system keychain.
 
 ## Build it with us

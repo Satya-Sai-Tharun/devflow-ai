@@ -23,18 +23,24 @@ export function move<T>(list: T[], at: number, by: -1 | 1): T[] {
 export function CommandsForm({
   setup: suggested,
   checks: found,
+  image: named = null,
+  network: online = false,
   provider,
   onSave,
   saveLabel = "Add project",
 }: {
   setup: string | null;
   checks: Check[];
+  image?: string | null;
+  network?: boolean;
   provider: Pick<Provider, "name" | "base_url">;
-  onSave: (setup: string | null, checks: Check[]) => void;
+  onSave: (setup: string | null, checks: Check[], container: { container_image: string | null; container_network: boolean }) => void;
   saveLabel?: string;
 }) {
   const [setup, setSetup] = useState(suggested ?? "");
   const [checks, setChecks] = useState(found);
+  const [image, setImage] = useState(named ?? "");
+  const [network, setNetwork] = useState(online);
   const edit = (at: number, change: Partial<Check>) =>
     setChecks(checks.map((check, n) => (n === at ? { ...check, ...change } : check)));
 
@@ -44,7 +50,11 @@ export function CommandsForm({
       onSubmit={(event) => {
         event.preventDefault();
         const filled = checks.filter((check) => check.command.trim());
-        onSave(setup.trim() || null, filled.map((check, n) => ({ ...check, name: check.name.trim() || `check ${n + 1}` })));
+        onSave(
+          setup.trim() || null,
+          filled.map((check, n) => ({ ...check, name: check.name.trim() || `check ${n + 1}` })),
+          { container_image: image.trim() || null, container_network: network },
+        );
       }}
     >
       <div>
@@ -77,8 +87,21 @@ export function CommandsForm({
           Add a check
         </Button>
       </fieldset>
+      <div>
+        <Label htmlFor="image">Container image (optional, needs Docker or Podman)</Label>
+        <Input id="image" className="font-mono" placeholder="node:24" value={image} onChange={(event) => setImage(event.target.value)} />
+        <p className="text-sm">
+          With an image, every command runs in a container that sees only the task&apos;s copy. The setup command has the network.
+        </p>
+        {image.trim() && (
+          <label className="mt-1 flex min-h-11 items-center gap-2">
+            <input type="checkbox" checked={network} onChange={(event) => setNetwork(event.target.checked)} />
+            Let checks and the agent&apos;s commands use the network
+          </label>
+        )}
+      </div>
       <p>
-        DevFlow runs these commands on your computer without asking again. {sentTo(provider)}
+        DevFlow runs these commands {image.trim() ? "in a container" : "on your computer"} without asking again. {sentTo(provider)}
       </p>
       <Button type="submit">{saveLabel}</Button>
     </form>
