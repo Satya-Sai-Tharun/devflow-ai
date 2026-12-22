@@ -24,11 +24,11 @@ pub async fn inspect(path: &Path) -> Result<FolderInfo, Error>;
 ```
 
 **Tests first**
-- [ ] `a_subfolder_finds_the_top_folder`; `a_plain_folder_is_not_a_repository`; `a_repository_without_commits_is_reported`; `a_detached_head_has_no_branch`.
-- [ ] `git_missing_is_its_own_error`: with an empty `PATH`.
-- [ ] `hooks_and_external_programs_do_not_run`: a repository with a `post-checkout` hook, `core.fsmonitor` and `diff.external` that each write a marker file; no marker appears (S13).
-- [ ] `git_variables_of_the_caller_are_ignored`: `GIT_DIR` and `GIT_INDEX_FILE` pointing elsewhere change nothing.
-- [ ] `suggestions_come_from_the_files`, one case for each row below, and one with two of them.
+- [x] `a_subfolder_finds_the_top_folder`; `a_plain_folder_is_not_a_repository`; `a_repository_without_commits_is_reported`; `a_detached_head_has_no_branch`.
+- [x] `git_missing_is_its_own_error`: with an empty `PATH`.
+- [x] `hooks_and_external_programs_do_not_run`: a repository with a `post-checkout` hook, `core.fsmonitor` and `diff.external` that each write a marker file; no marker appears (S13).
+- [x] `git_variables_of_the_caller_are_ignored`: `GIT_DIR` and `GIT_INDEX_FILE` pointing elsewhere change nothing.
+- [x] `suggestions_come_from_the_files`, one case for each row below, and one with two of them.
 
 | File | Setup | Checks |
 |---|---|---|
@@ -38,8 +38,14 @@ pub async fn inspect(path: &Path) -> Result<FolderInfo, Error>;
 | `go.mod` | none | `go vet ./...`, `go test ./...` |
 
 **Build**
-- [ ] Always pass `-c core.hooksPath=<empty folder>`, `-c core.fsmonitor=false`, `-c core.quotePath=false`, `-c core.longpaths=true` and `-c commit.gpgSign=false`; `--no-ext-diff --no-textconv` for diffs; `-z` where names are printed. Set `GIT_TERMINAL_PROMPT=0` and `LC_ALL=C`. Limit 2 minutes.
-- [ ] Suggestions only read files. They never run anything.
+- [x] Always pass `-c core.hooksPath=<empty folder>`, `-c core.fsmonitor=false`, `-c core.quotePath=false`, `-c core.longpaths=true` and `-c commit.gpgSign=false`; `--no-ext-diff --no-textconv` for diffs; `-z` where names are printed. Set `GIT_TERMINAL_PROMPT=0` and `LC_ALL=C`. Limit 2 minutes.
+- [x] Suggestions only read files. They never run anything.
+
+A folder with files of two kinds gets the setup commands of both, joined with `&&`, and the checks of both. A suggested check has the command as its name and a limit of 600 s.
+
+A `filter.*` program named in the repository's own configuration is replaced by the user's setting of the same name, or turned off; the standard `git lfs` commands stay. `status` and `diff` do not look inside submodules (`--ignore-submodules=dirty`), where other filters would apply. Turning a filter off needs Git 2.31 or newer; older Git refuses such a repository. Config hooks of the repository are disabled the same way, and a setting that is not UTF-8 refuses the repository. Nothing is fetched (`GIT_NO_LAZY_FETCH`, `GIT_ALLOW_PROTOCOL=none`), and a folder that `core.worktree` places elsewhere is refused. So is one whose Git data is outside it and does not point back (linked worktrees and submodules do; `git init --separate-git-dir` does not).
+
+**For 3.2:** links inside `.git` (`objects`, `refs`) can still reach another repository. checking out runs smudge filters, which can use the network: test `.lfsconfig`, `lfs.url` and `core.sshCommand` of a repository first. `status` lets Git LFS write copies into its store, which a repository can place elsewhere with `lfs.storage`.
 
 **Check:** `cargo test -p devflow-engine --test inspect`.
 

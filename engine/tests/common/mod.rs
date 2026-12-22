@@ -1,5 +1,11 @@
-//! A local server that replays fixtures.
+//! A local server that replays fixtures, and temporary repositories.
 
+// Each test binary uses a part of this.
+#![allow(dead_code)]
+
+use std::fs;
+use std::path::Path;
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -55,4 +61,40 @@ pub fn http(status: &str, headers: &str, body: &str) -> String {
 
 pub fn stream(body: &str) -> String {
     http("200 OK", "content-type: text/event-stream\r\n", body)
+}
+
+/// Runs `git` in `folder`, apart from the configuration of this machine.
+pub fn git(folder: &Path, args: &[&str]) {
+    let nothing = if cfg!(windows) { "NUL" } else { "/dev/null" };
+    let status = Command::new("git")
+        .arg("-C")
+        .arg(folder)
+        .args(["-c", "user.name=t", "-c", "user.email=t@localhost"])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", nothing)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .status()
+        .unwrap();
+    assert!(status.success(), "git {args:?}");
+}
+
+pub fn write(folder: &Path, name: &str, content: &str) {
+    let path = folder.join(name);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, content).unwrap();
+}
+
+/// A temporary repository on `main` with one commit of `files`.
+pub fn repo(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let folder = tempfile::tempdir().unwrap();
+    git(folder.path(), &["init", "-q", "-b", "main"]);
+    for (name, content) in files {
+        write(folder.path(), name, content);
+    }
+    git(folder.path(), &["add", "-A"]);
+    git(
+        folder.path(),
+        &["commit", "-q", "--allow-empty", "-m", "start"],
+    );
+    folder
 }

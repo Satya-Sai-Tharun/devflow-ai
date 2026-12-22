@@ -34,7 +34,7 @@ DevFlow also cannot control what a model provider does with the content it recei
 | S10 | Cancelling or closing ends the whole process tree |
 | S11 | The window shows text from models, files and commands as text only: never as HTML, and never as a link that opens by itself |
 | S12 | The window loads no remote content and can call only the commands in [`API_CONTRACTS.md`](API_CONTRACTS.md) |
-| S13 | Git runs with hooks, external diff programs and text conversion turned off |
+| S13 | Git runs with hooks, external diff programs, text conversion and the repository's own filter programs and config hooks turned off, and fetches nothing; Git LFS keeps working |
 | S14 | Updates install only with a valid signature |
 | S15 | "Passed" is shown only for an exit code of 0 on the final content |
 | S16 | Dependencies come from lockfiles and are checked for known problems in CI |
