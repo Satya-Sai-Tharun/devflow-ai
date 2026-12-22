@@ -29,7 +29,16 @@ pub mod logging;
 pub mod paths;
 pub mod provider;
 pub mod repo;
+mod runner;
 pub mod secrets;
 pub mod store;
 pub mod task;
 pub mod tools;
+
+pub use runner::{Continue, Engine, EngineOptions, ProviderSource, Scope};
+
+/// What the tests need to stand in for the agent.
+#[cfg(feature = "fake-provider")]
+pub mod testing {
+    pub use crate::runner::{Claim, Ending, Timing, Work, engine};
+}

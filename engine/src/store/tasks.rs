@@ -1,5 +1,7 @@
 //! Tasks. `transition` is the only code that writes `tasks.state`.
 
+use std::path::PathBuf;
+
 use sqlx::Row;
 use sqlx::sqlite::{SqliteConnection, SqliteRow};
 
@@ -7,6 +9,7 @@ use super::events::{Actor, EventKind, Stage, append};
 use super::providers::{conflict, failed, invalid, not_found};
 use super::{Store, new_id, now_ms};
 use crate::error::Error;
+use crate::runner::{Continue, Ending};
 use crate::task::{BlockReason, Outcome, State, TerminalReason, check_transition};
 
 const TITLE_CHARS: usize = 80;
@@ -55,7 +58,6 @@ pub struct Task {
 }
 
 /// Who is writing. A held task is written only by the runner that holds it.
-#[allow(dead_code)] // The runner of M4 task 4.1 is the first caller.
 pub(crate) enum Holder<'a> {
     Runner(&'a str),
     Nobody,
@@ -123,7 +125,6 @@ async fn read(db: &mut SqliteConnection, id: &str) -> Result<Task, Error> {
 /// Moves a task to another state and records the event, inside the caller's transaction,
 /// which must have begun with `BEGIN IMMEDIATE`. Nothing is written if it is refused.
 /// `NeedsApproval -> Running` also needs the user's recorded decision: the caller checks it.
-#[allow(dead_code)] // The runner of M4 task 4.1 is the first caller.
 pub(crate) async fn transition(
     tx: &mut SqliteConnection,
     task: &str,
@@ -274,6 +275,231 @@ impl Store {
         };
         let rows = query.fetch_all(&self.pool).await.map_err(failed)?;
         rows.iter().map(task_from).collect()
+    }
+}
+
+/// What the runner reads and writes (docs/AGENT_RUNTIME.md).
+impl Store {
+    async fn begin(&self) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, Error> {
+        self.pool
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(failed)
+    }
+
+    /// Takes the oldest queued task for `runner`, when fewer than `most` are
+    /// running. `only` limits it to one task.
+    pub(crate) async fn claim_next(
+        &self,
+        runner: &str,
+        only: Option<&str>,
+        most: u32,
+    ) -> Result<Option<Task>, Error> {
+        // One transaction, so that two processes cannot take one task.
+        let mut tx = self.begin().await?;
+        let running: i64 = sqlx::query_scalar("SELECT count(*) FROM tasks WHERE state = 'running'")
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(failed)?;
+        if running >= i64::from(most) {
+            return Ok(None);
+        }
+        let next: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM tasks WHERE state = 'queued' AND (?1 IS NULL OR id = ?1)
+             ORDER BY created_at, id LIMIT 1",
+        )
+        .bind(only)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(failed)?;
+        let Some(id) = next else { return Ok(None) };
+        transition(
+            &mut tx,
+            &id,
+            Holder::Nobody,
+            State::Running,
+            Outcome::None,
+            Actor::System,
+        )
+        .await?;
+        sqlx::query("UPDATE tasks SET runner_id = ?, heartbeat_at = ? WHERE id = ?")
+            .bind(runner)
+            .bind(now_ms())
+            .bind(&id)
+            .execute(&mut *tx)
+            .await
+            .map_err(failed)?;
+        let task = read(&mut tx, &id).await?;
+        tx.commit().await.map_err(failed)?;
+        Ok(Some(task))
+    }
+
+    pub(crate) async fn heartbeat(&self, id: &str, runner: &str) -> Result<(), Error> {
+        sqlx::query("UPDATE tasks SET heartbeat_at = ? WHERE id = ? AND runner_id = ?")
+            .bind(now_ms())
+            .bind(id)
+            .bind(runner)
+            .execute(&self.pool)
+            .await
+            .map_err(failed)?;
+        Ok(())
+    }
+
+    /// Pauses the tasks whose runner was last heard of before `before`.
+    pub(crate) async fn interrupt_stale(&self, before: i64) -> Result<(), Error> {
+        let mut tx = self.begin().await?;
+        let stale: Vec<(String, String)> = sqlx::query_as(
+            "SELECT id, runner_id FROM tasks
+             WHERE state = 'running' AND runner_id IS NOT NULL AND coalesce(heartbeat_at, 0) < ?",
+        )
+        .bind(before)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(failed)?;
+        for (id, runner) in stale {
+            transition(
+                &mut tx,
+                &id,
+                Holder::Runner(&runner),
+                State::Blocked,
+                Outcome::Blocked(BlockReason::Interrupted),
+                Actor::System,
+            )
+            .await?;
+        }
+        tx.commit().await.map_err(failed)
+    }
+
+    /// Records how the work on a task ended. Nothing is written when `runner`
+    /// no longer holds it.
+    pub(crate) async fn end_run(
+        &self,
+        id: &str,
+        runner: &str,
+        ending: Ending,
+    ) -> Result<(), Error> {
+        let mut tx = self.begin().await?;
+        let task = read(&mut tx, id).await?;
+        if task.runner_id.as_deref() != Some(runner) || task.state != State::Running {
+            return Ok(());
+        }
+        // A cancel that was asked for wins: the work has stopped now.
+        let ending = match task.cancel_requested_at {
+            Some(_) => Ending::Cancelled,
+            None => ending,
+        };
+        let (to, outcome, actor) = match ending {
+            Ending::Finished(reason) => {
+                let to = match reason {
+                    TerminalReason::CompletedVerified | TerminalReason::CompletedPartial => {
+                        State::Completed
+                    }
+                    TerminalReason::CancelledByRequest => State::Cancelled,
+                    _ => State::Failed,
+                };
+                (to, Outcome::Ended(reason), Actor::System)
+            }
+            Ending::Blocked(reason) => (State::Blocked, Outcome::Blocked(reason), Actor::System),
+            Ending::Waiting => (State::NeedsApproval, Outcome::None, Actor::System),
+            Ending::Cancelled => (
+                State::Cancelled,
+                Outcome::Ended(TerminalReason::CancelledByRequest),
+                Actor::User,
+            ),
+        };
+        transition(&mut tx, id, Holder::Runner(runner), to, outcome, actor).await?;
+        tx.commit().await.map_err(failed)
+    }
+
+    /// Cancels at once when nobody works on the task, and otherwise asks whoever does.
+    pub(crate) async fn request_cancel(&self, id: &str) -> Result<Task, Error> {
+        let mut tx = self.begin().await?;
+        let task = read(&mut tx, id).await?;
+        if matches!(
+            task.state,
+            State::Completed | State::Failed | State::Cancelled
+        ) {
+            return Err(conflict("The task has already ended."));
+        }
+        let task = if task.runner_id.is_none() {
+            transition(
+                &mut tx,
+                id,
+                Holder::Nobody,
+                State::Cancelled,
+                Outcome::Ended(TerminalReason::CancelledByRequest),
+                Actor::User,
+            )
+            .await?
+        } else {
+            sqlx::query(
+                "UPDATE tasks SET cancel_requested_at = coalesce(cancel_requested_at, ?)
+                 WHERE id = ?",
+            )
+            .bind(now_ms())
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(failed)?;
+            read(&mut tx, id).await?
+        };
+        tx.commit().await.map_err(failed)?;
+        Ok(task)
+    }
+
+    /// Queues a blocked task again, with what the user changed.
+    pub(crate) async fn resume(&self, id: &str, change: Continue) -> Result<Task, Error> {
+        if change.token_limit.is_some_and(|limit| limit <= 0) {
+            return Err(invalid("token_limit", "The token limit must be above 0."));
+        }
+        if change.cost_limit_microusd.flatten().is_some_and(|l| l <= 0) {
+            let message = "The cost limit must be above 0.";
+            return Err(invalid("cost_limit_microusd", message));
+        }
+        let mut tx = self.begin().await?;
+        transition(
+            &mut tx,
+            id,
+            Holder::Nobody,
+            State::Queued,
+            Outcome::None,
+            Actor::User,
+        )
+        .await?;
+        sqlx::query(
+            "UPDATE tasks SET token_limit = coalesce(?1, token_limit),
+                 cost_limit_microusd = iif(?2, ?3, cost_limit_microusd),
+                 provider_id = coalesce(?4, provider_id), model = coalesce(?5, model),
+                 cancel_requested_at = NULL
+             WHERE id = ?6",
+        )
+        .bind(change.token_limit)
+        .bind(change.cost_limit_microusd.is_some())
+        .bind(change.cost_limit_microusd.flatten())
+        .bind(change.provider_id)
+        .bind(change.model)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(failed)?;
+        let task = read(&mut tx, id).await?;
+        tx.commit().await.map_err(failed)?;
+        Ok(task)
+    }
+
+    /// Every folder under `worktrees` that a task may use.
+    pub(crate) async fn worktree_folders(&self, worktrees: PathBuf) -> Result<Vec<PathBuf>, Error> {
+        let rows: Vec<(String, Option<String>)> =
+            sqlx::query_as("SELECT id, worktree_path FROM tasks")
+                .fetch_all(&self.pool)
+                .await
+                .map_err(failed)?;
+        // Also by id: a folder exists before its path is saved.
+        Ok(rows
+            .into_iter()
+            .flat_map(|(id, path)| [Some(worktrees.join(id)), path.map(PathBuf::from)])
+            .flatten()
+            .collect())
     }
 }
 
