@@ -75,7 +75,7 @@ pub(crate) enum Ending { Finished(TerminalReason), Blocked(BlockReason), Waiting
 
 **Check:** the tests; then try three real tasks of your own with a real model and write down what went wrong.
 
-The real tasks have not been tried: there is no way to start one until 4.8, and they are part of this milestone's "Finished when". Until 4.3, a command that is not the project's own or always allowed does not run. Until 4.4 no check runs, so a finished task is "not checked".
+The real tasks have not been tried: there is no way to start one until 4.8, and they are part of this milestone's "Finished when". Until 4.3, a command that is not the project's own or always allowed does not run.
 
 ## 4.3 Permission and approvals
 
@@ -111,19 +111,21 @@ A question is one row, and the task lets go of its runner while it waits. A deci
 
 **Files:** create `engine/src/checks.rs`, `engine/src/store/checks.rs`, `engine/tests/checks.rs`; change `agent.rs`.
 
-**Interface:** `pub(crate) async fn run_checks(claim: &Claim, round: u32) -> Result<Vec<CheckRun>, Error>;`
+**Interface:** `pub(crate) async fn run_checks(store: &Store, claim: &Claim, tree: &Worktree, checks: &[Check]) -> Result<Option<Round>, Error>;` `None` means cancelled.
 
 **Tests first**
-- [ ] `all_passed_is_verified`; `no_checks_is_partial`.
-- [ ] `a_failure_is_repaired`: the first round fails, the model fixes it, the second passes, and the model had seen the output.
-- [ ] `the_third_failure_ends_the_task_and_keeps_the_change`.
-- [ ] `every_check_runs_even_after_a_failure`.
-- [ ] `a_check_that_changes_files_is_run_again`: the content differs after the round, so that round does not count as passed. The second time it happens, the task ends with `verification_failed` and names the check.
-- [ ] `a_check_that_does_not_exist_or_times_out_is_not_a_pass`.
-- [ ] `the_checks_are_the_projects_at_the_start_of_the_round`.
-- [ ] `a_task_without_changes_can_finish`: no change set. Checks still run.
+- [x] `all_passed_is_verified`; `no_checks_is_partial`.
+- [x] `a_failure_is_repaired`: the first round fails, the model fixes it, the second passes, and the model had seen the output.
+- [x] `the_third_failure_ends_the_task_and_keeps_the_change`.
+- [x] `every_check_runs_even_after_a_failure`.
+- [x] `a_check_that_changes_files_is_run_again`: the content differs after the round, so that round does not count as passed. The second time it happens, the task ends with `verification_failed` and names the check.
+- [x] `a_check_that_does_not_exist_or_times_out_is_not_a_pass`.
+- [x] `the_checks_are_the_projects_at_the_start_of_the_round`.
+- [x] `a_task_without_changes_can_finish`: no change set. Checks still run.
 
 **Check:** the tests.
+
+The checks run before the results of the reply that asked to finish are saved, so a stop in between runs them again. What failed goes back to the model as the result of `finish`, or as a message when there was no call. A refusal is checked once and not repaired. A round that did not reach its end does not count towards the three. A check that exits with 0 and changes files is stored as failed with exit code 0.
 
 ## 4.5 Limits and usage
 

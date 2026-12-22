@@ -20,12 +20,14 @@ use crate::paths::DataDir;
 
 mod approvals;
 mod changes;
+mod checks;
 mod events;
 pub(crate) mod messages;
 mod tasks;
 
 pub use approvals::Approval;
 pub use changes::{ChangeSet, ChangeStatus};
+pub use checks::CheckRun;
 pub use events::{Actor, Event, EventKind, PlanStep, Stage};
 pub use tasks::{NewTask, Task};
 
