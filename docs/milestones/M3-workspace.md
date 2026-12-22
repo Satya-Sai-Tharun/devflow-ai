@@ -149,20 +149,24 @@ pub fn shorten(output: &str, max_chars: usize) -> String;
 ```
 
 **Tests first**
-- [ ] `exit_code_and_joined_output_are_returned`.
-- [ ] `timeout_ends_the_whole_tree`, and `cancel_ends_the_whole_tree`: the test program starts a child that ignores termination and writes a heartbeat file. The file stops growing within 2 s.
-- [ ] `a_child_left_in_the_background_does_not_hang_the_run`.
-- [ ] `stdin_is_closed`: a program that reads input ends.
-- [ ] `keys_are_not_in_the_environment`: `DEVFLOW_X`, `OPENAI_API_KEY`, `MY_TOKEN` and `app_secret` are absent; `PATH` and `HOME` are present.
-- [ ] `endless_output_is_limited`: memory stays bounded and the command is not blocked.
-- [ ] `output_that_is_not_utf8_is_shown`, with a character split between two reads.
-- [ ] `shorten_keeps_both_ends`: 30,000 characters, states how many were cut, never cuts inside a character.
+- [x] `exit_code_and_joined_output_are_returned`.
+- [x] `timeout_ends_the_whole_tree`, and `cancel_ends_the_whole_tree`: the test program starts a child that ignores termination and writes a heartbeat file. The file stops growing within 2 s.
+- [x] `a_child_left_in_the_background_does_not_hang_the_run`.
+- [x] `stdin_is_closed`: a program that reads input ends.
+- [x] `keys_are_not_in_the_environment`: `DEVFLOW_X`, `OPENAI_API_KEY`, `MY_TOKEN` and `app_secret` are absent; `PATH` and `HOME` are present.
+- [x] `endless_output_is_limited`: memory stays bounded and the command is not blocked.
+- [x] `output_that_is_not_utf8_is_shown`, with a character split between two reads.
+- [x] `shorten_keeps_both_ends`: 30,000 characters, states how many were cut, never cuts inside a character.
 
 **Build**
-- [ ] A process group on Unix and a job object on Windows; the crate `process-wrap` offers both. Ask to end, wait 1 s, then kill.
-- [ ] Remove terminal colour codes from stored output.
+- [x] A process group on Unix and a job object on Windows; the crate `process-wrap` offers both. Ask to end, wait 1 s, then kill.
+- [x] Remove terminal colour codes from stored output.
 
 **Check:** the tests on three systems, 20 times in a row without a failure.
+
+Windows has no polite way to ask a job to end, so it is ended at once. A command ends everything it started when it ends, also what it left in the background. Of long output the first and last 100,000 bytes are kept. A command of several lines is refused on Windows.
+
+**Known limits:** on Unix a process that starts its own session (`setsid`) outlives the command, so S10 is not fully met there. On Windows, non-English text printed by `cmd` itself (`echo`, `dir`) can come out garbled; programs that write their own output are not affected. `cargo test -p devflow-engine --test command`, run 20 times in a row on Windows on 2026-12-22, had no failure.
 
 ## 3.6 Diff, apply, keep, discard
 
