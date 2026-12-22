@@ -40,7 +40,3 @@
 - Small commits that each build. Subject in the imperative with a type: `feat:`, `fix:`, `docs:`, `test:`, `chore:`, `refactor:`.
 - No co-author or tool lines ([`AGENTS.md`](AGENTS.md)).
 - The pull request says what changed, why, how it was tested and what was not.
-
-## Python
-
-Only `agent/` (0.2.0, frozen) and helper scripts. `ruff` and `pyright` stay clean there until M5 removes it.

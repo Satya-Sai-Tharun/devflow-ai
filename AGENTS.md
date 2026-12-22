@@ -1,16 +1,14 @@
 # Agent Instructions — DevFlow AI
 
 ## Read first
-1. [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md): what this is, and which of the two designs you are looking at.
+1. [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md): what this is and where it stands.
 2. This file.
 3. Your task in [`docs/milestones/`](docs/milestones/README.md), and the documents it names.
 4. [`.agent-state/CURRENT.md`](.agent-state/CURRENT.md) and [`.agent-state/ACTIVE-TASK.md`](.agent-state/ACTIVE-TASK.md), and `git status`.
 
 [`docs/DOCUMENTATION_INDEX.md`](docs/DOCUMENTATION_INDEX.md) says which document owns each subject. You do not need to read all of them.
 
-## Two designs in one repository
-`backend/`, `agent/`, `compose.yaml` and the present `frontend/` are version 0.2.0. They are frozen: do not extend or fix them unless a task says so. New work goes where the milestone task says. [M5](docs/milestones/M5-desktop.md) removes the old code.
-
+## Before you start work
 Work that depends on a decision marked **Proposed** in [`docs/decisions/`](docs/decisions/README.md) does not start until the owner accepts it.
 
 If instructions conflict, stop and report the conflict. Do not delete or weaken a rule.

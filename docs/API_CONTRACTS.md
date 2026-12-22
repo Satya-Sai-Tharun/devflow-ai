@@ -1,6 +1,6 @@
 # App commands and events
 
-**Status:** target. How the desktop window talks to the engine. There is no network API. The old HTTP API is described by [`openapi.json`](openapi.json) until M5 removes it.
+**Status:** target. How the desktop window talks to the engine. There is no network API.
 
 The window calls a Tauri command by name with one JSON object, sent as `input`, and gets one back. Types are Rust structs in `engine/src/wire.rs`, exported to `frontend/lib/engine-types.ts` with `ts-rs`. **Those structs are the source for field names;** this document is the source for behaviour. The CLI calls the same `Engine` methods.
 

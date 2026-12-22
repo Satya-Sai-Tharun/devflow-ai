@@ -1,8 +1,6 @@
 [workspace]
 resolver = "3"
 members = ["engine", "cli", "frontend/src-tauri"]
-# The 0.2.0 packages keep their own lockfiles. The new ones join in later tasks.
-exclude = ["backend"]
 
 [workspace.package]
 version = "0.3.0"
