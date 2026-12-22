@@ -14,7 +14,7 @@ Statuses: Proposed, Accepted, Rejected, Superseded, Deprecated.
 
 ## Waiting for the owner
 
-Nothing. The owner accepted 0017, 0020, 0021 and 0022 on 2026-12-22.
+[0024](0024-commands-in-a-container.md), commands in a container. [M5B](../milestones/M5B-containers.md) does not start before it is accepted.
 
 ## Current direction
 
@@ -28,6 +28,7 @@ Nothing. The owner accepted 0017, 0020, 0021 and 0022 on 2026-12-22.
 | [0021](0021-worktrees-and-command-permission.md) | Git worktrees for isolation, permission for commands | Accepted 2026-12-22 |
 | [0022](0022-local-data-and-retention.md) | Local data and retention | Accepted 2026-12-22 |
 | [0023](0023-apache-license.md) | Apache License 2.0 | Accepted 2026-12-22 |
+| [0024](0024-commands-in-a-container.md) | Commands in a container, as an option | **Proposed** |
 
 ## Records of version 0.2.0
 
