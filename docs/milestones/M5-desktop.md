@@ -89,16 +89,18 @@ Done on 2026-12-22. `list_tasks` now returns each task with its change set (`Tas
 **Files:** rewrite `frontend/app/task/page.tsx`, `task-view.tsx`, `approval-panel.tsx`; create `activity.tsx`, `tool-line.tsx`, `frontend/components/command-text.tsx`; rewrite `frontend/components/agent-text.tsx`.
 
 **Tests first**
-- [ ] `a_task_replays_the_same_after_reload`.
-- [ ] `text_cannot_become_markup_or_a_link`: tags, a `javascript:` link and an image in Markdown, in agent text, file names and output (S11).
-- [ ] `the_whole_command_is_visible`: long, several lines, with trailing spaces.
-- [ ] `each_choice_sends_its_decision_once`.
-- [ ] `a_decision_made_elsewhere_closes_the_panel`; `an_expired_one_cannot_be_pressed`.
-- [ ] `focus_goes_to_the_panel_heading_and_not_to_a_button`.
-- [ ] `the_first_allow_explains_the_risk`, once.
-- [ ] `reading_older_lines_is_not_interrupted` by new ones.
-- [ ] `ten_thousand_lines_stay_usable`.
-- [ ] `each_block_reason_offers_its_action`.
+- [x] `a_task_replays_the_same_after_reload`.
+- [x] `text_cannot_become_markup_or_a_link`: tags, a `javascript:` link and an image in Markdown, in agent text, file names and output (S11).
+- [x] `the_whole_command_is_visible`: long, several lines, with trailing spaces.
+- [x] `each_choice_sends_its_decision_once`.
+- [x] `a_decision_made_elsewhere_closes_the_panel`; `an_expired_one_cannot_be_pressed`.
+- [x] `focus_goes_to_the_panel_heading_and_not_to_a_button`.
+- [x] `the_first_allow_explains_the_risk`, once.
+- [x] `reading_older_lines_is_not_interrupted` by new ones.
+- [x] `ten_thousand_lines_stay_usable`.
+- [x] `each_block_reason_offers_its_action`.
+
+Done on 2026-12-22 except the real task below, which needs a person at the window. The output of a command is not stored, so it is shown while the task runs and is gone after a reload. The notification is sent by `components/sidebar.tsx`, which already watches which tasks wait.
 
 **Check:** the tests; then a real task with an approval, minimised, until the notification appears.
 

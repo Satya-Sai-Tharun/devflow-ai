@@ -17,9 +17,9 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 | R5 | Open a repository, suggested commands | 3.1, 5.3 | `suggestions_come_from_the_files`, `a_subfolder_finds_the_top_folder` | Partial: engine only; no interface yet |
 | R6 | Worktree per task | 3.2 | `creating_leaves_the_users_folder_unchanged`, `untracked_files_are_not_copied` | Partial: engine only; no task uses it yet |
 | R7 | File tools and commands | 3.3, 3.4, 3.5 | `edit_needs_exactly_one_match`, `line_endings_and_bom_are_kept`, `ignored_files_are_left_out`, `secret_files_are_left_out`, `timeout_ends_the_whole_tree`, `keys_are_not_in_the_environment` | Partial: engine only; no permission yet |
-| R8 | Command approval | 4.3, 5.5 | `an_unknown_command_waits_and_does_not_run`, `only_exact_text_is_allowed`, `an_expired_approval_runs_nothing`, `two_deciders_one_winner` | Partial: the engine asks and waits; nothing shows the question yet |
+| R8 | Command approval | 4.3, 5.5 | `an_unknown_command_waits_and_does_not_run`, `only_exact_text_is_allowed`, `an_expired_approval_runs_nothing`, `two_deciders_one_winner`, `each_choice_sends_its_decision_once`, `the_whole_command_is_visible` | Partial: asked in the window and the command line; not tried by hand in the window |
 | R9 | Checks and repair | 4.4 | `a_failure_is_repaired`, `the_third_failure_ends_the_task_and_keeps_the_change`, `a_check_that_changes_files_is_run_again` | Partial: the engine runs them; nothing shows the results yet |
-| R10 | Live activity | 4.2, 5.5 | `a_scripted_task_edits_a_file_and_completes` | Partial: events are stored; nothing shows them yet |
+| R10 | Live activity | 4.2, 5.5 | `a_scripted_task_edits_a_file_and_completes`, `a_task_replays_the_same_after_reload` | Partial: the window shows them; not tried by hand |
 | R11 | Diff review | 5.6 | | Not started |
 | R12 | Apply, keep, discard | 3.6, 5.6 | `apply_writes_uncommitted_edits`, `keeping_leaves_the_branch_with_the_work`, `a_change_set_is_decided_once` | Partial: engine only |
 | R13 | Follow-up tasks | 4.6, 5.6 | `a_follow_up_has_the_worktree_and_the_conversation`, `only_the_newest_task_can_be_applied` | Partial: in the engine only |
@@ -41,7 +41,7 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 | S6, S7, S8 | 1.4, 1.5, 2.4, 6.5 | `http_is_only_allowed_for_this_computer`, `changing_the_address_removes_the_key`, `deleting_a_provider_deletes_its_key`, `turning_the_key_off_removes_it`, `a_provider_changed_meanwhile_is_a_conflict`, `a_key_never_prints`, `a_missing_key_is_provider_auth`, `a_local_server_is_asked_directly`, `a_redirect_is_not_followed`, `an_echoed_key_is_not_repeated` | Partial: keys are sent only by the provider code; no task uses it yet |
 | S9 | 3.3, 3.5, 4.5 | `endless_output_is_limited` | Partial: commands |
 | S10 | 3.5 | `timeout_ends_the_whole_tree`, `cancel_ends_the_whole_tree` | Partial: commands |
-| S11, S12 | 5.1, 5.5 | `frontend/src-tauri/capabilities/default.json`, `tauri.conf.json` | Partial: the shell may only use DevFlow's commands, the dialogs and notifications; how text is shown is 5.5 |
+| S11, S12 | 5.1, 5.5 | `frontend/src-tauri/capabilities/default.json`, `tauri.conf.json` | Partial: the shell may only use DevFlow's commands, the dialogs and notifications; the window shows model, file and command text as text only (`text_cannot_become_markup_or_a_link`) |
 | S13 | 3.1 | `hooks_and_external_programs_do_not_run`, `a_diff_runs_no_external_program`, `filters_of_the_repository_do_not_run`, `filters_of_a_submodule_do_not_run`, `git_lfs_keeps_working`, `a_partial_clone_fetches_nothing`, `a_filter_name_that_is_not_utf8_is_refused`, `hooks_named_in_the_repository_do_not_run`, `a_repository_cannot_point_at_another_folder`, `a_repository_cannot_borrow_another_history` | Done for the Git commands of 3.1 |
 | S14 | 6.3 | | Not started |
 | S15 | 4.4 | | Not started |
