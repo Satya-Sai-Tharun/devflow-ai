@@ -1,6 +1,6 @@
 # User guide
 
-> **This describes version 1.0, which is not built yet.** It is written first so that everyone builds the same thing. Each milestone corrects it to match what was built.
+> **This describes version 1.0, which is not released yet.** The window and the command line described here are built and run from the source. The installers and updates come with M6. The window has been tested with a fake engine, not yet followed by hand.
 
 ## Install
 
@@ -38,6 +38,8 @@ Correct them if they are wrong. Without checks DevFlow still works, but it can o
 
 ## Do a task
 
+In the window, choose the project in the list on the left. **Ctrl+N** (⌘N on macOS) goes to the task box and **Ctrl+Enter** starts. A task page has Activity, Changes and Checks, on **Ctrl+1**, **2** and **3**.
+
 **Write it** the way you would brief a colleague: what should change, where if you know, and how you will judge it.
 
 | Vague | Clear |
@@ -54,9 +56,11 @@ Correct them if they are wrong. Without checks DevFlow still works, but it can o
 | Allow once | Run this command now |
 | Always allow | Run it now, and never ask again for exactly this command in this project |
 | Decline | Do not run it. The agent looks for another way |
-| Stop task | Do not run it, and end the task |
+| Stop | Do not run it, and end the task |
 
-Read the command first. It runs on your computer with your rights.
+Read the command first. It runs on your computer with your rights. The first time you allow one, DevFlow explains this and asks you to confirm. A character that hides or reorders text is shown as its code, such as `⟨U+202E⟩`.
+
+While the window is not in front, a notification says which project needs you.
 
 **Review the result:**
 
@@ -70,8 +74,12 @@ Read the command first. It runs on your computer with your rights.
 
 - **Apply** puts the change in your folder as uncommitted edits. You commit it yourself.
 - **Keep as branch** leaves it on its own Git branch.
-- **Continue** lets you ask for more: "Use the existing date helper instead."
-- **Discard** deletes it.
+- **Ask for more** starts a follow-up in the same copy: "Use the existing date helper instead." The follow-up is then the one to apply.
+- **Discard** deletes it, after asking.
+
+A changed test or check setting is marked **Test changed**. Look at those first.
+
+If you close the window while tasks run, DevFlow asks. Closing pauses them, and **Continue** goes on later.
 
 ## Costs and limits
 
@@ -90,7 +98,7 @@ Each task shows its tokens, and its cost when DevFlow knows the model's price. T
 
 ## From the terminal
 
-This part works today, from a build of the source (see the README). The window described above does not exist yet.
+The command line uses the same data as the window. Both are built from the source today (see the README).
 
 ```text
 devflow provider add anthropic --model MODEL
@@ -117,4 +125,4 @@ Exit codes: 0 completed with every check passed or none configured, 1 failed or 
 
 ## Your data
 
-Tasks, conversations and results are in one file on your computer, in your user's application data folder. **Settings → Data** shows where and how large it is. Deleting a task or project there removes it. Keys are in Windows Credential Manager, the macOS Keychain or the Linux Secret Service.
+Tasks, conversations and results are in one file on your computer, in your user's application data folder. **Settings → Data** shows where and how large it is. A project is removed in its project settings; your folder is not changed. Deleting a single task is not in the window yet. Keys are in Windows Credential Manager, the macOS Keychain or the Linux Secret Service.

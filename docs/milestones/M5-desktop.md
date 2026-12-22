@@ -138,11 +138,13 @@ Done on 2026-12-22 except the check below, which needs a person at the window. T
 **Files:** rewrite `frontend/e2e/`; create `frontend/e2e/flow.spec.ts`, `a11y.spec.ts`, `keyboard.spec.ts`; change `docs/USER_GUIDE.md`, `Design-system.md`.
 
 **Tests first**
-- [ ] `first_start_to_applied_change`, with the fake shell.
-- [ ] `the_same_with_the_keyboard_only`.
-- [ ] No automatic accessibility finding on any screen, in both themes, with reduced motion and at 200 % zoom.
-- [ ] `status_changes_are_announced_once`.
-- [ ] `closing_with_work_running_asks`.
+- [x] `first_start_to_applied_change`, with the fake shell.
+- [x] `the_same_with_the_keyboard_only`.
+- [x] No automatic accessibility finding on any screen, in both themes, with reduced motion and at 200 % zoom.
+- [x] `status_changes_are_announced_once`.
+- [x] `closing_with_work_running_asks`.
+
+Done on 2026-12-22, before 5.7, except the check below, which needs a person with a screen reader and the running window. `closing_with_work_running_asks` is a Rust test of the question; the dialog itself was not pressed by hand. `Design-system.md` section 14 stays for the owner.
 
 **Check:** go through one task with Narrator or VoiceOver and note the problems. Measure the window budgets in [`PERFORMANCE.md`](../PERFORMANCE.md).
 

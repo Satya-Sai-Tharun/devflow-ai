@@ -115,7 +115,8 @@ jobs:
       # The build writes next-env.d.ts, which the type check needs.
       - run: npm run build
       - run: npm run typecheck
-      # The 0.2.0 browser tests went with its pages, which M5 is replacing. 5.8 adds the new ones.
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e -- --trace off
 
   engine:
     strategy:

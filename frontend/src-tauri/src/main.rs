@@ -8,7 +8,8 @@ use std::sync::Arc;
 
 use devflow_engine::paths::DataDir;
 use devflow_engine::{Engine, EngineOptions, Scope};
-use tauri::{Manager, RunEvent};
+use tauri::{Manager, RunEvent, WindowEvent};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 fn main() {
     let app = commands::register(tauri::Builder::default())
@@ -21,6 +22,29 @@ fn main() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        // Closing pauses what runs, so the user is asked first.
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && let Some(engine) = window.try_state::<Arc<Engine>>()
+                && let Some(question) = commands::closing_question(engine.working())
+            {
+                api.prevent_close();
+                let asked = window.clone();
+                window
+                    .dialog()
+                    .message(question)
+                    .buttons(MessageDialogButtons::OkCancelCustom(
+                        "Close".into(),
+                        "Keep open".into(),
+                    ))
+                    .show(move |close| {
+                        // `destroy` closes without asking again.
+                        if close {
+                            let _ = asked.destroy();
+                        }
+                    });
+            }
+        })
         .setup(|app| {
             let engine = tauri::async_runtime::block_on(open())?;
             app.manage(engine);

@@ -1,51 +1,53 @@
-import { createUser, expect, signIn, test } from "./fixtures";
+import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
+import { expect, fakeEngine, test } from "./fake";
 
-test.beforeEach(async ({ page }) => {
-  await page.goto("/sign-in/");
-  await signIn(page, createUser());
-  await expect(page).toHaveURL(/8765\/$/);
-});
+const findings = async (page: Page) =>
+  (await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
 
-test("a dialog holds focus and the page, and gives both back", async ({ page }) => {
-  await page.goto("/settings/");
-  const opener = page.getByRole("button", { name: "Create token" });
-  await opener.focus();
-  await page.keyboard.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Create token" });
-  await expect(dialog.getByLabel("Name")).toBeFocused();
-  await expect(page.locator("html")).toHaveCSS("overflow", "hidden");
-  for (let i = 0; i < 8; i++) {
-    await page.keyboard.press("Tab");
-    expect(await dialog.evaluate((node) => node.contains(document.activeElement))).toBe(true);
+const views = [
+  // The window at its size, and at 200 % zoom, which halves the room.
+  { name: "at_its_size", viewport: { width: 1100, height: 760 } },
+  { name: "at_200_percent", viewport: { width: 550, height: 380 } },
+];
+
+for (const colorScheme of ["light", "dark"] as const) {
+  for (const view of views) {
+    test.describe(`${colorScheme} ${view.name}`, () => {
+      test.use({ colorScheme, viewport: view.viewport, contextOptions: { reducedMotion: "reduce" } });
+
+      test("no_finding_on_the_first_start", async ({ page }) => {
+        await fakeEngine(page);
+        await page.goto("/welcome/");
+        await expect(page.getByRole("button", { name: "Test" })).toBeVisible();
+        expect(await findings(page)).toEqual([]);
+      });
+
+      for (const [name, path, shown] of [
+        ["the_task_list", "/", "Add --json to export"],
+        ["a_task_that_asks", "/task/?id=t", "DevFlow wants to run a command"],
+        ["the_project_settings", "/project/?id=p", "my-app"],
+        ["the_settings", "/settings/", "Appearance"],
+      ]) {
+        test(`no_finding_on_${name}`, async ({ page }) => {
+          await fakeEngine(page, true);
+          await page.goto(path);
+          await expect(page.getByRole("main").getByText(shown).first()).toBeVisible();
+          expect(await findings(page)).toEqual([]);
+          // Nothing is cut off sideways.
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+        });
+      }
+
+      test("no_finding_on_a_finished_change", async ({ page }) => {
+        await fakeEngine(page, true);
+        await page.goto("/task/?id=t");
+        await page.getByRole("button", { name: "Allow once" }).click();
+        await page.getByRole("button", { name: "I understand, allow" }).click();
+        await page.getByRole("tab", { name: /changes/ }).click();
+        await expect(page.getByText("print(json(rows))")).toBeVisible();
+        expect(await findings(page)).toEqual([]);
+      });
+    });
   }
-  await page.mouse.click(5, 5);
-  await expect(dialog).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  await expect(opener).toBeFocused();
-  await expect(page.locator("html")).toHaveCSS("overflow", "visible");
-});
-
-test("choices and sections work from the keyboard", async ({ page }) => {
-  await page.goto("/settings/");
-  await page.getByRole("radio", { name: "light" }).check();
-  // Radix checks the radio that an arrow moves to only while the key is still down, as a real key is.
-  await page.keyboard.press("ArrowDown", { delay: 50 });
-  await expect(page.getByRole("radio", { name: "dark" })).toBeChecked();
-
-  await page.goto("/new/");
-  await page.getByLabel("Describe the work").fill("Summarise the readme");
-  await page.getByRole("button", { name: "Start task" }).click();
-  const details = page.getByRole("button", { name: "Details" });
-  await expect(details).toHaveAttribute("aria-expanded", "false");
-  await details.focus();
-  await page.keyboard.press("Enter");
-  await expect(details).toHaveAttribute("aria-expanded", "true");
-});
-
-test("reduced motion stops the loading pulse", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.route("**/api/v1/tasks?*", () => {});
-  await page.goto("/");
-  await expect(page.locator('[data-slot="skeleton"]').first()).toHaveCSS("animation-name", "none");
-});
+}

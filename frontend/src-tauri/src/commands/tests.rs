@@ -18,6 +18,8 @@ use tauri::webview::InvokeRequest;
 use tauri::{Manager, WebviewWindow, WebviewWindowBuilder};
 use url::Url;
 
+use super::closing_question;
+
 const KEY: &str = "sk-marker-9Zr4";
 
 struct Models;
@@ -295,4 +297,17 @@ fn no_command_returns_a_key() {
     );
 
     assert!(!said.contains(KEY), "{said}");
+}
+
+#[test]
+fn closing_with_work_running_asks() {
+    assert_eq!(closing_question(0), None);
+    assert_eq!(
+        closing_question(1).as_deref(),
+        Some("1 task is working. It will pause and you can continue it later.")
+    );
+    assert_eq!(
+        closing_question(2).as_deref(),
+        Some("2 tasks are working. They will pause and you can continue them later.")
+    );
 }
