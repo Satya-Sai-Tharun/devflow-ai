@@ -24,13 +24,13 @@ pub enum Step { Reply(Reply), Error(ProviderError), Hang }
 ```
 
 **Tests first**
-- [ ] `blocks_round_trip_through_json`: the stored form of each `Block`, compared with a literal, because it is saved in the database.
-- [ ] `the_fake_streams_text_then_returns_the_reply`.
-- [ ] `the_fake_fails_the_test_when_the_script_is_over`.
-- [ ] `dropping_a_hanging_call_ends_it`.
+- [x] `blocks_round_trip_through_json`: the stored form of each `Block`, compared with a literal, because it is saved in the database.
+- [x] `the_fake_streams_text_then_returns_the_reply`.
+- [x] `the_fake_fails_the_test_when_the_script_is_over`.
+- [x] `dropping_a_hanging_call_ends_it`.
 
 **Build**
-- [ ] `Fake` is behind the feature `fake-provider`, which the tests turn on.
+- [x] `Fake` is behind the feature `fake-provider`, which the tests turn on.
 
 **Check:** `cargo test -p devflow-engine provider`.
 
@@ -97,7 +97,7 @@ pub struct Preset { pub id: &'static str, pub name: &'static str, pub kind: Prov
                     pub base_url: &'static str, pub needs_key: bool, pub key_page: Option<&'static str> }
 pub fn presets() -> &'static [Preset];
 pub fn build(provider: &store::Provider, keys: &dyn KeyStore) -> Result<Box<dyn Provider>, Error>;
-pub struct ModelInfo { pub id: String, pub name: String, pub context_window: Option<u32> }
+// ModelInfo { id, name, context_window } is in provider/mod.rs since 2.1.
 pub async fn with_retry(provider: &dyn Provider, request: &Request, on_text: &mut (dyn FnMut(&str) + Send),
                         on_restart: &mut (dyn FnMut() + Send)) -> Result<Reply, ProviderError>;
 ```

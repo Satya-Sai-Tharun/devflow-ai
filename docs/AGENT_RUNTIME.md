@@ -42,11 +42,15 @@ pub trait Provider: Send + Sync {
 | Type | Fields |
 |---|---|
 | `Request` | `model`, `system: String`, `messages: Vec<Message>`, `tools: Vec<ToolSpec>`, `max_output_tokens: u32` |
-| `Message` | `role: Role`, `content: Vec<Block>` |
+| `Message` | `role: Role` (`user` or `assistant`), `content: Vec<Block>` |
+| `ToolSpec` | `name`, `description`, `input_schema` (JSON Schema) |
+| `ModelInfo` | `id`, `name`, `context_window: Option<u32>` |
 | `Block` | `Text { text }`, `ToolUse { id, name, input }`, `ToolResult { id, output, is_error }`, `Opaque { provider, value }` |
 | `Reply` | `content: Vec<Block>`, `stop: Stop`, `usage: Usage` |
 | `Stop` | `EndTurn`, `ToolUse`, `MaxTokens`, `Refused` |
 | `Usage` | `input`, `output`, `cache_read`, `cache_write`, all `u64`, and `estimated: bool` when the server sent no counts. `input` excludes the two cache counts |
+
+A `Block` is saved as JSON with its kind in `type`: `text`, `tool_use`, `tool_result` or `opaque`.
 
 `Opaque` keeps blocks a provider wants returned unchanged, such as signed reasoning. It is sent back only to the same provider and dropped if the user switches.
 

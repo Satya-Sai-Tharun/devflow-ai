@@ -1,15 +1,14 @@
 # Active task
 
 ```text
-Task:       issue #17, follow-up to M1 1.5
-Branch:     fix/17-bind-key-address
-Goal:       a key saved for one address is never returned for another
+Task:       M2 2.1, issue #19
+Branch:     feature/19-neutral-types
+Goal:       neutral provider types and a scripted fake provider
 Done:       code, tests, documents
-Evidence:   on Windows: cargo fmt --check, clippy -D warnings, test --workspace, the real keychain test pass
-            CI on the pull request: see it; macOS pending
-Not tested: the Linux Secret Service; a locked keychain
+Evidence:   on Windows: cargo fmt --check, clippy -D warnings, test --workspace pass
+Not tested: CI on the pull request: see it
 Blocked by: nothing
-Next:       the owner decides on the merge; then M2 task 2.1
+Next:       the owner decides on the merge; then M2 task 2.2
 ```
 
 **Left for the owner:** require `engine (ubuntu-latest)`, `engine (windows-latest)` and `engine (macos-latest)` once they reach `main`. The single check `engine` no longer exists.
