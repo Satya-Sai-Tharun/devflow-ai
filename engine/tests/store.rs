@@ -168,7 +168,7 @@ async fn the_schema_refuses_impossible_rows() {
                             created_at, updated_at)
              VALUES ('t', 'p', 't', 't', 'm', 1, 0, 0);
          INSERT INTO task_events VALUES ('t', 1, 0, 'created', 'user', '{}');
-         INSERT INTO messages VALUES ('t', 1, 'assistant', '[]', 0, 0);
+         INSERT INTO messages VALUES ('t', 1, 'assistant', '[]', 0, 0, NULL);
          INSERT INTO tool_calls (id, task_id, message_seq, call_id, tool, args)
              VALUES ('c1', 't', 1, 'a', 'run', '{}'), ('c2', 't', 1, 'b', 'run', '{}');
          INSERT INTO approvals (id, task_id, tool_call_id, action, detail,

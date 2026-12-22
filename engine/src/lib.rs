@@ -26,6 +26,7 @@ macro_rules! words {
 
 mod agent;
 mod checks;
+mod compact;
 mod die;
 pub mod error;
 pub mod limits;

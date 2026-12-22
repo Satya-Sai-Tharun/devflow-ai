@@ -28,6 +28,8 @@ pub(crate) struct StoredCall {
 }
 
 pub(crate) struct ModelCall<'a> {
+    /// `work` or `compact`.
+    pub purpose: &'a str,
     pub provider_name: &'a str,
     pub model: &'a str,
     pub usage: Usage,
@@ -156,7 +158,7 @@ impl Store {
     /// What is sent to the model: without what a summary replaced.
     pub(crate) async fn conversation(&self, task: &str) -> Result<Vec<(i64, Message)>, Error> {
         let rows = sqlx::query(
-            "SELECT seq, role, content FROM messages
+            "SELECT seq, role, coalesce(sent_as, content) AS content FROM messages
              WHERE task_id = ? AND compacted = 0 ORDER BY seq",
         )
         .bind(task)
@@ -348,10 +350,11 @@ impl Store {
             "INSERT INTO model_calls (id, task_id, purpose, provider_name, model, input_tokens,
                  output_tokens, cache_read_tokens, cache_write_tokens, cost_microusd,
                  duration_ms, outcome, error_code, at)
-             VALUES (?, ?, 'work', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(new_id())
         .bind(&claim.task.id)
+        .bind(call.purpose)
         .bind(call.provider_name)
         .bind(call.model)
         .bind(count(call.usage.input))
@@ -372,6 +375,60 @@ impl Store {
             cost_microusd: total.cost_microusd,
         };
         append(&mut tx, &claim.task.id, Actor::System, kind).await?;
+        tx.commit().await.map_err(failed)
+    }
+
+    /// The tokens the model last reported reading for this task. 0 when unknown.
+    pub(crate) async fn last_input(&self, task: &str) -> Result<u64, Error> {
+        let input: Option<i64> = sqlx::query_scalar(
+            "SELECT input_tokens + cache_read_tokens + cache_write_tokens FROM model_calls
+             WHERE task_id = ? AND purpose = 'work' AND outcome = 'ok'
+             ORDER BY rowid DESC LIMIT 1",
+        )
+        .bind(task)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(failed)?;
+        Ok(input.and_then(|n| u64::try_from(n).ok()).unwrap_or(0))
+    }
+
+    /// Changes what is sent, all or nothing: `sent` in place of the content of
+    /// those messages, and `dropped` not at all.
+    pub(crate) async fn compact(
+        &self,
+        claim: &Claim,
+        sent: &[(i64, Vec<Block>)],
+        dropped: &[i64],
+    ) -> Result<(), Error> {
+        let task = &claim.task.id;
+        let mut tx = self.held_by(claim).await?;
+        let mut replaced = dropped.len();
+        for (seq, content) in sent {
+            let content = serde_json::to_string(content).map_err(|_| unreadable())?;
+            let changed = sqlx::query(
+                "UPDATE messages SET sent_as = ?1
+                 WHERE task_id = ?2 AND seq = ?3 AND coalesce(sent_as, content) <> ?1",
+            )
+            .bind(content)
+            .bind(task)
+            .bind(seq)
+            .execute(&mut *tx)
+            .await
+            .map_err(failed)?;
+            replaced += changed.rows_affected() as usize;
+        }
+        for seq in dropped {
+            sqlx::query("UPDATE messages SET compacted = 1 WHERE task_id = ? AND seq = ?")
+                .bind(task)
+                .bind(seq)
+                .execute(&mut *tx)
+                .await
+                .map_err(failed)?;
+        }
+        let kind = EventKind::ConversationCompacted {
+            messages: replaced as i64,
+        };
+        append(&mut tx, task, Actor::System, kind).await?;
         tx.commit().await.map_err(failed)
     }
 

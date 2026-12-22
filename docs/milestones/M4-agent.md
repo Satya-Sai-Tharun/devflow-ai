@@ -174,18 +174,20 @@ The tests run on Windows here and on the three systems at the end of M4. The eng
 
 **Files:** create `engine/src/compact.rs`, `engine/tests/compact.rs`; change `agent.rs`.
 
-**Interface:** `pub(crate) async fn compact(claim: &Claim, provider: &dyn Provider, window: u32) -> Result<bool, Error>;`
+**Interface:** `async fn compact(&self, job, provider, saved, system, window: u32) -> Result<bool, Error>` on `Agent`; what needs no model is in `compact.rs`. Migration `0002` adds `messages.sent_as`.
 
 **Tests first**
-- [ ] `old_tool_output_goes_first`, and no model call is made when that is enough.
-- [ ] `a_summary_replaces_the_middle`: the first prompt and the last 10 messages stay.
-- [ ] `calls_and_results_stay_together`, with the border in the middle of a pair.
-- [ ] `the_user_still_sees_everything`: rows are marked, not deleted.
-- [ ] `too_large_after_compacting_fails_with_a_clear_message`, and does not loop.
-- [ ] `the_summary_call_counts_toward_the_limits`.
-- [ ] `files_must_be_read_again_after_compacting`, before they can be edited.
+- [x] `old_tool_output_goes_first`, and no model call is made when that is enough.
+- [x] `a_summary_replaces_the_middle`: the first prompt and the last 10 messages stay.
+- [x] `calls_and_results_stay_together`, with the border in the middle of a pair.
+- [x] `the_user_still_sees_everything`: rows are marked, not deleted.
+- [x] `too_large_after_compacting_fails_with_a_clear_message`, and does not loop.
+- [x] `the_summary_call_counts_toward_the_limits`.
+- [x] `files_must_be_read_again_after_compacting`, before they can be edited.
 
 **Check:** the tests; then one real task with a model limited to 32,000 tokens.
+
+Not done: the real task with a 32,000 token model, and a setting for the user to change the window (nothing stores one yet).
 
 ## 4.8 Command line
 
