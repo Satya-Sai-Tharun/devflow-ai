@@ -349,3 +349,30 @@ fn a_key_from_the_environment_is_not_asked_for() {
     let printed = text(&out.stdout) + &text(&out.stderr);
     assert!(!printed.contains("sk-from-ci"), "{printed}");
 }
+
+#[test]
+fn data_is_shown_and_deleted_only_when_the_user_says_so() {
+    let w = World::new(None);
+    w.run(&["run", "Add b"], &[write("b.txt"), finish("Added b")]);
+
+    assert!(w.ok(&["data"]).contains("MB"));
+    // No terminal to ask on, and no --yes.
+    assert_eq!(code(&w.run(&["data", "delete"], &[])), 2);
+    assert!(!w.ok(&["tasks"]).is_empty());
+
+    w.ok(&["data", "delete", "--yes"]);
+
+    assert_eq!(w.ok(&["tasks"]), "");
+    assert!(w.repo.path().join("a.txt").exists());
+}
+
+#[test]
+fn diagnostics_are_shown_and_saved_as_shown() {
+    let w = World::new(None);
+    let file = w.data.path().join("report.txt");
+
+    let shown = w.ok(&["diagnostics", "--save", file.to_str().unwrap()]);
+
+    let saved = std::fs::read_to_string(file).unwrap();
+    assert!(shown.starts_with(&saved), "{shown}");
+}

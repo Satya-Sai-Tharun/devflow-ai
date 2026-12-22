@@ -186,7 +186,7 @@ async fn a_task_is_seen_with_what_belongs_to_it() {
         (&sent["kind"], &sent["seq"]),
         (&"status_changed".into(), &1.into())
     );
-    let report = w.engine.diagnostics("9.9.9").await.unwrap();
+    let report = w.engine.preview_diagnostics("9.9.9").await.unwrap();
     assert!(report.contains("9.9.9"), "{report}");
     assert!(!report.contains("Do the thing"), "a prompt is in {report}");
     let stored = w.store.events_after(&task.id, 0).await.unwrap();

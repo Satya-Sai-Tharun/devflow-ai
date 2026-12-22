@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::Duration;
 
-use args::{Cli, Command, Commands, ProjectCommand, ProviderCommand};
+use args::{Cli, Command, Commands, DataCommand, ProjectCommand, ProviderCommand};
 use clap::Parser;
 use devflow_engine::app::NewRequest;
 use devflow_engine::error::{Error, ErrorCode};
@@ -84,6 +84,34 @@ async fn dispatch(app: &App, command: Command, out: &Out) -> Result<u8, Error> {
     match command {
         Command::Provider(command) => provider(app, command, out).await,
         Command::Project(command) => project(app, command, out).await,
+        Command::Data { command: None } => {
+            let status = app.engine.status(env!("CARGO_PKG_VERSION")).await?;
+            out.say(status.data_folder);
+            out.say(format!("{:.1} MB", status.data_bytes as f64 / 1_048_576.0));
+            Ok(0)
+        }
+        Command::Data {
+            command: Some(DataCommand::Delete { yes }),
+        } => {
+            let question = "Delete every task, project, provider and key? This cannot be undone.";
+            if !yes && !(ask::terminal() && ask::yes(question)) {
+                return Err(usage("Nothing was deleted. Use --yes without a terminal."));
+            }
+            app.engine.delete_all_data().await?;
+            out.say("Deleted. Your folders and the branches you kept are as they were.");
+            Ok(0)
+        }
+        Command::Diagnostics { save } => {
+            let report = app
+                .engine
+                .preview_diagnostics(env!("CARGO_PKG_VERSION"))
+                .await?;
+            out.say(report);
+            if let Some(path) = save {
+                app.engine.save_diagnostics(&path).await?;
+            }
+            Ok(0)
+        }
         Command::Run {
             prompt,
             project,

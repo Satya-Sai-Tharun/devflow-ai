@@ -172,7 +172,7 @@ impl Store {
         if done.rows_affected() == 0 {
             return Err(not_found("project"));
         }
-        Ok(())
+        self.forget_deleted().await
     }
 
     /// Saves the exact command. Saving it again returns the rule that is there.

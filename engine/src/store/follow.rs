@@ -82,6 +82,21 @@ impl Store {
 
     /// Removes a task and what belongs to it alone. `None` when nothing on disk
     /// is its own.
+    /// Every task, the oldest first.
+    pub(crate) async fn task_ids(&self) -> Result<Vec<String>, Error> {
+        sqlx::query_scalar("SELECT id FROM tasks ORDER BY rowid")
+            .fetch_all(&self.pool)
+            .await
+            .map_err(failed)
+    }
+
+    pub(crate) async fn any_running(&self) -> Result<bool, Error> {
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM tasks WHERE state = 'running')")
+            .fetch_one(&self.pool)
+            .await
+            .map_err(failed)
+    }
+
     pub(crate) async fn delete_task(&self, id: &str) -> Result<Option<Left>, Error> {
         let mut tx = self
             .pool
@@ -117,6 +132,7 @@ impl Store {
             .await
             .map_err(failed)?;
         tx.commit().await.map_err(failed)?;
+        self.forget_deleted().await?;
         let left = match (task.worktree_path, task.branch, task.base_commit) {
             (Some(path), Some(branch), Some(base_commit)) if !shared => Some(Left {
                 project: project.into(),

@@ -31,7 +31,8 @@ The window calls a Tauri command by name with one JSON object, sent as `input`, 
 | `delete_task` | `task_id` | nothing. Refused while the task is running, and for the newest task of shared work while older ones exist |
 | `follow_task` | `task_id`, `after_seq`, a channel | events, until `unfollow_task` |
 | `get_settings`, `save_settings` | settings | settings |
-| `preview_diagnostics`, `save_diagnostics` | path for saving | text |
+| `preview_diagnostics`, `save_diagnostics` | path for saving | text. Saving writes what the last preview showed |
+| `delete_all_data` | | nothing. Refused while a task is running |
 
 `decision` is `allow_once`, `allow_always`, `decline` or `stop`.
 

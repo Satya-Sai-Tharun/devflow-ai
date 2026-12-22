@@ -54,6 +54,8 @@ impl Store {
             .foreign_keys(true)
             .journal_mode(SqliteJournalMode::Wal)
             .synchronous(SqliteSynchronous::Normal)
+            // Deleted text is overwritten, not only unlinked.
+            .pragma("secure_delete", "ON")
             .busy_timeout(Duration::from_millis(5000));
         let pool = SqlitePoolOptions::new()
             .max_connections(4)
@@ -62,6 +64,16 @@ impl Store {
             .map_err(|_| unusable())?;
         MIGRATOR.run(&pool).await.map_err(|_| unusable())?;
         Ok(Store { pool })
+    }
+
+    /// Empties the write-ahead log, which still holds what was just deleted. A
+    /// reader can hold it back; the next deletion tries again.
+    pub(crate) async fn forget_deleted(&self) -> Result<(), Error> {
+        sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+            .execute(&self.pool)
+            .await
+            .map_err(providers::failed)?;
+        Ok(())
     }
 
     /// Waits for the connections to close.

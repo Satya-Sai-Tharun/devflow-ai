@@ -259,6 +259,7 @@ fn each_command_reaches_the_engine() {
     assert!(file.exists());
     w.ok("remove_project", json!({ "project_id": project }));
     w.ok("delete_provider", json!({ "provider_id": provider }));
+    w.ok("delete_all_data", json!(null));
 }
 
 #[test]

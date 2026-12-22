@@ -232,14 +232,17 @@ async fn save_settings(engine: App<'_>, input: SaveSettings) -> Result<Settings>
 
 #[tauri::command]
 async fn preview_diagnostics(engine: App<'_>) -> Result<String> {
-    engine.diagnostics(env!("CARGO_PKG_VERSION")).await
+    engine.preview_diagnostics(env!("CARGO_PKG_VERSION")).await
 }
 
 #[tauri::command]
 async fn save_diagnostics(engine: App<'_>, input: SavePath) -> Result<String> {
-    let report = engine.diagnostics(env!("CARGO_PKG_VERSION")).await?;
-    std::fs::write(&input.path, &report).map_err(|_| invalid("The file could not be written."))?;
-    Ok(report)
+    engine.save_diagnostics(input.path.as_ref()).await
+}
+
+#[tauri::command]
+async fn delete_all_data(engine: App<'_>) -> Result<()> {
+    engine.delete_all_data().await
 }
 
 /// Puts the commands, and what they keep between calls, on the app.
@@ -276,7 +279,8 @@ pub fn register<R: Runtime>(builder: Builder<R>) -> Builder<R> {
             get_settings,
             save_settings,
             preview_diagnostics,
-            save_diagnostics
+            save_diagnostics,
+            delete_all_data
         ])
         .manage(Follows::default())
 }
