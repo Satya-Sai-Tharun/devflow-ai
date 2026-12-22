@@ -2,7 +2,7 @@
 
 pub mod command;
 pub mod files;
-mod path;
+pub(crate) mod path;
 pub mod search;
 
 use std::collections::HashMap;

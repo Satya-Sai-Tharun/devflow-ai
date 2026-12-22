@@ -1,18 +1,17 @@
 # Active task
 
 ```text
-Task:       M3, all of it (the owner, 2026-12-22); now 3.6, issue #41
-Branch:     feature/41-changes (on top of feature/39-commands)
-Goal:       the engine works in its own copy and brings the result back
-Done:       3.1 merged; 3.2 to 3.6 code, tests, documents; 3.3, 3.5 and 3.6 reviewed, findings fixed
-Evidence:   on Windows: fmt, clippy -D warnings, test --workspace, docs validator; on Linux (Docker): the engine tests
-Not tested: macOS; Linux clippy (CI runs at the end of M3)
+Task:       the remaining milestone tasks, each merged once its local checks pass (the owner, 2026-12-22); now M4 4.2, issue #48
+Branch:     feature/48-agent-loop
+Goal:       `devflow run` completes a real task (M4)
+Done:       M3 merged and its CI passed on the three systems (PR #44, run 51082676346); M4 4.1 merged
+Evidence:   on Windows: fmt, clippy -D warnings, test --workspace, docs validator
+Not tested: Linux and macOS since M3 (CI runs at the end of M4)
 Blocked by: nothing
-Next:       the owner approves the merges of #34, #36, #38, #40, #42, in that order; then CI for M3
+Next:       4.3 permission and approvals, then 4.4 to 4.8
 Open:       M2 "Finished when": ask by hand with Anthropic, one other hosted provider and Ollama, and the tests
             with the network off; recordings for four servers (issue #23)
-            before M4: newer Claude models refuse a history that was edited while thinking blocks are kept,
-            and compaction (AGENT_RUNTIME.md section 5) edits it
+            before 4.7: newer Claude models refuse a history that was edited while thinking blocks are kept
 ```
 
 **Left for the owner:** require `engine (ubuntu-latest)`, `engine (windows-latest)` and `engine (macos-latest)` once they reach `main`. The single check `engine` no longer exists.

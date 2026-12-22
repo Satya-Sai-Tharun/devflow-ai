@@ -24,6 +24,7 @@ macro_rules! words {
     };
 }
 
+mod agent;
 pub mod error;
 pub mod logging;
 pub mod paths;

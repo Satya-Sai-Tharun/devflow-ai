@@ -19,7 +19,7 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 | R7 | File tools and commands | 3.3, 3.4, 3.5 | `edit_needs_exactly_one_match`, `line_endings_and_bom_are_kept`, `ignored_files_are_left_out`, `secret_files_are_left_out`, `timeout_ends_the_whole_tree`, `keys_are_not_in_the_environment` | Partial: engine only; no permission yet |
 | R8 | Command approval | 4.3, 5.5 | | Not started |
 | R9 | Checks and repair | 4.4 | | Not started |
-| R10 | Live activity | 4.2, 5.5 | | Not started |
+| R10 | Live activity | 4.2, 5.5 | `a_scripted_task_edits_a_file_and_completes` | Partial: events are stored; nothing shows them yet |
 | R11 | Diff review | 5.6 | | Not started |
 | R12 | Apply, keep, discard | 3.6, 5.6 | `apply_writes_uncommitted_edits`, `keeping_leaves_the_branch_with_the_work`, `a_change_set_is_decided_once` | Partial: engine only |
 | R13 | Follow-up tasks | 4.6, 5.6 | | Not started |
