@@ -357,3 +357,121 @@ async fn git_lfs_keeps_working() {
     // Without its filter the file would differ from the stored pointer.
     assert_eq!(inspect(folder.path()).await.unwrap().dirty_files, 0);
 }
+
+#[tokio::test]
+async fn a_partial_clone_fetches_nothing() {
+    let folder = repo(&[("a.txt", "one")]);
+    let marker = folder.path().join("marker");
+    let program = format!("echo ran >> '{}'; false", slashes(&marker));
+    let itself = slashes(folder.path());
+    for (key, value) in [
+        ("core.repositoryformatversion", "1"),
+        ("extensions.partialclone", "origin"),
+        ("remote.origin.promisor", "true"),
+        ("remote.origin.url", &itself),
+        ("remote.origin.uploadpack", &program),
+    ] {
+        git(folder.path(), &["config", key, value]);
+    }
+    // With the tree of `HEAD` gone, `status` has to fetch it.
+    let tree = Command::new("git")
+        .arg("-C")
+        .arg(folder.path())
+        .args(["rev-parse", "HEAD^{tree}"])
+        .output()
+        .unwrap();
+    let tree = String::from_utf8(tree.stdout).unwrap();
+    let (start, rest) = tree.trim().split_at(2);
+    let object = folder.path().join(".git/objects").join(start).join(rest);
+    let mut mode = std::fs::metadata(&object).unwrap().permissions();
+    #[allow(clippy::permissions_set_readonly_false)]
+    mode.set_readonly(false);
+    std::fs::set_permissions(&object, mode).unwrap();
+    std::fs::remove_file(&object).unwrap();
+
+    inspect(folder.path()).await.unwrap_err();
+
+    assert!(!marker.exists());
+}
+
+#[tokio::test]
+async fn a_filter_name_that_is_not_utf8_is_refused() {
+    let folder = repo(&[("a.txt", "one")]);
+    let marker = folder.path().join("marker");
+    let mut config = std::fs::read(folder.path().join(".git/config")).unwrap();
+    config.extend_from_slice(b"[filter \"\xff\"]\n\tclean = \"echo ran >> '");
+    config.extend_from_slice(slashes(&marker).as_bytes());
+    config.extend_from_slice(b"'; cat\"\n");
+    std::fs::write(folder.path().join(".git/config"), config).unwrap();
+    let attributes = folder.path().join(".git/info/attributes");
+    std::fs::write(attributes, b"* filter=\xff\n").unwrap();
+    touch(folder.path());
+
+    let error = inspect(folder.path()).await.unwrap_err();
+
+    assert_eq!(error.code, ErrorCode::Internal);
+    assert!(!marker.exists());
+}
+
+#[tokio::test]
+async fn a_repository_cannot_point_at_another_folder() {
+    let other = repo(&[]);
+    let outer = tempfile::tempdir().unwrap();
+    let inner = outer.path().join("inner");
+    std::fs::create_dir(&inner).unwrap();
+    git(&inner, &["init", "-q"]);
+    git(&inner, &["commit", "-q", "--allow-empty", "-m", "start"]);
+    for target in [other.path(), outer.path()] {
+        git(&inner, &["config", "core.worktree", &slashes(target)]);
+        let error = inspect(&inner).await.unwrap_err();
+        assert_eq!(error.code, ErrorCode::NotARepository, "{target:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_repository_cannot_borrow_another_history() {
+    let victim = repo(&[]);
+    let theirs = slashes(&victim.path().join(".git"));
+
+    let by_file = tempfile::tempdir().unwrap();
+    write(by_file.path(), ".git", &format!("gitdir: {theirs}\n"));
+    let by_common_dir = repo(&[]);
+    write(
+        by_common_dir.path(),
+        ".git/commondir",
+        &format!("{theirs}\n"),
+    );
+
+    for folder in [by_file, by_common_dir] {
+        let error = inspect(folder.path()).await.unwrap_err();
+        assert_eq!(error.code, ErrorCode::NotARepository);
+    }
+}
+
+#[tokio::test]
+async fn a_linked_worktree_and_a_submodule_are_accepted() {
+    let main = repo(&[]);
+    let elsewhere = tempfile::tempdir().unwrap();
+    let linked = elsewhere.path().join("linked");
+    git(main.path(), &["worktree", "add", "-q", &slashes(&linked)]);
+    assert_eq!(
+        inspect(&linked).await.unwrap().branch.as_deref(),
+        Some("linked")
+    );
+
+    let library = repo(&[("a.txt", "one")]);
+    let url = slashes(library.path());
+    git(
+        main.path(),
+        &[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            "-q",
+            &url,
+            "sub",
+        ],
+    );
+    assert!(inspect(&main.path().join("sub")).await.is_ok());
+}

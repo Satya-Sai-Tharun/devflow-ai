@@ -42,7 +42,7 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 | S9 | 3.3, 3.5, 4.5 | | Not started |
 | S10 | 3.5 | | Not started |
 | S11, S12 | 5.1, 5.5 | | Not started |
-| S13 | 3.1 | `hooks_and_external_programs_do_not_run`, `a_diff_runs_no_external_program`, `filters_of_the_repository_do_not_run`, `filters_of_a_submodule_do_not_run`, `git_lfs_keeps_working` | Done for the Git commands of 3.1 |
+| S13 | 3.1 | `hooks_and_external_programs_do_not_run`, `a_diff_runs_no_external_program`, `filters_of_the_repository_do_not_run`, `filters_of_a_submodule_do_not_run`, `git_lfs_keeps_working`, `a_partial_clone_fetches_nothing`, `a_filter_name_that_is_not_utf8_is_refused`, `hooks_named_in_the_repository_do_not_run`, `a_repository_cannot_point_at_another_folder`, `a_repository_cannot_borrow_another_history` | Done for the Git commands of 3.1 |
 | S14 | 6.3 | | Not started |
 | S15 | 4.4 | | Not started |
 | S16 | 0.3 | CI job `security`: `cargo audit` and `npm audit`. The Python lockfile is not audited | Partial: of the new code only the engine's `Cargo.lock` exists. The failure rule is in [`TESTING.md`](TESTING.md#security-scans) |

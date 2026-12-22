@@ -38,7 +38,20 @@ pub async fn inspect(path: &Path) -> Result<FolderInfo, Error> {
             )
         })?;
     let root = PathBuf::from(os_string(line(top)));
+    // `core.worktree` of the repository could name any folder of this computer.
+    if !is_the_folder_of(&root, path) {
+        return Err(error(
+            ErrorCode::NotARepository,
+            "The repository says its files are in another folder.",
+        ));
+    }
     let repo = Git::new(&root)?;
+    if !owns_its_data(&repo, &root).await.map_err(broken)? {
+        return Err(error(
+            ErrorCode::NotARepository,
+            "The repository keeps its history in a folder that does not point back to it.",
+        ));
+    }
 
     let head = git(&repo, &["rev-parse", "--verify", "-q", "HEAD"])
         .await
@@ -68,6 +81,42 @@ pub async fn inspect(path: &Path) -> Result<FolderInfo, Error> {
         checks,
         root,
     })
+}
+
+/// Whether the nearest folder at or above `path` that has `.git` is `root`.
+fn is_the_folder_of(root: &Path, path: &Path) -> bool {
+    let (Ok(root), Ok(path)) = (root.canonicalize(), path.canonicalize()) else {
+        return false;
+    };
+    let nearest = path.ancestors().find(|folder| folder.join(".git").exists());
+    nearest == Some(root.as_path())
+}
+
+/// A `.git` file or `commondir` can name the history of any repository here. Data
+/// outside the folder has to say that it belongs to it, as a linked worktree and
+/// a submodule do.
+async fn owns_its_data(repo: &Git, root: &Path) -> Result<bool, GitError> {
+    let path = async |args: &[&str]| {
+        let out = git(repo, args).await?;
+        Ok::<_, GitError>(root.join(os_string(line(out))).canonicalize().ok())
+    };
+    let data = path(&["rev-parse", "--git-dir"]).await?;
+    let common = path(&["rev-parse", "--git-common-dir"]).await?;
+    let (Some(data), Some(common), Ok(root)) = (data, common, root.canonicalize()) else {
+        return Ok(false);
+    };
+    if data.starts_with(&root) {
+        return Ok(common.starts_with(&root));
+    }
+    // A linked worktree: `<main>/.git/worktrees/<name>/gitdir` names our `.git`.
+    if let Some(back) = text(&data, "gitdir") {
+        let back = Path::new(back.trim_end()).canonicalize().ok();
+        return Ok(back == Some(root.join(".git")) && data.starts_with(&common));
+    }
+    // A submodule: `core.worktree` of its data names the folder.
+    let back = git(repo, &["config", "--get", "core.worktree"]).await;
+    Ok(data == common
+        && back.is_ok_and(|out| data.join(os_string(line(out))).canonicalize().ok() == Some(root)))
 }
 
 async fn git(repo: &Git, args: &[&str]) -> Result<Vec<u8>, GitError> {
