@@ -478,7 +478,14 @@ async fn apply_writes_nothing_through_a_link_to_a_folder() {
 
     let error = f.apply().await.unwrap_err();
 
-    assert_eq!(error.code, ErrorCode::ApplyConflict, "{}", error.message);
+    // Git on Windows sees through a junction. Elsewhere it reports the link as
+    // the user's own change, which is refused first.
+    let expected: &[ErrorCode] = if cfg!(windows) {
+        &[ErrorCode::ApplyConflict]
+    } else {
+        &[ErrorCode::ApplyConflict, ErrorCode::ApplyDirty]
+    };
+    assert!(expected.contains(&error.code), "{}", error.message);
     assert_eq!(
         fs::read_to_string(outside.path().join("a.txt")).unwrap(),
         "one\n"
@@ -537,4 +544,32 @@ async fn a_very_large_change_is_shown_cut_and_applied() {
 
     assert!(diff.truncated && diff.text.len() <= 1 << 20);
     assert_eq!(f.read("big.txt").replace("\r\n", "\n").len(), big.len());
+}
+
+#[tokio::test]
+async fn one_apply_at_a_time_writes_into_a_folder() {
+    let f = fixture(&[("a.txt", "before\n")]).await;
+    write(&f.tree.path, "a.txt", "after\n");
+    // Another apply, also one of another program, holds this.
+    let held = fs::File::create(f.project.path().join(".git/devflow-apply.lock")).unwrap();
+    held.try_lock().unwrap();
+
+    let error = f.apply().await.unwrap_err();
+
+    assert_eq!(error.code, ErrorCode::Conflict, "{}", error.message);
+    assert_eq!(f.read("a.txt").trim_end(), "before");
+    drop(held);
+    f.apply().await.unwrap();
+    assert_eq!(f.read("a.txt").trim_end(), "after");
+}
+
+#[tokio::test]
+async fn keeping_keeps_a_rename_that_only_changes_case() {
+    let f = fixture(&[("Name.txt", "one\n")]).await;
+    fs::rename(f.tree.path.join("Name.txt"), f.tree.path.join("name.txt")).unwrap();
+
+    assert!(commit_all(&f.tree, "m").await.unwrap().is_some());
+
+    let names = output(&f.tree.path, &["ls-tree", "--name-only", "HEAD"]);
+    assert_eq!(names.trim(), "name.txt");
 }

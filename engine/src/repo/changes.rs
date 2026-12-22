@@ -48,7 +48,7 @@ pub struct FileDiff {
 /// Commits what is not ignored, as DevFlow. `None` when there was nothing new.
 pub async fn commit_all(tree: &Worktree, message: &str) -> Result<Option<String>, Error> {
     let git = Git::new(&tree.path)?;
-    git.text(&["add", "-A"]).await?;
+    add_all(&git).await?;
     match git.text(&["diff", "--cached", "--quiet"]).await {
         Ok(_) => return Ok(None),
         Err(e) if e.code == Some(1) => {}
@@ -66,10 +66,15 @@ pub async fn tree_id(tree: &Worktree) -> Result<String, Error> {
     git.use_own_index();
     // Every file is read again: the dates in a copied index could hide a change.
     git.text(&["read-tree", "HEAD"]).await?;
+    add_all(&git).await?;
+    Ok(line(git.text(&["write-tree"]).await?))
+}
+
+async fn add_all(git: &Git) -> Result<(), Error> {
     // Windows and macOS would otherwise not see a name that changed only its case.
     git.text(&["-c", "core.ignorecase=false", "add", "-A"])
         .await?;
-    Ok(line(git.text(&["write-tree"]).await?))
+    Ok(())
 }
 
 pub async fn summary(tree: &Worktree) -> Result<Vec<FileChange>, Error> {
@@ -143,6 +148,8 @@ async fn write_change(project: &Path, tree: &Worktree) -> Result<(), Error> {
         return Ok(());
     }
     let git = Git::new(project)?;
+    // Held until this returns. Two applies at once would restore over each other.
+    let _lock = lock(&git, project).await?;
     refuse_local_work(&git, &touched).await?;
     refuse_links(project, &touched)?;
 
@@ -198,6 +205,19 @@ async fn write_change(project: &Path, tree: &Worktree) -> Result<(), Error> {
     }
     backups.delete();
     Ok(())
+}
+
+/// The one apply that may write into the folder, of this program or another.
+async fn lock(git: &Git, project: &Path) -> Result<fs::File, Error> {
+    let folder = line(git.text(&["rev-parse", "--absolute-git-dir"]).await?);
+    let file = fs::File::create(project.join(folder).join("devflow-apply.lock"))
+        .map_err(|_| Error::internal("The lock for applying could not be made."))?;
+    // Fails at once, so nothing waits.
+    file.try_lock().map_err(|_| {
+        let message = "Another change is being applied to this folder.".into();
+        error(ErrorCode::Conflict, message)
+    })?;
+    Ok(file)
 }
 
 fn error(code: ErrorCode, message: String) -> Error {
@@ -403,6 +423,7 @@ enum Was {
 
 /// Copies of what a patch is about to touch.
 struct Backups {
+    project: PathBuf,
     /// Holds the copies. Stays when something could not be put back.
     folder: PathBuf,
     files: Vec<(PathBuf, Was)>,
@@ -414,12 +435,19 @@ impl Backups {
     fn take(project: &Path, touched: &HashMap<String, bool>) -> Result<Self, Error> {
         let failed = || Error::internal("A copy of your files could not be made.");
         let folder = std::env::temp_dir().join(format!("devflow-backup-{}", Uuid::now_v7()));
-        fs::create_dir(&folder).map_err(|_| failed())?;
+        // The copies are of the user's files: nobody else may look.
+        #[allow(unused_mut)]
+        let mut builder = fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        builder.create(&folder).map_err(|_| failed())?;
         let mut files = Vec::new();
         let mut new_folders = BTreeSet::new();
         for (n, name) in touched.keys().enumerate() {
             let path = project.join(name);
             let was = match fs::symlink_metadata(&path) {
+                // Not a file of this folder. Putting the link back brings it.
+                _ if behind_link(project, &path) => Was::NoFile,
                 Ok(found) if found.is_symlink() => {
                     Was::Link(fs::read_link(&path).map_err(|_| failed())?)
                 }
@@ -443,6 +471,7 @@ impl Backups {
             files.push((path, was));
         }
         Ok(Self {
+            project: project.to_owned(),
             folder,
             files,
             new_folders,
@@ -454,14 +483,20 @@ impl Backups {
         let mut lost = Vec::new();
         // Added files and folders first: one could be in the way of what comes back.
         for (path, was) in &self.files {
-            let added = fs::symlink_metadata(path).is_ok_and(|found| !found.is_dir());
+            // What a link leads to is never removed.
+            let added = !behind_link(&self.project, path)
+                && fs::symlink_metadata(path).is_ok_and(|found| !found.is_dir());
             if matches!(was, Was::NoFile) && added && remove_entry(path).is_err() {
                 lost.push(path.display().to_string());
             }
         }
         for folder in self.new_folders.iter().rev() {
-            // One that is not empty, or not there, stays as it is.
-            let _ = fs::remove_dir(folder);
+            let real = !behind_link(&self.project, folder)
+                && fs::symlink_metadata(folder).is_ok_and(|found| found.is_dir());
+            // One that is not empty stays as it is.
+            if real {
+                let _ = fs::remove_dir(folder);
+            }
         }
         for (path, was) in &self.files {
             let done = match was {
@@ -480,6 +515,15 @@ impl Backups {
         // Left to the system's cleaning of temporary files when it fails.
         let _ = fs::remove_dir_all(&self.folder);
     }
+}
+
+/// Whether a folder between `project` and `path` is a link, which a junction on
+/// Windows also is.
+fn behind_link(project: &Path, path: &Path) -> bool {
+    path.ancestors()
+        .skip(1)
+        .take_while(|folder| *folder != project)
+        .any(|folder| fs::symlink_metadata(folder).is_ok_and(|found| found.is_symlink()))
 }
 
 /// Removes a file or a link, never what a link points at.
@@ -552,6 +596,65 @@ mod tests {
         assert_eq!(fs::read_to_string(&x).unwrap(), "mine");
         backups.delete();
         assert!(!backups.folder.exists());
+    }
+
+    #[test]
+    fn restoring_removes_nothing_that_is_behind_a_link() {
+        let project = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        fs::write(outside.path().join("f"), "outside").unwrap();
+        let link = project.path().join("l");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(outside.path(), &link).unwrap();
+        #[cfg(windows)]
+        assert!(
+            std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(&link)
+                .arg(outside.path())
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+        // The change makes `l` a folder; the apply failed before doing so.
+        let backups = take(project.path(), &["l", "l/f", "l/a/b"]);
+
+        assert_eq!(backups.restore(), Vec::<String>::new());
+
+        assert_eq!(
+            fs::read_to_string(outside.path().join("f")).unwrap(),
+            "outside"
+        );
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+        backups.delete();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_folder_that_became_a_folder_comes_back() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+
+        let project = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        fs::write(outside.path().join("f"), "outside").unwrap();
+        let link = project.path().join("l");
+        symlink(outside.path(), &link).unwrap();
+        let backups = take(project.path(), &["l", "l/f"]);
+        let mode = fs::metadata(&backups.folder).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0, "other users can read the copies");
+        fs::remove_file(&link).unwrap();
+        fs::create_dir(&link).unwrap();
+        fs::write(link.join("f"), "new").unwrap();
+
+        assert_eq!(backups.restore(), Vec::<String>::new());
+
+        assert_eq!(fs::read_link(&link).unwrap(), outside.path());
+        assert_eq!(
+            fs::read_to_string(outside.path().join("f")).unwrap(),
+            "outside"
+        );
+        backups.delete();
     }
 
     #[cfg(unix)]
