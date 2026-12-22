@@ -19,7 +19,7 @@ python evals/run.py --verify                                          # check th
 
 It says what it may cost and asks before it starts (`--yes` in a script). A key is read from `DEVFLOW_API_KEY` and not stored. A task is not started when it could pass the total limit, and the run ends when a cost is unknown. A limit is checked before each model call, so one call can pass it.
 
-Each run writes a file to `results/` with the date, model, DevFlow version and commit, and for each task: passed, cost, tokens, turns, time and check rounds. Each task runs 3 times (`--runs`), because results vary.
+Each run writes a file to `results/` with the date, model, DevFlow version and commit, and for each task: passed, cost, tokens, turns, time and check rounds, and for a failure what it changed. Each task runs 3 times (`--runs`), because results vary.
 
 ## A task
 

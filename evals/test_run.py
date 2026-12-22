@@ -93,6 +93,8 @@ class Run(unittest.TestCase):
         _, results = self.run_py("--yes", script_=script("c.txt"))
         self.assertEqual(results["summary"], {"passed": 0, "runs": 1})
         self.assertEqual(results["runs"][0]["reason"], "completed_verified")
+        # Kept, so that a failure can be looked at.
+        self.assertIn("c.txt", results["runs"][0]["diff"])
 
     def test_it_does_not_start_without_a_yes(self):
         stdin, sys.stdin = sys.stdin, io.StringIO()

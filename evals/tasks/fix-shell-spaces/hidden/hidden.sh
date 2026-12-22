@@ -1,8 +1,6 @@
 set -e
 printf 'a\n' > 'two words.txt'
-printf 'a\nb\nc\n' > 'x*y.txt' 2>/dev/null || printf 'a\nb\nc\n' > 'other file.txt'
+printf 'a\nb\nc\n' > 'three lines here.txt'
 [ "$(sh count.sh 'two words.txt')" = 1 ]
-for f in *file.txt 'x*y.txt'; do
-  [ -f "$f" ] && [ "$(sh count.sh "$f")" = 3 ]
-  break
-done
+[ "$(sh count.sh 'three lines here.txt')" = 3 ]
+[ "$(sh count.sh 'two words.txt' 'three lines here.txt' | tr '\n' ' ')" = "1 3 " ]
