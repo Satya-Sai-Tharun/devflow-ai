@@ -27,6 +27,7 @@ macro_rules! words {
 mod agent;
 mod checks;
 pub mod error;
+pub mod limits;
 pub mod logging;
 pub mod paths;
 pub mod permission;
