@@ -10,7 +10,7 @@
 | [M3 Workspace and tools](M3-workspace.md) | 6 | M1 |
 | [M4 Agent and command line](M4-agent.md) | 8 | M2, M3 |
 | [M5 Desktop app](M5-desktop.md) | 8 | M4 |
-| [M5B Commands in a container](M5B-containers.md) | not designed | M5 |
+| [M5B Commands in a container](M5B-containers.md) | 4 | M5 |
 | [M6 Release](M6-release.md) | 6 | M5B |
 | [M7 After 1.0](M7-after-1.0.md) | outlines | M6 |
 

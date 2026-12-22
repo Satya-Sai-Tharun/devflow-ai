@@ -4,16 +4,44 @@
 
 The owner moved this from after 1.0 to right after [M5](M5-desktop.md) on 2026-12-22. It comes before [M6](M6-release.md), so 1.0 has it.
 
-**Not designed.** There are no tasks yet. First write the design and an ADR, get the owner's approval, and write tasks like those in M1 to M6.
-
-## To decide first
-
-| Question | Starting point |
-|---|---|
-| Docker, Podman, or one of them | |
-| Where the image comes from | A project needs its own toolchain |
-| Network for package installs | Setup needs it; checks often do not |
-| Limits | [ADR 0009](../decisions/0009-tool-execution-sandbox.md) |
-| Which release | |
+The design is [ADR 0024](../decisions/0024-commands-in-a-container.md), accepted by the owner on 2026-12-22.
 
 Containers stay an option. Without one, DevFlow still works as [ADR 0021](../decisions/0021-worktrees-and-command-permission.md) says.
+
+## 5B.1 The setting
+
+**Files:** a migration; `engine/src/store/projects.rs`, `engine/src/app.rs`, `engine/src/wire.rs`, `cli/`.
+
+**Tests first**
+- [ ] `the_image_is_saved_with_the_project`; `an_empty_image_means_no_container`.
+- [ ] `an_image_name_cannot_be_an_option`: a name that starts with `-` or holds a space is refused.
+
+## 5B.2 Running one command inside
+
+**Files:** create `engine/src/tools/container.rs`; change `engine/src/tools/command.rs`.
+
+**Tests first** (with a real runtime, on Linux)
+- [ ] `a_file_outside_the_worktree_cannot_be_read`; `there_is_no_network`; `git_cannot_be_changed`.
+- [ ] `cancelling_leaves_no_container`; `the_time_limit_ends_the_container`.
+- [ ] `no_key_is_in_the_environment`.
+- [ ] `without_a_runtime_nothing_runs`.
+
+**Build:** as points 2, 4, 7 and 8 of the record. A leftover container of a killed DevFlow is removed at the next start.
+
+## 5B.3 Setup, and keeping what it installed
+
+**Files:** `engine/src/runner.rs`, `engine/src/agent.rs`, `engine/src/checks.rs`.
+
+**Tests first**
+- [ ] `setup_has_network_and_later_commands_do_not`.
+- [ ] `what_setup_installed_is_there_for_a_check`.
+- [ ] `the_task_image_is_removed_with_the_task`; `a_resumed_task_finds_its_image_or_runs_setup_again`.
+
+## 5B.4 Window, command line and documents
+
+**Files:** `frontend/components/commands-form.tsx`, `cli/`, `docs/SECURITY.md`, `docs/THREAT_MODEL.md`, `docs/USER_GUIDE.md`, `ci.yml`.
+
+**Tests first**
+- [ ] `the_first_allow_warning_says_whether_commands_are_contained`.
+
+**Finished when:** on a computer with Docker and on one with Podman, a real task builds and tests a project inside, and a command that reads a file of the home folder fails.
