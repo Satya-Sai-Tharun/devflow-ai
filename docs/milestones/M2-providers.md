@@ -45,25 +45,26 @@ pub struct SseReader;                   // bytes in, events out
 impl SseReader { pub fn push(&mut self, bytes: &[u8]) -> Result<Vec<SseEvent>, ProviderError>; }
 pub struct SseEvent { pub event: String, pub data: String }
 impl Anthropic { pub fn new(client: reqwest::Client, base_url: Url, key: ApiKey) -> Self; }
+// The client comes from provider::http_client(&base_url): no redirects, and no proxy for plain http.
 ```
 
 **Tests first,** for `SseReader`
-- [ ] `any_split_gives_the_same_events`: feed a fixture whole, then byte by byte.
-- [ ] `comments_and_both_line_endings_are_handled`; `several_data_lines_are_joined`.
-- [ ] `an_endless_line_is_refused` at 10 MiB.
+- [x] `any_split_gives_the_same_events`: feed a fixture whole, then byte by byte.
+- [x] `comments_and_both_line_endings_are_handled`; `several_data_lines_are_joined`.
+- [x] `an_endless_line_is_refused` at 10 MiB.
 
 **Tests first,** against a local server that replays fixtures
-- [ ] `text_is_streamed_and_returned`; `two_tool_calls_in_one_reply_keep_their_order`.
-- [ ] `the_request_matches_the_documented_format`: compare the whole JSON with a fixture that has a system prompt, tools, a tool result and an error result.
-- [ ] `signed_blocks_are_returned_unchanged`: an `Opaque` block goes back exactly, and is left out for another provider.
-- [ ] `the_unchanged_beginning_is_marked_for_caching`: instructions with tools, and the last message.
-- [ ] `usage_separates_cached_tokens`.
-- [ ] `an_error_inside_the_stream_is_an_error`; `a_stream_without_its_end_is_unavailable`, never a short success.
-- [ ] `each_status_maps_to_its_error`: 400, 401, 403, 404, 413, 429 with and without `retry-after`, 500, 529, an HTML body, a refused connection.
-- [ ] `broken_tool_input_is_a_bad_reply`.
+- [x] `text_is_streamed_and_returned`; `two_tool_calls_in_one_reply_keep_their_order`.
+- [x] `the_request_matches_the_documented_format`: compare the whole JSON with a fixture that has a system prompt, tools, a tool result and an error result.
+- [x] `signed_blocks_are_returned_unchanged`: an `Opaque` block goes back exactly, and is left out for another provider.
+- [x] `the_unchanged_beginning_is_marked_for_caching`: instructions with tools, and the last message.
+- [x] `usage_separates_cached_tokens`.
+- [x] `an_error_inside_the_stream_is_an_error`; `a_stream_without_its_end_is_unavailable`, never a short success.
+- [x] `each_status_maps_to_its_error`: 400, 401, 403, 404, 413, 429 with and without `retry-after`, 500, 529, an HTML body, a refused connection.
+- [x] `broken_tool_input_is_a_bad_reply`.
 
 **Build**
-- [ ] `reqwest` with rustls and streaming. Connect limit 10 s, 120 s without a byte, no overall limit. No redirects, so that a key never follows one.
+- [x] `reqwest` with rustls and streaming. Connect limit 10 s, 120 s without a byte, no overall limit. No redirects, so that a key never follows one.
 
 **Check:** the tests; then once by hand with a real key: `cargo run -p devflow-engine --example ask -- anthropic "Say hello"` prints text as it arrives, and usage. The example reads `DEVFLOW_API_KEY`.
 
