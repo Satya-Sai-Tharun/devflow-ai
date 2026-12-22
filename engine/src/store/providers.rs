@@ -1,11 +1,14 @@
 //! Model providers. API keys are never here: they live in the keychain.
 
+use std::sync::Arc;
+
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
 use url::{Host, Url};
 
 use super::{Store, new_id, now_ms};
 use crate::error::{Error, ErrorCode};
+use crate::secrets::{KEYCHAIN_WAIT, KeyStore, bounded_call};
 
 words!(ProviderKind {
     Anthropic = "anthropic",
@@ -57,10 +60,19 @@ pub fn check_base_url(url: &str) -> Result<Url, Error> {
 
 impl Store {
     /// Adds the provider when its `id` is empty, and otherwise replaces it.
-    pub async fn save_provider(&self, mut provider: Provider) -> Result<Provider, Error> {
+    /// A new scheme, host or port, or turning `needs_key` off, removes the stored key (S8).
+    /// `conflict` when the address changed while this was saving.
+    pub async fn save_provider(
+        &self,
+        mut provider: Provider,
+        keys: Arc<dyn KeyStore>,
+    ) -> Result<Provider, Error> {
         bounded("name", &provider.name, 100)?;
-        provider.base_url = check_base_url(&provider.base_url)?.into();
+        let url = check_base_url(&provider.base_url)?;
+        provider.base_url = url.as_str().into();
         let new = provider.id.is_empty();
+        // The address and `needs_key` this save was decided on.
+        let mut read = None;
         let sql = if new {
             provider.id = new_id();
             provider.created_at = now_ms();
@@ -68,11 +80,28 @@ impl Store {
                  last_checked_at, last_check_error, created_at, id)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) RETURNING created_at"
         } else {
+            // Before the row changes: a failure must never leave the key with a new address.
+            let old = self.provider(&provider.id).await?;
+            let moved = Url::parse(&old.base_url).map_or(true, |was| was.origin() != url.origin());
+            if moved || (old.needs_key && !provider.needs_key) {
+                // A refused name must not cost the key.
+                let taken = sqlx::query("SELECT 1 FROM providers WHERE name = ? AND id <> ?")
+                    .bind(&provider.name)
+                    .bind(&provider.id)
+                    .fetch_optional(&self.pool)
+                    .await
+                    .map_err(failed)?;
+                if taken.is_some() {
+                    return Err(name_taken());
+                }
+                remove_key(&old, keys).await?;
+            }
+            read = Some((old.base_url, old.needs_key));
             "UPDATE providers SET kind = ?1, name = ?2, base_url = ?3, needs_key = ?4,
                  default_model = ?5, last_checked_at = ?6, last_check_error = ?7
-             WHERE id = ?9 RETURNING created_at"
+             WHERE id = ?9 AND base_url = ?10 AND needs_key = ?11 RETURNING created_at"
         };
-        let row = sqlx::query(sql)
+        let mut query = sqlx::query(sql)
             .bind(provider.kind.as_str())
             .bind(&provider.name)
             .bind(&provider.base_url)
@@ -81,16 +110,18 @@ impl Store {
             .bind(provider.last_checked_at)
             .bind(&provider.last_check_error)
             .bind(provider.created_at)
-            .bind(&provider.id)
+            .bind(&provider.id);
+        if let Some((base_url, needs_key)) = read {
+            query = query.bind(base_url).bind(needs_key);
+        }
+        let row = query
             .fetch_optional(&self.pool)
             .await
             .map_err(|error| match error.as_database_error() {
-                Some(db) if db.is_unique_violation() => {
-                    conflict("A provider with this name already exists.")
-                }
+                Some(db) if db.is_unique_violation() => name_taken(),
                 _ => failed(error),
             })?
-            .ok_or_else(|| not_found("provider"))?;
+            .ok_or_else(|| conflict("The provider was changed meanwhile. Try again."))?;
         provider.created_at = row.try_get(0).map_err(failed)?;
         Ok(provider)
     }
@@ -117,7 +148,9 @@ impl Store {
     }
 
     /// Projects and tasks that used it keep their rows, without a provider.
-    pub async fn delete_provider(&self, id: &str) -> Result<(), Error> {
+    /// Its key is removed first, so none is left without a provider.
+    pub async fn delete_provider(&self, id: &str, keys: Arc<dyn KeyStore>) -> Result<(), Error> {
+        remove_key(&self.provider(id).await?, keys).await?;
         let done = sqlx::query("DELETE FROM providers WHERE id = ?")
             .bind(id)
             .execute(&self.pool)
@@ -128,6 +161,19 @@ impl Store {
         }
         Ok(())
     }
+}
+
+/// A provider that needs no key must still work where there is no keychain.
+async fn remove_key(provider: &Provider, keys: Arc<dyn KeyStore>) -> Result<(), Error> {
+    let id = provider.id.clone();
+    match bounded_call(KEYCHAIN_WAIT, move || keys.delete(&id)).await {
+        Err(error) if provider.needs_key => Err(error),
+        _ => Ok(()),
+    }
+}
+
+fn name_taken() -> Error {
+    conflict("A provider with this name already exists.")
 }
 
 fn from_row(row: &SqliteRow) -> Result<Provider, Error> {
