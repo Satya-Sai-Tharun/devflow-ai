@@ -32,6 +32,7 @@ pub struct Event {
 
 /// A step of the agent's plan.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PlanStep {
     pub text: String,
     pub status: String,
