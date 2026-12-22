@@ -1,6 +1,6 @@
 # Current state
 
-**Checked on 2026-12-22** at commit `6950187` (`dev`), plus task 0.3 on branch `chore/40-ci-for-rebuild`.
+**Checked on 2026-12-22** at commit `16c9ffc` (`dev`).
 
 | Subject | State |
 |---|---|
