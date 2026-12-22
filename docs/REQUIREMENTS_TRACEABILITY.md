@@ -20,8 +20,8 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 | R8 | Command approval | 4.3, 5.5 | `an_unknown_command_waits_and_does_not_run`, `only_exact_text_is_allowed`, `an_expired_approval_runs_nothing`, `two_deciders_one_winner`, `each_choice_sends_its_decision_once`, `the_whole_command_is_visible` | Partial: asked in the window and the command line; not tried by hand in the window |
 | R9 | Checks and repair | 4.4 | `a_failure_is_repaired`, `the_third_failure_ends_the_task_and_keeps_the_change`, `a_check_that_changes_files_is_run_again` | Partial: the engine runs them; nothing shows the results yet |
 | R10 | Live activity | 4.2, 5.5 | `a_scripted_task_edits_a_file_and_completes`, `a_task_replays_the_same_after_reload` | Partial: the window shows them; not tried by hand |
-| R11 | Diff review | 5.6 | | Not started |
-| R12 | Apply, keep, discard | 3.6, 5.6 | `apply_writes_uncommitted_edits`, `keeping_leaves_the_branch_with_the_work`, `a_change_set_is_decided_once` | Partial: engine only |
+| R11 | Diff review | 5.6 | `added_removed_renamed_and_binary_files_are_clear`, `large_files_and_long_lines_do_not_freeze_the_window`, `changed_tests_are_marked` | Partial: unified view only; not tried by hand |
+| R12 | Apply, keep, discard | 3.6, 5.6 | `apply_writes_uncommitted_edits`, `keeping_leaves_the_branch_with_the_work`, `a_change_set_is_decided_once`, `a_refused_apply_names_the_files_and_offers_the_branch`, `discard_asks_and_names_what_is_lost` | Partial: in the window and the command line; not tried by hand in the window |
 | R13 | Follow-up tasks | 4.6, 5.6 | `a_follow_up_has_the_worktree_and_the_conversation`, `only_the_newest_task_can_be_applied` | Partial: in the engine only |
 | R14 | Limits | 2.5, 4.5 | `cost_counts_each_kind_of_token`, `reaching_the_token_limit_pauses`, `an_unknown_price_uses_only_tokens` | Partial: the engine pauses at a limit; nothing shows the usage yet |
 | R15 | Cancel | 3.5, 4.1 | `timeout_ends_the_whole_tree`, `cancel_stops_running_work_and_records_it_after_it_stopped`, `cancel_is_immediate_when_nobody_holds_the_task` | Partial: engine only; no command of a task is cancelled yet |

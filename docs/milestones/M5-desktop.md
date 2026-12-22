@@ -109,14 +109,16 @@ Done on 2026-12-22 except the real task below, which needs a person at the windo
 **Files:** create `frontend/app/task/changes.tsx`, `checks.tsx`, `action-bar.tsx`, `frontend/components/diff-view.tsx`, `frontend/lib/diff.ts`.
 
 **Tests first**
-- [ ] `added_removed_renamed_and_binary_files_are_clear`, without colour too.
-- [ ] `large_files_and_long_lines_do_not_freeze_the_window`.
-- [ ] `changed_tests_are_marked`.
-- [ ] `apply_after_failed_checks_warns`.
-- [ ] `a_refused_apply_names_the_files_and_offers_the_branch`.
-- [ ] `discard_asks_and_names_what_is_lost`.
-- [ ] `ask_for_more_opens_the_new_task`, and the old one points to it.
-- [ ] `the_diff_updates_while_the_agent_works`.
+- [x] `added_removed_renamed_and_binary_files_are_clear`, without colour too.
+- [x] `large_files_and_long_lines_do_not_freeze_the_window`.
+- [x] `changed_tests_are_marked`.
+- [x] `apply_after_failed_checks_warns`.
+- [x] `a_refused_apply_names_the_files_and_offers_the_branch`.
+- [x] `discard_asks_and_names_what_is_lost`.
+- [x] `ask_for_more_opens_the_new_task`, and the old one points to it.
+- [x] `the_diff_updates_while_the_agent_works`.
+
+Done on 2026-12-22 except the check below, which needs a person at the window. The diff is unified only; a side-by-side view when wide is not built.
 
 **Check:** review and apply a real change of 10 files.
 
