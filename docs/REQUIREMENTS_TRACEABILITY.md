@@ -45,4 +45,4 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 | S13 | 3.1 | | Not started |
 | S14 | 6.3 | | Not started |
 | S15 | 4.4 | | Not started |
-| S16 | 0.3 | CI job `security`: `cargo audit` and `npm audit`. The Python lockfile is not audited | Partial: the lockfiles of the new code do not exist yet. The failure rule is in [`TESTING.md`](TESTING.md#security-scans) |
+| S16 | 0.3 | CI job `security`: `cargo audit` and `npm audit`. The Python lockfile is not audited | Partial: of the new code only the engine's `Cargo.lock` exists. The failure rule is in [`TESTING.md`](TESTING.md#security-scans) |

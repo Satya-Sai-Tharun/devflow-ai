@@ -28,17 +28,17 @@ pub struct Error { pub code: ErrorCode, pub message: String, pub detail: Option<
 Each enum has `as_str` and `parse`, using the database's words.
 
 **Tests first**
-- [ ] `every_pair_of_states_matches_the_specification`: a table of all 49 pairs; exactly the 15 pairs in the specification are allowed.
-- [ ] `final_states_have_no_way_out`.
-- [ ] `a_reason_must_fit_its_state`: for example `Completed` with `VerificationFailed`, `Blocked` with `None` and `Running` with any outcome are refused.
-- [ ] `approval_reasons_only_come_from_needs_approval`.
-- [ ] `words_round_trip`: `parse(as_str(x)) == x` for all values.
+- [x] `every_pair_of_states_matches_the_specification`: a table of all 49 pairs; exactly the 15 pairs in the specification are allowed.
+- [x] `final_states_have_no_way_out`.
+- [x] `a_reason_must_fit_its_state`: for example `Completed` with `VerificationFailed`, `Blocked` with `None` and `Running` with any outcome are refused.
+- [x] `approval_reasons_only_come_from_needs_approval`.
+- [x] `words_round_trip`: `parse(as_str(x)) == x` for all values.
 
 **Build**
-- [ ] The workspace has member `engine` and excludes `backend`, `cli` and `frontend/src-tauri`; those join later. Without the exclusion Cargo refuses to build them.
-- [ ] Package `devflow-engine`, library `devflow_engine`, edition 2024, version 0.3.0 from the workspace. License `Apache-2.0`.
-- [ ] Start from `backend/src/task.rs`. Do not copy `BudgetExhausted` and `PolicyDenied`; the new design has no use for them.
-- [ ] CI job `engine` runs format, clippy and tests on the three systems.
+- [x] The workspace has member `engine` and excludes `backend`, `cli` and `frontend/src-tauri`; those join later. Without the exclusion Cargo refuses to build them.
+- [x] Package `devflow-engine`, library `devflow_engine`, edition 2024, version 0.3.0 from the workspace. License `Apache-2.0`.
+- [x] Start from `backend/src/task.rs`. Do not copy `BudgetExhausted` and `PolicyDenied`; the new design has no use for them.
+- [x] CI job `engine` runs format, clippy and tests on the three systems.
 
 **Check:** `cargo test -p devflow-engine`, and `cargo test --locked` still works inside `backend/`.
 

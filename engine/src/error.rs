@@ -1,0 +1,27 @@
+//! The one error type of the engine. The codes are listed in docs/API_CONTRACTS.md.
+
+words!(ErrorCode {
+    InvalidInput = "invalid_input",
+    NotFound = "not_found",
+    Conflict = "conflict",
+    GitMissing = "git_missing",
+    NotARepository = "not_a_repository",
+    NoCommits = "no_commits",
+    ProviderAuth = "provider_auth",
+    ProviderCredit = "provider_credit",
+    ProviderUnavailable = "provider_unavailable",
+    ProviderRejected = "provider_rejected",
+    KeychainUnavailable = "keychain_unavailable",
+    ApplyDirty = "apply_dirty",
+    ApplyConflict = "apply_conflict",
+    DatabaseNewer = "database_newer",
+    Internal = "internal",
+});
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Error {
+    pub code: ErrorCode,
+    /// Can be shown to a person.
+    pub message: String,
+    pub detail: Option<String>,
+}
