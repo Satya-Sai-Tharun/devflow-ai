@@ -31,22 +31,24 @@ pub(crate) enum Ending { Finished(TerminalReason), Blocked(BlockReason), Waiting
 ```
 
 **Tests first,** with a stub `Work`
-- [ ] `two_engines_never_hold_one_task`: 2 engines, 50 tasks, each run once.
-- [ ] `at_most_the_set_number_run_at_once`, counted over both engines.
-- [ ] `a_stale_heartbeat_becomes_interrupted`, and `a_fresh_one_is_left_alone`.
-- [ ] `a_runner_that_lost_its_claim_writes_nothing_more`.
-- [ ] `cancel_stops_running_work_and_records_it_after_it_stopped`.
-- [ ] `cancel_is_immediate_when_nobody_holds_the_task`: queued, needs approval and blocked.
-- [ ] `cancelling_an_ended_task_is_a_conflict`.
-- [ ] `shutdown_marks_running_tasks_interrupted_within_5_seconds`.
-- [ ] `a_panic_in_work_fails_the_task_with_internal_error`.
-- [ ] `a_task_scope_runs_only_that_task`.
+- [x] `two_engines_never_hold_one_task`: 2 engines, 50 tasks, each run once.
+- [x] `at_most_the_set_number_run_at_once`, counted over both engines.
+- [x] `a_stale_heartbeat_becomes_interrupted`, and `a_fresh_one_is_left_alone`.
+- [x] `a_runner_that_lost_its_claim_writes_nothing_more`.
+- [x] `cancel_stops_running_work_and_records_it_after_it_stopped`.
+- [x] `cancel_is_immediate_when_nobody_holds_the_task`: queued, needs approval and blocked.
+- [x] `cancelling_an_ended_task_is_a_conflict`.
+- [x] `shutdown_marks_running_tasks_interrupted_within_5_seconds`.
+- [x] `a_panic_in_work_fails_the_task_with_internal_error`.
+- [x] `a_task_scope_runs_only_that_task`.
 
 **Build**
-- [ ] Look for work every second, and at once when this process adds some. Heartbeat every 5 s, stale after 30 s. Pass both times in for tests.
-- [ ] On start: mark stale tasks, expire old approvals, sweep worktrees.
+- [x] Look for work every second, and at once when this process adds some. Heartbeat every 5 s, stale after 30 s. Pass both times in for tests.
+- [x] On start: mark stale tasks, expire old approvals, sweep worktrees.
 
 **Check:** `cargo test -p devflow-engine --test runner`, 20 times in a row.
+
+`Claim`, `Work`, `Ending` and `Timing` are reachable from tests as `devflow_engine::testing`, behind the `fake-provider` feature. Old approvals are expired from task 4.3, which creates them.
 
 ## 4.2 The loop
 
