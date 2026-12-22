@@ -81,6 +81,11 @@ fn main() {
             sleep(Duration::from_millis(200));
             out.write_all(b"[0m \x1b]0;title\x07plain\n").unwrap();
         }
+        // A code that never ends, and one with a sign before its letter.
+        "codes" => {
+            out.write_all(b"before\n\x1b]junk\nafter\n\x1b(B\x1b[mok\n")
+                .unwrap();
+        }
         _ => std::process::exit(64),
     }
 }

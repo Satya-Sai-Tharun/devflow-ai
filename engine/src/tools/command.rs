@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 use tokio::time::{sleep, timeout};
 use tokio_util::sync::CancellationToken;
 
-use crate::error::Error;
+use crate::error::{Error, ErrorCode};
 
 /// Bytes kept of the start and of the end of the output.
 const KEEP: usize = 100_000;
@@ -57,6 +57,13 @@ pub async fn run(
         detail: Some(e.to_string()),
         ..Error::internal("The command could not be started.")
     };
+    if cfg!(windows) && command.contains(['\n', '\r']) {
+        return Err(Error {
+            code: ErrorCode::InvalidInput,
+            message: "A command has to be one line.".into(),
+            detail: None,
+        });
+    }
     let started = Instant::now();
     // One pipe for both, so that the order is the one they were written in.
     let (mut reader, writer) = std::io::pipe().map_err(failed)?;
@@ -108,7 +115,8 @@ pub async fn run(
         #[cfg(unix)]
         {
             let _ = tree.0.signal(15);
-            let _ = timeout(GRACE, sink.drain(&mut chunks)).await;
+            // The whole second, also when the output is closed already.
+            let _ = tokio::join!(sleep(GRACE), timeout(GRACE, sink.drain(&mut chunks)));
         }
     } else {
         let _ = timeout(GRACE / 2, sink.drain(&mut chunks)).await;
@@ -162,7 +170,13 @@ fn wrap(command: Command) -> CommandWrap {
     #[cfg(unix)]
     wrap.wrap(process_wrap::tokio::ProcessGroup::leader());
     #[cfg(windows)]
-    wrap.wrap(process_wrap::tokio::JobObject);
+    {
+        // Or each command opens a window when the parent has no console. Before
+        // the job object, which would overwrite a flag set on the command.
+        const NO_WINDOW: u32 = 0x0800_0000;
+        wrap.wrap(process_wrap::tokio::CreationFlags(NO_WINDOW));
+        wrap.wrap(process_wrap::tokio::JobObject);
+    }
     wrap.wrap(process_wrap::tokio::KillOnDrop);
     wrap
 }
@@ -264,6 +278,10 @@ impl<'a> Sink<'a> {
             (Code::Text, _) => (Code::Text, true),
             (Code::Escape, '[') => (Code::Control, false),
             (Code::Escape, ']') => (Code::System, false),
+            // A sign before the last letter, as in `ESC ( B`.
+            (Code::Escape, ' '..='/') => (Code::Escape, false),
+            // No code goes past its line: one that never ends would hide the rest.
+            (Code::Control | Code::System, '\n') => (Code::Text, true),
             (Code::Escape, _) => (Code::Text, false),
             (Code::Control, '@'..='~') => (Code::Text, false),
             (Code::Control, _) => (Code::Control, false),
@@ -278,6 +296,11 @@ impl<'a> Sink<'a> {
     fn finish(mut self) -> String {
         if !self.pending.is_empty() {
             self.add("\u{fffd}");
+        }
+        if self.tail.len() > KEEP {
+            let cut = self.tail.ceil_char_boundary(self.tail.len() - KEEP);
+            self.tail.drain(..cut);
+            self.left_out += cut;
         }
         if self.left_out > 0 {
             let note = format!("\n[… {} bytes left out …]\n", self.left_out);

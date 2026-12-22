@@ -158,7 +158,7 @@ async fn endless_output_is_limited() {
     let result = output("flood").await;
     assert_eq!(result.end, End::Exited);
     // 20 MB were written.
-    assert!(result.output.len() < 300_000, "{}", result.output.len());
+    assert!(result.output.len() < 200_100, "{}", result.output.len());
     assert!(result.output.starts_with("xxx"));
     assert!(result.output.trim_end().ends_with("the end"));
     assert!(result.output.contains("bytes left out"));
@@ -174,6 +174,29 @@ async fn output_that_is_not_utf8_is_shown() {
 async fn colour_codes_are_removed() {
     let result = output("colour").await;
     assert_eq!(result.output.trim_end(), "red plain");
+}
+
+#[tokio::test]
+async fn a_broken_code_hides_nothing_after_its_line() {
+    let result = output("codes").await;
+    assert_eq!(result.output, "before\n\nafter\nok\n");
+}
+
+/// `cmd` would run the first line only, and report success.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_command_of_several_lines_is_refused() {
+    let cancel = CancellationToken::new();
+    let limit = Duration::from_secs(30);
+    let result = run(
+        "echo one\necho two",
+        Path::new("."),
+        limit,
+        &cancel,
+        &mut |_| {},
+    )
+    .await;
+    assert!(result.is_err());
 }
 
 #[test]
