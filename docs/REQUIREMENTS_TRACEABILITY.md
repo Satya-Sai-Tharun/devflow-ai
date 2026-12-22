@@ -12,7 +12,7 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 |---|---|---|---|---|
 | R1 | One-file install | 6.2, 6.3 | | Not started |
 | R2 | Guided first start | 5.2 | | Not started |
-| R3 | Providers | 2.2, 2.3, 2.4 | `the_request_matches_the_documented_format`, `each_status_maps_to_its_error` | Partial: Anthropic only, not yet tried with a real key |
+| R3 | Providers | 2.2, 2.3, 2.4 | `the_request_matches_the_documented_format`, `each_status_maps_to_its_error` | Partial: both protocols; only a local Ollama tried by hand |
 | R4 | Keys in the keychain only | 1.5 | `a_key_never_prints`, `a_missing_keychain_is_a_clear_error`, `a_key_is_only_given_for_the_address_it_was_saved_for`, `the_real_keychain_round_trips` | Partial: nothing asks for or uses a key yet; the keychain test is not run on Linux |
 | R5 | Open a repository, suggested commands | 3.1, 5.3 | | Not started |
 | R6 | Worktree per task | 3.2 | | Not started |

@@ -1,26 +1,16 @@
 //! Anthropic's Messages API, over HTTP.
 //! https://platform.claude.com/docs/en/build-with-claude/streaming, read 2026-12-22.
 
-use std::time::Duration;
-
-use reqwest::header::{CONTENT_TYPE, HeaderValue, RETRY_AFTER};
 use reqwest::{RequestBuilder, Response, StatusCode};
 use serde_json::{Map, Value, json};
 use url::Url;
 
-use super::sse::SseReader;
+use super::http::{self, Events, MOST_BLOCKS, WHOLE_WAIT};
 use super::{Block, BoxFuture, ModelInfo, Provider, ProviderError, Reply, Request, Stop, Usage};
 use crate::secrets::ApiKey;
 
 const NAME: &str = "anthropic";
 const VERSION: &str = "2026-10-21";
-/// The most a whole reply, or a model list, may be.
-const MOST_REPLY: usize = 32 * 1024 * 1024;
-const MOST_ERROR: usize = 64 * 1024;
-const MOST_BLOCKS: usize = 1000;
-/// For what is not a streamed reply, which may rightly take long.
-const WHOLE_WAIT: Duration = Duration::from_secs(60);
-
 pub struct Anthropic {
     client: reqwest::Client,
     base_url: Url,
@@ -43,14 +33,10 @@ impl Anthropic {
 
     /// Sends with the key, and turns a status that is not a success into its error.
     async fn send(&self, request: RequestBuilder) -> Result<Response, ProviderError> {
-        let mut key = HeaderValue::from_str(self.key.expose()).map_err(|_| ProviderError::Auth)?;
-        key.set_sensitive(true);
-        let response = request
-            .header("x-api-key", key)
-            .header("anthropic-version", VERSION)
-            .send()
-            .await
-            .map_err(|_| ProviderError::Unavailable)?;
+        let request = request
+            .header("x-api-key", http::secret(self.key.expose())?)
+            .header("anthropic-version", VERSION);
+        let response = http::send(request).await?;
         if response.status().is_success() {
             return Ok(response);
         }
@@ -59,17 +45,8 @@ impl Anthropic {
 
     async fn refusal(&self, response: Response) -> ProviderError {
         let status = response.status();
-        let retry_after = response
-            .headers()
-            .get(RETRY_AFTER)
-            .and_then(|value| value.to_str().ok()?.parse().ok())
-            .map(Duration::from_secs);
-        // The status is enough when the body cannot be read, or is a proxy's page.
-        let body = tokio::time::timeout(WHOLE_WAIT, read_all(response, MOST_ERROR))
-            .await
-            .unwrap_or(Ok(Vec::new()))
-            .unwrap_or_default();
-        let body: Value = serde_json::from_slice(&body).unwrap_or_default();
+        let retry_after = http::retry_after(&response);
+        let body = http::error_body(response).await;
         let error = &body["error"];
         match status {
             StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => ProviderError::Auth,
@@ -98,16 +75,8 @@ impl Anthropic {
         }
     }
 
-    /// The text is from the server: it may echo the key, and may hold anything.
     fn rejected(&self, message: &str) -> ProviderError {
-        // In this order: removing a character could put a split key back together.
-        let clean: String = message.chars().filter(|c| !c.is_control()).collect();
-        let message = clean
-            .replace(self.key.expose(), "[key]")
-            .chars()
-            .take(500)
-            .collect();
-        ProviderError::Rejected { message }
+        http::rejected(Some(&self.key), message)
     }
 
     async fn stream(
@@ -119,29 +88,11 @@ impl Anthropic {
             .client
             .post(self.url("v1/messages"))
             .json(&body(request));
-        let mut response = self.send(post).await?;
-        let page = response
-            .headers()
-            .get(CONTENT_TYPE)
-            .and_then(|value| value.to_str().ok())
-            .is_some_and(|kind| kind.starts_with("text/html"));
-        if page {
-            return Err(ProviderError::BadReply);
-        }
-        let mut reader = SseReader::default();
+        let mut events = Events::new(self.send(post).await?)?;
         let mut reply = Assembly::default();
-        let mut size = 0;
         // A stream that stops before `message_stop` is never a short success.
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|_| ProviderError::Unavailable)?
-        {
-            size += chunk.len();
-            if size > MOST_REPLY {
-                return Err(ProviderError::BadReply);
-            }
-            for event in reader.push(&chunk)? {
+        loop {
+            for event in events.next().await? {
                 let data: Value =
                     serde_json::from_str(&event.data).map_err(|_| ProviderError::BadReply)?;
                 match data["type"].as_str() {
@@ -151,7 +102,6 @@ impl Anthropic {
                 }
             }
         }
-        Err(ProviderError::Unavailable)
     }
 
     /// An error sent inside a stream that began with status 200.
@@ -173,8 +123,7 @@ impl Anthropic {
             .client
             .get(self.url("v1/models?limit=1000"))
             .timeout(WHOLE_WAIT);
-        let body = read_all(self.send(get).await?, MOST_REPLY).await?;
-        let body: Value = serde_json::from_slice(&body).map_err(|_| ProviderError::BadReply)?;
+        let body = http::json(self.send(get).await?).await?;
         let models = body["data"].as_array().ok_or(ProviderError::BadReply)?;
         models
             .iter()
@@ -204,21 +153,6 @@ impl Provider for Anthropic {
     fn models(&self) -> BoxFuture<'_, Result<Vec<ModelInfo>, ProviderError>> {
         Box::pin(self.list())
     }
-}
-
-async fn read_all(mut response: Response, most: usize) -> Result<Vec<u8>, ProviderError> {
-    let mut body = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|_| ProviderError::Unavailable)?
-    {
-        if body.len() + chunk.len() > most {
-            return Err(ProviderError::BadReply);
-        }
-        body.extend_from_slice(&chunk);
-    }
-    Ok(body)
 }
 
 /// The request. The beginning that does not change is marked for caching: the instructions
