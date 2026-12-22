@@ -20,7 +20,7 @@ ADR 0009 ran tools in a container with no network and asked before every write. 
 
 ## The risk this accepts
 
-**A worktree is not a sandbox.** Running a project's tests runs code the agent has just written, and that code can read the user's files and use the network. A malicious repository could steer the agent into writing harmful code that an allowed command then executes. The app states this when a command is first allowed. Container isolation for commands is planned as an option in [M7](../milestones/M7-after-1.0.md).
+**A worktree is not a sandbox.** Running a project's tests runs code the agent has just written, and that code can read the user's files and use the network. A malicious repository could steer the agent into writing harmful code that an allowed command then executes. The app states this when a command is first allowed. Container isolation for commands is planned as an option in [M5B](../milestones/M5B-containers.md), before 1.0 (moved from M7 by the owner, 2026-12-22).
 
 ## Alternatives considered
 

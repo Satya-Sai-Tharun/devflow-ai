@@ -10,8 +10,9 @@ The order of work to version 1.0. Each milestone has a file with tasks written s
 | [M3 Workspace and tools](docs/milestones/M3-workspace.md) | (nothing new) The engine can change and test code in isolation | | In progress: 3.1 to 3.6 merged; CI passes on three systems |
 | [M4 Agent and command line](docs/milestones/M4-agent.md) | **Complete a real task in their repository from a terminal** | 0.3.0 | Tasks 4.1 to 4.8 merged; "Finished when" still open |
 | [M5 Desktop app](docs/milestones/M5-desktop.md) | **Do everything in a window** | 0.4.0 | In progress: 5.1 to 5.6 and 5.8; 5.7 waits for the owner |
+| [M5B Commands in a container](docs/milestones/M5B-containers.md) | Keep the agent's commands away from the rest of their computer | | Not designed |
 | [M6 Release](docs/milestones/M6-release.md) | **Download, install and trust it** | 1.0.0 | Not started |
-| [M7 After 1.0](docs/milestones/M7-after-1.0.md) | Containers, MCP, pull requests | 1.x | Not designed |
+| [M7 After 1.0](docs/milestones/M7-after-1.0.md) | MCP, pull requests | 1.x | Not designed |
 
 ```mermaid
 flowchart LR
@@ -21,7 +22,8 @@ flowchart LR
     M2 --> M4
     M3 --> M4
     M4 --> M5
-    M5 --> M6
+    M5 --> M5B
+    M5B --> M6
     M6 --> M7
 ```
 
@@ -42,7 +44,7 @@ M2 and M3 do not depend on each other.
 | The agent is not good enough | Usable from the terminal in M4, measured in M6 task 6.1. Try real tasks by hand from the first day it runs |
 | Commands behave differently on Windows | CI on three systems from M1; process code is its own task (3.5) |
 | Setup in a new worktree is slow | Measured in M3. Follow-ups reuse the worktree |
-| Running commands without a sandbox | Plain warning, exact-match rules, containers first in M7 |
+| Running commands without a sandbox | Plain warning, exact-match rules, containers in M5B |
 | Signing takes long to arrange | The owner starts it during M5 |
 
 The milestones of version 0.2.0 are in tag `v0.2.0`.
