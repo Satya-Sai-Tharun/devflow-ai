@@ -89,7 +89,7 @@ These add to the branch rules above. Creating an issue or pull request, reviewin
 - **Issue references:** name the branch `<type>/<issue number>-<short-description>` (for example `fix/21-lease-reclaim`), end each commit message with `Refs #<number>`, and close the issue from the pull request (below). If an issue cannot be filed yet, say so and ask before starting.
 - **Pull requests:** branch from `dev`, open the pull request into `dev`, and put `Closes #<number>` in the description. GitHub closes the issue only when the change reaches `main`, the default branch.
 - **Review:** before merging, read the diff under Files changed, comment on specific lines and submit the review. GitHub allows only a Comment review on your own pull request. Do not submit empty reviews.
-- **Merge:** only after CI passes.
+- **Merge:** task pull requests into `dev` merge once format, clippy, tests and the docs validator pass locally and the owner approves. Full CI is checked and fixed once per milestone, after its last task is merged. Promotion to `main` still needs CI to pass.
 - **Releases:** promote `dev` to `main` through a pull request, then tag the merge commit `vX.Y.Z` and record the release in `CHANGELOG.md`.
 - **Protection of `main` (set by the owner in GitHub settings):** pull request required, with 0 approvals while there is one maintainer; the CI checks required on an up-to-date branch (their names change in M0, M1 and M5; update the setting then); no bypassing; no force pushes or deletion. Raise the approvals to 1 when a second person has write access.
 - **Attribution:** no co-author trailer or tool attribution in commits or pull request descriptions.

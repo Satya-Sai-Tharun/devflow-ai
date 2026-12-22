@@ -8,7 +8,8 @@ Done:       code, tests, example, documents
 Evidence:   on Windows: cargo fmt --check, clippy -D warnings, test --workspace; ask example against a local Ollama
 Not tested: OpenAI, Gemini, OpenRouter and LM Studio (fixtures written from documentation, not recorded); real Anthropic
 Blocked by: keys for hosted providers, for the recordings
-Next:       the owner decides on the merge; then M2 task 2.4
+Next:       M2 task 2.4
+CI:         by the owner's rule of 2026-12-22, checked once for M2, after its last task
 Open:       before M4: newer Claude models refuse a history that was edited while thinking blocks are kept,
             and compaction (AGENT_RUNTIME.md section 5) edits it
 ```
