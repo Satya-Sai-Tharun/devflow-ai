@@ -37,7 +37,7 @@ flowchart LR
 | # | Threat | Defence | What remains |
 |---|---|---|---|
 | T1 | Text in a repository tells the agent to run something harmful | The engine asks for unknown commands and shows the exact text (S3, S4) | The user allows it |
-| T2 | The agent writes harmful code that an allowed test command then runs | First-allow warning; diff visible while the task runs; container option after 1.0 | **Accepted risk.** Runs with the user's rights |
+| T2 | The agent writes harmful code that an allowed test command then runs | First-allow warning; diff visible while the task runs; container option before 1.0 ([M5B](milestones/M5B-containers.md)), not built yet | **Accepted risk.** Runs with the user's rights |
 | T3 | A path or symlink escapes the worktree | One path guard, on resolved paths (S2) | A command creating a link between check and use. It already has more access than the link gives |
 | T4 | The agent changes `.git` to make Git run a program | `.git` refused; hooks and external programs off (S13) | An allowed command can change it |
 | T5 | A command hides its meaning with invisible or reversed characters | Refused; monospace display with visible line breaks | A long command nobody reads |

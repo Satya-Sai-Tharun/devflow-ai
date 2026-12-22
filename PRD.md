@@ -48,7 +48,7 @@ A developer who has a Git repository and an API key, or a computer that can run 
 - Accounts, teams, a server, a web app or mobile apps.
 - Selling, proxying or bundling model access.
 - Driving other coding agents.
-- MCP servers, container isolation and pull requests. They are planned for [after 1.0](docs/milestones/M7-after-1.0.md).
+- MCP servers and pull requests. They are planned for [after 1.0](docs/milestones/M7-after-1.0.md).
 - Pushing, merging or deploying without the user doing it.
 
 ## Accepted when
