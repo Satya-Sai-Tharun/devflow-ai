@@ -194,11 +194,11 @@ async fn a_failure_in_the_middle_restores_everything() {
 
     // Make the last file impossible to replace.
     #[cfg(unix)]
-    let _held = {
+    {
         use std::os::unix::fs::PermissionsExt;
         let folder = f.project.path().join("z");
         fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
-    };
+    }
     #[cfg(windows)]
     let held = {
         use std::os::windows::fs::OpenOptionsExt;
@@ -572,4 +572,18 @@ async fn keeping_keeps_a_rename_that_only_changes_case() {
 
     let names = output(&f.tree.path, &["ls-tree", "--name-only", "HEAD"]);
     assert_eq!(names.trim(), "name.txt");
+}
+
+#[tokio::test]
+async fn a_folder_renamed_only_by_case_has_one_name() {
+    let f = fixture(&[("Dir/x.txt", "one\n")]).await;
+    fs::rename(f.tree.path.join("Dir"), f.tree.path.join("dir")).unwrap();
+
+    let changes = summary(&f.tree).await.unwrap();
+    commit_all(&f.tree, "m").await.unwrap();
+
+    let renamed: Vec<_> = changes.iter().map(|c| (c.kind, c.path.as_str())).collect();
+    assert_eq!(renamed, [(ChangeKind::Renamed, "dir/x.txt")]);
+    let names = output(&f.tree.path, &["ls-tree", "-r", "--name-only", "HEAD"]);
+    assert_eq!(names.trim(), "dir/x.txt");
 }

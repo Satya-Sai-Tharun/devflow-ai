@@ -48,7 +48,7 @@ pub struct FileDiff {
 /// Commits what is not ignored, as DevFlow. `None` when there was nothing new.
 pub async fn commit_all(tree: &Worktree, message: &str) -> Result<Option<String>, Error> {
     let git = Git::new(&tree.path)?;
-    add_all(&git).await?;
+    add_all(&git, &tree.path).await?;
     match git.text(&["diff", "--cached", "--quiet"]).await {
         Ok(_) => return Ok(None),
         Err(e) if e.code == Some(1) => {}
@@ -66,15 +66,43 @@ pub async fn tree_id(tree: &Worktree) -> Result<String, Error> {
     git.use_own_index();
     // Every file is read again: the dates in a copied index could hide a change.
     git.text(&["read-tree", "HEAD"]).await?;
-    add_all(&git).await?;
+    add_all(&git, &tree.path).await?;
     Ok(line(git.text(&["write-tree"]).await?))
 }
 
-async fn add_all(git: &Git) -> Result<(), Error> {
+async fn add_all(git: &Git, root: &Path) -> Result<(), Error> {
     // Windows and macOS would otherwise not see a name that changed only its case.
     git.text(&["-c", "core.ignorecase=false", "add", "-A"])
         .await?;
+    // There the old name still opens the file, so Git keeps it beside the new one.
+    let listed = git.text(&["ls-files", "-z"]).await?;
+    let mut by_case: HashMap<String, Vec<String>> = HashMap::new();
+    for name in fields(&listed) {
+        by_case.entry(name.to_lowercase()).or_default().push(name);
+    }
+    let gone: Vec<String> = by_case
+        .into_values()
+        .filter(|names| names.len() > 1)
+        .flatten()
+        .filter(|name| !spelled_so(root, name))
+        .collect();
+    if !gone.is_empty() {
+        let mut args = vec!["update-index", "--force-remove", "--"];
+        args.extend(gone.iter().map(String::as_str));
+        git.text(&args).await?;
+    }
     Ok(())
+}
+
+/// Whether the folder has `name` written with these capitals.
+fn spelled_so(root: &Path, name: &str) -> bool {
+    let mut folder = root.to_owned();
+    name.split('/').all(|part| {
+        let found = fs::read_dir(&folder)
+            .is_ok_and(|mut entries| entries.any(|e| e.is_ok_and(|e| e.file_name() == part)));
+        folder.push(part);
+        found
+    })
 }
 
 pub async fn summary(tree: &Worktree) -> Result<Vec<FileChange>, Error> {
