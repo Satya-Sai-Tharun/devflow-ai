@@ -194,11 +194,11 @@ async fn a_failure_in_the_middle_restores_everything() {
 
     // Make the last file impossible to replace.
     #[cfg(unix)]
-    let _held = {
+    {
         use std::os::unix::fs::PermissionsExt;
         let folder = f.project.path().join("z");
         fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
-    };
+    }
     #[cfg(windows)]
     let held = {
         use std::os::windows::fs::OpenOptionsExt;
