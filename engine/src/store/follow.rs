@@ -37,7 +37,8 @@ impl Store {
         }
         let (newer, decided): (bool, bool) = sqlx::query_as(
             "SELECT
-                 EXISTS (SELECT 1 FROM tasks WHERE worktree_path = ?1 AND id > ?2),
+                 EXISTS (SELECT 1 FROM tasks n JOIN tasks t ON n.worktree_path = t.worktree_path
+                     AND n.rowid > t.rowid WHERE t.id = ?2),
                  EXISTS (SELECT 1 FROM change_sets c JOIN tasks t ON t.id = c.task_id
                      WHERE t.worktree_path = ?1 AND c.status <> 'open')",
         )
@@ -91,9 +92,11 @@ impl Store {
         if task.state == State::Running {
             return Err(conflict("Cancel the task before deleting it."));
         }
-        let (shared, kept, project): (bool, bool, String) = sqlx::query_as(
+        let (shared, has_newer, kept, project): (bool, bool, bool, String) = sqlx::query_as(
             "SELECT
                  EXISTS (SELECT 1 FROM tasks WHERE worktree_path = ?1 AND id <> ?2),
+                 EXISTS (SELECT 1 FROM tasks n JOIN tasks t ON n.worktree_path = t.worktree_path
+                     AND n.rowid > t.rowid WHERE t.id = ?2),
                  EXISTS (SELECT 1 FROM change_sets WHERE task_id = ?2 AND status = 'branch_kept'),
                  (SELECT path FROM projects WHERE id = ?3)",
         )
@@ -103,6 +106,11 @@ impl Store {
         .fetch_one(&mut *tx)
         .await
         .map_err(failed)?;
+        // The newest task of shared work holds what was decided about it, and its
+        // edits are in the copy, where an older task would pass them off as its own.
+        if shared && !has_newer {
+            return Err(conflict("Delete the earlier tasks of this work first."));
+        }
         sqlx::query("DELETE FROM tasks WHERE id = ?")
             .bind(id)
             .execute(&mut *tx)
@@ -170,7 +178,16 @@ async fn continue_conversation(
                 .into_iter()
                 .map(|(id, status, output)| Block::ToolResult {
                     id,
-                    output: output.unwrap_or_else(|| "Not run: the task ended first.".into()),
+                    output: output.unwrap_or_else(|| {
+                        match status.as_str() {
+                            // Cut off by a kill, and the task was not continued.
+                            "running" => {
+                                "The app stopped while this ran. Whether it took effect is unknown."
+                            }
+                            _ => "Not run: the task ended first.",
+                        }
+                        .into()
+                    }),
                     is_error: status != "succeeded",
                 }),
         );

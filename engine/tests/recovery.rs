@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use common::world::*;
 use devflow_engine::paths::DataDir;
+use devflow_engine::provider::Stop;
 use devflow_engine::provider::fake::{Fake, Step};
 use devflow_engine::secrets::{ApiKey, OneKey};
 use devflow_engine::store::projects::Check;
@@ -33,7 +34,15 @@ async fn child_engine() {
     let Ok(data) = std::env::var("DEVFLOW_TEST_DATA") else {
         return;
     };
-    let fake = Arc::new(Fake::new(vec![work(), finish("done")]));
+    let script = match std::env::var("DEVFLOW_TEST_CUT").as_deref() {
+        Ok("text") => vec![reply(Stop::MaxTokens, vec![text("half")])],
+        Ok("call") => vec![reply(
+            Stop::MaxTokens,
+            vec![write_call("w", "new.txt", "half")],
+        )],
+        _ => vec![work(), finish("done")],
+    };
+    let fake = Arc::new(Fake::new(script));
     let engine = Engine::open(EngineOptions {
         data_dir: DataDir::at(PathBuf::from(data)).unwrap(),
         keys: Arc::new(OneKey::new(ApiKey::new("k").unwrap())),
@@ -49,6 +58,10 @@ async fn child_engine() {
 /// Runs a task in another process that dies at `point`. The world's own model
 /// says `rest` afterwards.
 async fn killed_at(point: &str, rest: Vec<Step>) -> (World, Task) {
+    killed_with("", point, rest).await
+}
+
+async fn killed_with(cut: &str, point: &str, rest: Vec<Step>) -> (World, Task) {
     let mut w = world(&[("a.txt", "one\n")], rest, None).await;
     w.project.checks = vec![Check {
         name: "t".into(),
@@ -72,6 +85,7 @@ async fn killed_at(point: &str, rest: Vec<Step>) -> (World, Task) {
         .args(["child_engine", "--exact"])
         .env("DEVFLOW_TEST_DATA", w.tmp.path().join("data"))
         .env("DEVFLOW_TEST_DIE_AT", point)
+        .env("DEVFLOW_TEST_CUT", cut)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
@@ -163,4 +177,21 @@ async fn a_deleted_worktree_blocks_with_workspace_missing() {
 
     let task = w.ended(&id).await;
     assert_eq!(task.block_reason, Some(BlockReason::WorkspaceMissing));
+}
+
+#[tokio::test]
+async fn a_cut_reply_is_still_cut_after_a_stop() {
+    let (w, task) = killed_with("text", "reply_saved", vec![finish("done")]).await;
+
+    assert_eq!(task.state, State::Completed, "{:?}", task.summary);
+    let last = w.fake.requests()[0].messages.last().unwrap().clone();
+    let told = format!("{:?}", last.content);
+    assert!(told.contains("Continue from where"), "{told}");
+
+    let (w, task) = killed_with("call", "reply_saved", vec![finish("done")]).await;
+
+    assert_eq!(task.state, State::Completed, "{:?}", task.summary);
+    assert_eq!(read(&task, "new.txt"), "");
+    let (output, is_error) = w.results(0).remove(0);
+    assert!(is_error && output.contains("smaller"), "{output}");
 }

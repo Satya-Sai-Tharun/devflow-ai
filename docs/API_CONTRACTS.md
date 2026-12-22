@@ -28,7 +28,7 @@ The window calls a Tauri command by name with one JSON object and gets one back.
 | `follow_up` | `task_id`, `prompt` | a new task in the same worktree. Only from a final state |
 | `decide_approval` | `approval_id`, `decision` | task |
 | `apply_changes`, `keep_branch`, `discard_changes` | `task_id` | change set |
-| `delete_task` | `task_id` | nothing. Refused while the task is running |
+| `delete_task` | `task_id` | nothing. Refused while the task is running, and for the newest task of shared work while older ones exist |
 | `follow_task` | `task_id`, `after_seq`, a channel | events, until `unfollow_task` |
 | `get_settings`, `save_settings` | settings | settings |
 | `preview_diagnostics`, `save_diagnostics` | path for saving | text |

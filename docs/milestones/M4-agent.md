@@ -168,7 +168,7 @@ Tokens include what was read from and written to the provider's cache. Turns cou
 
 **Check:** the tests on three systems.
 
-The tests run on Windows here and on the three systems at the end of M4. The engine under test is killed where it asks to be (`die.rs`, only with `fake-provider`). A task is continued once: a second follow-up of the same work is refused, and a queued, waiting or blocked task may be deleted, a running one not. A change set is made only for tasks that finished their checks; one for a cancelled or otherwise failed task that changed something (`SPEC.md`, Changes) is still to do, in 4.8.
+The tests run on Windows here and on the three systems at the end of M4. The engine under test is killed where it asks to be (`die.rs`, only with `fake-provider`). A task is continued once: a second follow-up of the same work is refused, and a queued, waiting or blocked task may be deleted, a running one not, and of tasks that share work the newest is deleted last. A change set is made only for tasks that finished their checks; one for a cancelled or otherwise failed task that changed something (`SPEC.md`, Changes) is still to do, in 4.8.
 
 ## 4.7 Long conversations
 

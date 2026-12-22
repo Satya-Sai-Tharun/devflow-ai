@@ -364,8 +364,17 @@ impl Engine {
     /// Deletes a task that is not running, and its copy when no other task uses it.
     pub async fn delete_task(&self, task_id: &str) -> Result<(), Error> {
         if let Some(left) = self.store.delete_task(task_id).await? {
-            // What cannot be removed now is swept at a later start.
-            report(worktree::remove(&left.project, &left.tree, left.keep_branch).await);
+            // Only ever a folder of DevFlow's own, whatever the database says.
+            if left.tree.path.parent() != Some(self.options.data_dir.worktrees().as_path()) {
+                tracing::warn!("the task's folder is not in the data folder, and is left");
+                return Ok(());
+            }
+            // A folder that stays is swept at a later start. Its branch stays too.
+            if let Err(error) = worktree::remove(&left.project, &left.tree, left.keep_branch).await
+            {
+                tracing::warn!(branch = %left.tree.branch, "the copy could not be removed");
+                report(Err(error));
+            }
         }
         Ok(())
     }

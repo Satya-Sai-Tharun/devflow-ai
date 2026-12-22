@@ -95,7 +95,12 @@ pub async fn sweep(dir: &DataDir, known: &HashSet<PathBuf>) -> Result<u32, Error
     for entry in fs::read_dir(dir.worktrees()).map_err(failed)? {
         let entry = entry.map_err(failed)?;
         // The type of a link is not a folder, so no link is followed.
-        if entry.file_type().map_err(failed)?.is_dir() && !known.contains(&entry.path()) {
+        // By name, which is a task's id: the data folder can be spelled another way
+        // than when a path was saved.
+        let named = known
+            .iter()
+            .any(|path| path.file_name() == Some(entry.file_name().as_os_str()));
+        if entry.file_type().map_err(failed)?.is_dir() && !named {
             // One that is in use is tried again at the next start.
             removed += u32::from(fs::remove_dir_all(entry.path()).is_ok());
         }

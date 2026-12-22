@@ -192,3 +192,59 @@ async fn deleting_a_running_task_is_refused() {
     assert!(w.store.task(&id).await.is_ok());
     w.engine.shutdown().await;
 }
+
+#[tokio::test]
+async fn the_newest_task_of_shared_work_cannot_be_deleted_first() {
+    let (w, parent) = done().await;
+    let task = follow(&w, &parent, "Now add the second").await;
+    w.store
+        .decide_change_set(&task.id, ChangeStatus::BranchKept)
+        .await
+        .unwrap();
+
+    // It holds the decision, and its edits are in the copy.
+    let error = w.engine.delete_task(&task.id).await.unwrap_err();
+
+    assert_eq!(error.code, ErrorCode::Conflict);
+    w.engine.delete_task(&parent.id).await.unwrap();
+    w.engine.delete_task(&task.id).await.unwrap();
+    let branch = task.branch.clone().unwrap();
+    let branches = git_output(w.user.path(), &["branch", "--list", &branch]);
+    assert!(branches.contains(&branch), "{branches}");
+}
+
+#[tokio::test]
+async fn a_folder_outside_the_data_folder_is_never_removed() {
+    let (w, parent) = done().await;
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("precious.txt"), "x").unwrap();
+    let path = outside.path().to_str().unwrap().replace('\'', "''");
+    w.sql(&format!("UPDATE tasks SET worktree_path = '{path}'"))
+        .await;
+
+    w.engine.delete_task(&parent.id).await.unwrap();
+
+    assert!(outside.path().join("precious.txt").exists());
+}
+
+#[tokio::test]
+async fn a_follow_up_does_not_claim_that_a_cut_off_command_did_not_run() {
+    let script = vec![
+        tools(vec![call(
+            "c",
+            "run_command",
+            serde_json::json!({ "command": "echo x" }),
+        )]),
+        finish("ok"),
+    ];
+    let w = world(&[("a.txt", "one\n")], script, None).await;
+    let parent = w.run().await;
+    let parent = w.engine.cancel_task(&parent.id).await.unwrap();
+    w.sql("UPDATE tool_calls SET status = 'running'").await;
+
+    let task = follow(&w, &parent, "Go on").await;
+
+    assert_eq!(task.state, State::Completed, "{:?}", task.summary);
+    let (output, _) = w.results(1).remove(0);
+    assert!(output.contains("unknown"), "{output}");
+}

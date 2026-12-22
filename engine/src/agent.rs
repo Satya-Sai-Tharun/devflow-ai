@@ -21,7 +21,7 @@ use crate::repo::changes;
 use crate::repo::worktree::{self, Worktree};
 use crate::runner::{Claim, Ending, ProviderSource, Work};
 use crate::secrets::{KEYCHAIN_WAIT, bounded_call};
-use crate::store::messages::{ModelCall, StoredCall};
+use crate::store::messages::{After, ModelCall, StoredCall};
 use crate::store::projects::Project;
 use crate::store::providers::Provider as Saved;
 use crate::store::{EventKind, Stage, Store};
@@ -309,12 +309,22 @@ impl Agent {
     /// Saves a reply before anything of it is run.
     async fn keep(&self, job: &mut Job<'_>, reply: Reply) -> Result<Option<Ending>, Error> {
         let claim = job.claim;
-        self.store.append_reply(claim, &reply.content).await?;
-        die("reply_saved");
         let calls = reply
             .content
             .iter()
             .any(|block| matches!(block, Block::ToolUse { .. }));
+        let after = match reply.stop {
+            Stop::MaxTokens if calls => {
+                After::NotRun("Not run: your reply was cut off. Work in smaller steps.")
+            }
+            Stop::MaxTokens => After::Say("Continue from where you stopped."),
+            Stop::Refused => After::NotRun("Not run: the model refused."),
+            Stop::EndTurn | Stop::ToolUse => After::Nothing,
+        };
+        self.store
+            .append_reply(claim, &reply.content, after)
+            .await?;
+        die("reply_saved");
         let text = reply
             .content
             .iter()
@@ -323,35 +333,12 @@ impl Agent {
                 _ => None,
             })
             .collect::<String>();
-        match reply.stop {
-            // A refusal is the end: nothing is given back to repair.
-            Stop::Refused => {
-                return match self.complete(job, &text, false).await? {
-                    Completion::Ended(ending) => Ok(Some(ending)),
-                    Completion::Repair(_) => Err(Error::internal("A refusal cannot be repaired.")),
-                };
-            }
-            Stop::MaxTokens if calls => {
-                let (seq, _) = self
-                    .store
-                    .conversation(&claim.task.id)
-                    .await?
-                    .pop()
-                    .ok_or_else(|| Error::internal("The reply was not saved."))?;
-                for call in self.store.calls(&claim.task.id, seq).await? {
-                    let output = "Not run: your reply was cut off. Work in smaller steps.";
-                    self.store
-                        .finish_call(claim, &call, &call.tool, "failed", output, None)
-                        .await?;
-                }
-            }
-            Stop::MaxTokens => {
-                let go_on = Block::Text {
-                    text: "Continue from where you stopped.".into(),
-                };
-                self.store.append_message(claim, &[go_on]).await?;
-            }
-            Stop::EndTurn | Stop::ToolUse => {}
+        // A refusal is the end: nothing is given back to repair.
+        if reply.stop == Stop::Refused {
+            return match self.complete(job, &text, false).await? {
+                Completion::Ended(ending) => Ok(Some(ending)),
+                Completion::Repair(_) => Err(Error::internal("A refusal cannot be repaired.")),
+            };
         }
         Ok(None)
     }
