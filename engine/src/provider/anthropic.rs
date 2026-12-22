@@ -17,6 +17,9 @@ const VERSION: &str = "2026-10-21";
 /// The most a whole reply, or a model list, may be.
 const MOST_REPLY: usize = 32 * 1024 * 1024;
 const MOST_ERROR: usize = 64 * 1024;
+const MOST_BLOCKS: usize = 1000;
+/// For what is not a streamed reply, which may rightly take long.
+const WHOLE_WAIT: Duration = Duration::from_secs(60);
 
 pub struct Anthropic {
     client: reqwest::Client,
@@ -62,7 +65,10 @@ impl Anthropic {
             .and_then(|value| value.to_str().ok()?.parse().ok())
             .map(Duration::from_secs);
         // The status is enough when the body cannot be read, or is a proxy's page.
-        let body = read_all(response, MOST_ERROR).await.unwrap_or_default();
+        let body = tokio::time::timeout(WHOLE_WAIT, read_all(response, MOST_ERROR))
+            .await
+            .unwrap_or(Ok(Vec::new()))
+            .unwrap_or_default();
         let body: Value = serde_json::from_slice(&body).unwrap_or_default();
         let error = &body["error"];
         match status {
@@ -94,10 +100,11 @@ impl Anthropic {
 
     /// The text is from the server: it may echo the key, and may hold anything.
     fn rejected(&self, message: &str) -> ProviderError {
-        let message = message
+        // In this order: removing a character could put a split key back together.
+        let clean: String = message.chars().filter(|c| !c.is_control()).collect();
+        let message = clean
             .replace(self.key.expose(), "[key]")
             .chars()
-            .filter(|c| !c.is_control())
             .take(500)
             .collect();
         ProviderError::Rejected { message }
@@ -162,7 +169,10 @@ impl Anthropic {
     }
 
     async fn list(&self) -> Result<Vec<ModelInfo>, ProviderError> {
-        let get = self.client.get(self.url("v1/models?limit=1000"));
+        let get = self
+            .client
+            .get(self.url("v1/models?limit=1000"))
+            .timeout(WHOLE_WAIT);
         let body = read_all(self.send(get).await?, MOST_REPLY).await?;
         let body: Value = serde_json::from_slice(&body).map_err(|_| ProviderError::BadReply)?;
         let models = body["data"].as_array().ok_or(ProviderError::BadReply)?;
@@ -275,9 +285,17 @@ fn block(block: &Block) -> Option<Value> {
             id,
             output,
             is_error,
-        } => Some(json!({
-            "type": "tool_result", "tool_use_id": id, "content": output, "is_error": is_error,
-        })),
+        } => {
+            // The API refuses an error result with nothing in it.
+            let output = match output.as_str() {
+                "" if *is_error => "(no output)",
+                output => output,
+            };
+            Some(json!({
+                "type": "tool_result", "tool_use_id": id, "content": output,
+                "is_error": is_error,
+            }))
+        }
         Block::Opaque { provider, value } => (provider == NAME).then(|| value.clone()),
     }
 }
@@ -288,6 +306,9 @@ struct Assembly {
     /// Blocks by their index: what has arrived, and the pieces of a tool's input.
     open: Vec<(u64, Value, String)>,
     content: Vec<Block>,
+    blocks: usize,
+    /// A tool's input could not be read. Whether that matters depends on why it stopped.
+    broken: bool,
     stop: Option<String>,
     usage: Usage,
     counted: bool,
@@ -304,6 +325,11 @@ impl Assembly {
             Some("message_start") => self.count(&data["message"]["usage"]),
             Some("content_block_start") => {
                 let index = index.ok_or(ProviderError::BadReply)?;
+                // Each delta looks its block up, so their number is bounded.
+                self.blocks += 1;
+                if self.blocks > MOST_BLOCKS {
+                    return Err(ProviderError::BadReply);
+                }
                 let start = data["content_block"].clone();
                 self.open.push((index, start, String::new()));
             }
@@ -367,7 +393,13 @@ impl Assembly {
                 let input = if input.is_empty() {
                     Map::new()
                 } else {
-                    serde_json::from_str(input).map_err(|_| ProviderError::BadReply)?
+                    match serde_json::from_str(input) {
+                        Ok(input) => input,
+                        Err(_) => {
+                            self.broken = true;
+                            return Ok(());
+                        }
+                    }
                 };
                 self.content.push(Block::ToolUse {
                     id: text("id")?,
@@ -402,9 +434,6 @@ impl Assembly {
     }
 
     fn finish(mut self) -> Result<Reply, ProviderError> {
-        if !self.open.is_empty() {
-            return Err(ProviderError::BadReply);
-        }
         let stop = match self.stop.as_deref() {
             Some("end_turn" | "stop_sequence") => Stop::EndTurn,
             Some("tool_use") => Stop::ToolUse,
@@ -413,6 +442,11 @@ impl Assembly {
             Some("model_context_window_exceeded") => return Err(ProviderError::TooLarge),
             _ => return Err(ProviderError::BadReply),
         };
+        // The token limit or a refusal may cut a block off: what is whole is kept.
+        let cut = matches!(stop, Stop::MaxTokens | Stop::Refused);
+        if !cut && (self.broken || !self.open.is_empty()) {
+            return Err(ProviderError::BadReply);
+        }
         self.usage.estimated = !self.counted;
         Ok(Reply {
             content: self.content,

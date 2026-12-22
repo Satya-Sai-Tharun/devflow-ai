@@ -45,6 +45,7 @@ pub struct SseReader;                   // bytes in, events out
 impl SseReader { pub fn push(&mut self, bytes: &[u8]) -> Result<Vec<SseEvent>, ProviderError>; }
 pub struct SseEvent { pub event: String, pub data: String }
 impl Anthropic { pub fn new(client: reqwest::Client, base_url: Url, key: ApiKey) -> Self; }
+// The client comes from provider::http_client(&base_url): no redirects, and no proxy for plain http.
 ```
 
 **Tests first,** for `SseReader`

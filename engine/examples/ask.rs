@@ -15,9 +15,10 @@ async fn main() -> Result<(), String> {
         return Err("usage: ask anthropic <prompt> [model]".into());
     };
     let key = std::env::var("DEVFLOW_API_KEY").map_err(|_| "DEVFLOW_API_KEY is not set")?;
+    let url = Url::parse("https://api.anthropic.com").map_err(|e| e.to_string())?;
     let provider = Anthropic::new(
-        http_client(),
-        Url::parse("https://api.anthropic.com").map_err(|e| e.to_string())?,
+        http_client(&url),
+        url,
         ApiKey::new(&key).map_err(|e| e.message)?,
     );
     let request = Request {

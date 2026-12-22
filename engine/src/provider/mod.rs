@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use url::Url;
 
 pub mod anthropic;
 #[cfg(feature = "fake-provider")]
@@ -37,20 +38,29 @@ pub struct Request {
 const CONNECT_WAIT: Duration = Duration::from_secs(10);
 const SILENCE: Duration = Duration::from_secs(120);
 
-/// The client for every provider: no redirects, so that a key never follows one, and no
-/// limit on a whole reply, only on connecting and on silence.
-pub fn http_client() -> reqwest::Client {
-    client(SILENCE)
+/// The client for the provider at `base_url`: no redirects, so that a key never follows one,
+/// and no limit on a whole reply, only on connecting and on silence. Plain `http` is only for
+/// this computer (S8), so it never goes through a proxy.
+pub fn http_client(base_url: &Url) -> reqwest::Client {
+    let builder = builder(SILENCE);
+    let builder = if base_url.scheme() == "http" {
+        builder.no_proxy()
+    } else {
+        builder
+    };
+    build(builder)
 }
 
-fn client(silence: Duration) -> reqwest::Client {
+fn builder(silence: Duration) -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(CONNECT_WAIT)
         .read_timeout(silence)
-        .build()
-        // Fails only when the system's TLS cannot start, as `reqwest::Client::new` would.
-        .expect("the HTTP client")
+}
+
+fn build(builder: reqwest::ClientBuilder) -> reqwest::Client {
+    // Fails only when the system's TLS cannot start, as `reqwest::Client::new` would.
+    builder.build().expect("the HTTP client")
 }
 
 words!(Role {
@@ -150,7 +160,9 @@ mod tests {
         // The system accepts the connection, and nobody answers it.
         let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", silent.local_addr().unwrap());
-        let get = client(Duration::from_millis(100)).get(url).send();
+        let get = build(builder(Duration::from_millis(100)).no_proxy())
+            .get(url)
+            .send();
         let got = tokio::time::timeout(Duration::from_secs(10), get).await;
         assert!(got.expect("no limit on silence").unwrap_err().is_timeout());
     }

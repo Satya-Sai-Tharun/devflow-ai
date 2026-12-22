@@ -82,7 +82,7 @@ fn request(messages: Vec<Message>) -> Request {
 }
 
 fn client(url: Url) -> Anthropic {
-    Anthropic::new(http_client(), url, ApiKey::new(KEY).unwrap())
+    Anthropic::new(http_client(&url), url, ApiKey::new(KEY).unwrap())
 }
 
 async fn ask(url: Url, request: &Request) -> (Result<Reply, ProviderError>, Vec<String>) {
@@ -402,6 +402,13 @@ async fn an_echoed_key_is_not_repeated() {
     };
     assert!(message.starts_with("bad [key][0m"), "{message}");
     assert!(message.chars().count() <= 500);
+
+    // Removing a control character must not put the key back together.
+    let split = format!("{}\u{1}{}", &KEY[..4], &KEY[4..]);
+    let body = json!({"error": {"message": split}});
+    let got = answer(http("400 Bad Request", "", &body.to_string())).await;
+    let message = "[key]".into();
+    assert_eq!(got, Err(ProviderError::Rejected { message }));
 }
 
 #[tokio::test]
@@ -452,4 +459,60 @@ async fn models_are_listed() {
         ])
     );
     assert!(seen.lock().unwrap()[0].starts_with("GET /v1/models?limit=1000 "));
+}
+
+/// A tool call cut off by the token limit is the limit's doing, not a broken reply.
+#[tokio::test]
+async fn a_cut_off_tool_call_is_left_out() {
+    for (reason, stop) in [("max_tokens", Stop::MaxTokens), ("refusal", Stop::Refused)] {
+        let cut = TOOLS.replace(r#" \"a.rs\"}"#, "").replace(
+            r#""stop_reason":"tool_use""#,
+            &format!(r#""stop_reason":"{reason}""#),
+        );
+        // With and without the end of the block.
+        let open = cut.replace(
+            "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":3}",
+            "event: ping\ndata: {\"type\":\"ping\"}",
+        );
+        assert_ne!(cut, open);
+        for body in [cut, open] {
+            let reply = answer(stream(&body)).await.unwrap();
+            assert_eq!(reply.stop, stop);
+            assert_eq!(reply.usage.output, 89);
+            assert_eq!(
+                reply.content.last(),
+                Some(&call("toolu_2", "list_files", json!({})))
+            );
+            assert_eq!(reply.content.len(), 4);
+        }
+    }
+}
+
+#[tokio::test]
+async fn too_many_blocks_are_refused() {
+    let blocks: String = (0..1001)
+        .map(|i| {
+            format!(
+                "data: {{\"type\":\"content_block_start\",\"index\":{i},\"content_block\":{{\"type\":\"text\",\"text\":\"\"}}}}\n\ndata: {{\"type\":\"content_block_stop\",\"index\":{i}}}\n\n"
+            )
+        })
+        .collect();
+    let body = format!(
+        "{blocks}{}",
+        &TOOLS[TOOLS.find("event: message_delta").unwrap()..]
+    );
+    assert_eq!(answer(stream(&body)).await, Err(ProviderError::BadReply));
+}
+
+/// The API refuses an error result with nothing in it.
+#[tokio::test]
+async fn a_silent_failure_still_says_something() {
+    let (_, body) = sent(vec![Message {
+        role: Role::User,
+        content: vec![result("a", "", true), result("b", "", false)],
+    }])
+    .await;
+    let content = &body["messages"][0]["content"];
+    assert_eq!(content[0]["content"], "(no output)");
+    assert_eq!(content[1]["content"], "");
 }
