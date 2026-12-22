@@ -119,7 +119,7 @@ async fn append(tx: &mut SqliteConnection, task: &str, actor: Actor, kind: Event
 
 ## 1.4 Providers, projects and settings
 
-**Files:** create `engine/src/store/providers.rs`, `engine/src/store/projects.rs`, `engine/src/store/settings.rs`, `engine/tests/config.rs`.
+**Files:** create `engine/src/store/providers.rs`, `engine/src/store/projects.rs`, `engine/src/store/settings.rs`, `engine/tests/config.rs`; change `engine/src/store/mod.rs`, `engine/Cargo.toml`.
 
 **Interface:** structs `Provider`, `Project` (with `checks: Vec<Check>`), `CommandRule`, `Settings`, with the fields of their tables, and on `Store`: `save_provider`, `providers`, `provider`, `delete_provider`, `save_project`, `projects`, `project`, `delete_project`, `add_rule`, `rules`, `delete_rule`, `settings`, `save_settings`.
 
@@ -130,12 +130,18 @@ pub fn check_base_url(url: &str) -> Result<Url, Error>;
 ```
 
 **Tests first**
-- [ ] `settings_have_the_specified_defaults`: 2,000,000 tokens, US$2.00, 2 running, updates off.
-- [ ] `http_is_only_allowed_for_this_computer`: `http://localhost`, `http://127.0.0.1` and `http://[::1]` pass; `http://example.com`, `http://127.0.0.1.example.com`, `http://localhost@example.com` and `file:///x` are refused, and so is any URL with a user name.
-- [ ] `one_folder_is_one_project`: adding it again through `.`, a symlink and, on Windows, other letter case returns the existing project.
-- [ ] `saving_a_project_replaces_its_checks_in_order`.
-- [ ] `a_provider_in_use_can_be_deleted`: projects and tasks keep their rows without it.
-- [ ] `an_unknown_setting_is_ignored_and_kept`.
+- [x] `settings_have_the_specified_defaults`: 2,000,000 tokens, US$2.00, 2 running, updates off.
+- [x] `http_is_only_allowed_for_this_computer`: `http://localhost`, `http://127.0.0.1` and `http://[::1]` pass; `http://example.com`, `http://127.0.0.1.example.com`, `http://localhost@example.com` and `file:///x` are refused, and so is any URL with a user name.
+- [x] `one_folder_is_one_project`: adding it again through `.`, a symlink and, on Windows, other letter case returns the existing project.
+- [x] `saving_a_project_replaces_its_checks_in_order`.
+- [x] `a_provider_in_use_can_be_deleted`: projects and tasks keep their rows without it.
+- [x] `an_unknown_setting_is_ignored_and_kept`.
+
+**Behaviour**
+- `save_provider` and `save_project` add when `id` is empty and replace otherwise. The store sets `created_at`, and a new project's `last_opened_at`.
+- Adding a folder that is already a project returns that project unchanged. Moving another project onto it is a `conflict`.
+- `check_base_url` accepts `https`, and `http` to `localhost` or a loopback address, and refuses a user name, password, query string or fragment. A saved address is stored in its parsed form.
+- `add_rule` of a command that is already saved returns the saved rule.
 
 **Check:** `cargo test -p devflow-engine --test config`.
 

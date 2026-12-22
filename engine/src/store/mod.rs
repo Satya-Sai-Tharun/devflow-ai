@@ -1,5 +1,9 @@
 //! The database (docs/DATABASE.md, ADR 0020).
 
+pub mod projects;
+pub mod providers;
+pub mod settings;
+
 use std::fs::{self, File, TryLockError};
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};

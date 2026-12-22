@@ -4,11 +4,11 @@
 Task:       M1 1.3, issue #11
 Branch:     feature/11-tasks-events
 Goal:       store tasks and their events
-Done:       code, tests, documents
+Done:       code, tests, documents; dev with task 1.4 merged in
 Evidence:   on Windows: cargo fmt --check, clippy -D warnings, test --workspace, validate-docs.ps1
 Not tested: Linux and macOS run only in CI
 Blocked by: nothing
-Next:       review and merge; task 1.4 is on its own branch
+Next:       review and merge the pull request; then task 1.5
 ```
 
 **Left for the owner:** require `engine (ubuntu-latest)`, `engine (windows-latest)` and `engine (macos-latest)` once they reach `main`. The single check `engine` no longer exists.

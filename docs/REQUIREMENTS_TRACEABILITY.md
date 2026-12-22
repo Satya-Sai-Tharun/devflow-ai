@@ -2,7 +2,7 @@
 
 One row for each [requirement](../PRD.md#requirements) and [security rule](SECURITY.md#rules): which task builds it, and what proves it.
 
-**Every row except S16 is "Not started".** Version 0.2.0 met different requirements; its table is in tag `v0.2.0`.
+**Every row is "Not started" except S6 to S8 and S16.** Version 0.2.0 met different requirements; its table is in tag `v0.2.0`.
 
 Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI, or a dated record of a manual check. Whoever finishes a task updates its rows in the same pull request.
 
@@ -38,7 +38,7 @@ Statuses: Not started, Partial, Met. **Met** needs a named test that runs in CI,
 | S1 | 3.2, 3.6 | | Not started |
 | S2 | 3.3 | | Not started |
 | S3, S4, S5 | 4.3 | | Not started |
-| S6, S7, S8 | 1.4, 1.5, 2.4, 6.5 | | Not started |
+| S6, S7, S8 | 1.4, 1.5, 2.4, 6.5 | `http_is_only_allowed_for_this_computer` (the address part of S8) | Partial: no key is stored or sent yet |
 | S9 | 3.3, 3.5, 4.5 | | Not started |
 | S10 | 3.5 | | Not started |
 | S11, S12 | 5.1, 5.5 | | Not started |

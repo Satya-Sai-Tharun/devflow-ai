@@ -4,8 +4,9 @@ use sqlx::Row;
 use sqlx::sqlite::{SqliteConnection, SqliteRow};
 
 use super::events::{Actor, EventKind, Stage, append};
+use super::providers::{conflict, failed, invalid, not_found};
 use super::{Store, new_id, now_ms};
-use crate::error::{Error, ErrorCode};
+use crate::error::Error;
 use crate::task::{BlockReason, Outcome, State, TerminalReason, check_transition};
 
 const TITLE_CHARS: usize = 80;
@@ -58,18 +59,6 @@ pub struct Task {
 pub(crate) enum Holder<'a> {
     Runner(&'a str),
     Nobody,
-}
-
-pub(super) fn failed(_: sqlx::Error) -> Error {
-    Error::internal("The database could not be read or written.")
-}
-
-fn refused(code: ErrorCode, message: &str, field: Option<&str>) -> Error {
-    Error {
-        code,
-        message: message.into(),
-        detail: field.map(Into::into),
-    }
 }
 
 /// The first line that says something, cut between characters.
@@ -128,8 +117,7 @@ async fn read(db: &mut SqliteConnection, id: &str) -> Result<Task, Error> {
         .fetch_optional(db)
         .await
         .map_err(failed)?;
-    let row = row.ok_or_else(|| refused(ErrorCode::NotFound, "There is no such task.", None))?;
-    task_from(&row)
+    task_from(&row.ok_or_else(|| not_found("task"))?)
 }
 
 /// Moves a task to another state and records the event, inside the caller's transaction,
@@ -150,13 +138,10 @@ pub(crate) async fn transition(
         Holder::Nobody => old.runner_id.is_none(),
     };
     if !holds {
-        let message = "Another DevFlow process is working on this task.";
-        return Err(refused(ErrorCode::Conflict, message, None));
+        return Err(conflict("Another DevFlow process is working on this task."));
     }
-    check_transition(old.state, to, outcome).map_err(|_| {
-        let message = "The task changed, so this can no longer be done.";
-        refused(ErrorCode::Conflict, message, None)
-    })?;
+    check_transition(old.state, to, outcome)
+        .map_err(|_| conflict("The task changed, so this can no longer be done."))?;
 
     let (terminal, block) = match outcome {
         Outcome::None => (None, None),
@@ -198,16 +183,15 @@ pub(crate) async fn transition(
 impl Store {
     /// Stores a new task as `queued`, with its first event.
     pub async fn create_task(&self, new: NewTask) -> Result<Task, Error> {
-        let invalid = |message, field| refused(ErrorCode::InvalidInput, message, Some(field));
         let title = title(&new.prompt)
             .filter(|_| new.prompt.chars().count() <= PROMPT_CHARS)
-            .ok_or_else(|| invalid("Write a prompt of 1 to 20,000 characters.", "prompt"))?;
+            .ok_or_else(|| invalid("prompt", "Write a prompt of 1 to 20,000 characters."))?;
         if new.token_limit <= 0 {
-            return Err(invalid("The token limit must be above 0.", "token_limit"));
+            return Err(invalid("token_limit", "The token limit must be above 0."));
         }
         if new.cost_limit_microusd.is_some_and(|limit| limit <= 0) {
             let message = "The cost limit must be above 0.";
-            return Err(invalid(message, "cost_limit_microusd"));
+            return Err(invalid("cost_limit_microusd", message));
         }
 
         let id = new_id();
@@ -238,8 +222,7 @@ impl Store {
                 .as_database_error()
                 .is_some_and(|e| e.is_foreign_key_violation());
             if missing {
-                let message = "The project, provider or parent task does not exist.";
-                refused(ErrorCode::NotFound, message, None)
+                not_found("project, provider or parent task")
             } else {
                 failed(error)
             }

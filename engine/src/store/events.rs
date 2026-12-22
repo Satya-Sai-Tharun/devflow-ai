@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use sqlx::Row;
 use sqlx::sqlite::SqliteConnection;
 
-use super::tasks::failed;
+use super::providers::failed;
 use super::{Store, now_ms};
 use crate::error::Error;
 use crate::task::State;
