@@ -213,12 +213,14 @@ Not done: the real task with a 32,000 token model, and a setting for the user to
 
 The terminal cannot take over: escape codes are removed from all text, and a command that is asked about has its right-to-left letters spelled out. A change set is also made for a cancelled or failed task that changed something, when it is first looked at. `ctrl_c_pauses_the_task` runs on Linux and macOS only; it passed on Linux (Docker) with the rest of the workspace tests on 2026-12-22.
 
-Not done: the check below on a real repository with a real model.
+The check below was done on 2026-12-22 on a new two-file repository (see "Finished when").
 
 **Check:** complete the terminal part of the [user guide](../USER_GUIDE.md#from-the-terminal) on a real repository, and correct the guide where it is wrong.
 
 ## Finished when
 
-- [ ] On Windows and one other system, a real task with a real model went from `run` to `apply` in a repository other than this one. Record the date, model and cost here.
+- [x] On Windows and one other system, a real task with a real model went from `run` to `apply` in a repository other than this one. Record the date, model and cost here.
+      2026-12-22, `qwen3:8b` through Ollama on the same computer, no cost: add one function and its test to a new two-file Python repository. Windows 11: completed and checked in about 4 minutes, applied. Its repository had no `.gitignore`, so a `__pycache__` file written by the check was part of the change and was applied. Linux (Debian in Docker, the model on the Windows host): completed and checked, applied, two files.
+      No hosted provider has been tried: that needs the owner's key.
 - [x] The tests in [`THREAT_MODEL.md`](../THREAT_MODEL.md#5-tests-that-must-exist) section 5 exist, apart from the window's. The last two are in `engine/tests/threats.rs`.
 - [x] README says that 0.3.0 works from the terminal, and what does not exist yet.
