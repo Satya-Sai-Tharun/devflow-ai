@@ -31,7 +31,7 @@ Done on 2026-12-23: the harness and the tasks. Recording (the third box after th
 
 **Check:** the manual list in `DEPLOYMENT.md` with unsigned files, on three systems.
 
-State on 2026-12-23: `release.yml` is written. A test push built the Windows and Linux files. The macOS build has not succeeded yet: it failed once on icon sizes, now added, and then no runner was free. No tag, no release, and no installer has been installed by hand.
+State on 2026-12-23: `release.yml` is written. Test pushes built the Windows, Linux and macOS files (macOS in run 51262061632, after icons were added). No tag, no release, and no installer has been installed by hand.
 
 ## 6.3 Signing and updates
 
