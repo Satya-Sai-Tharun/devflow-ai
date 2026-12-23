@@ -45,6 +45,6 @@ M2 and M3 do not depend on each other.
 | Commands behave differently on Windows | CI on three systems from M1; process code is its own task (3.5) |
 | Setup in a new worktree is slow | Measured in M3. Follow-ups reuse the worktree |
 | Running commands without a sandbox | Plain warning, exact-match rules, containers in M5B |
-| Signing takes long to arrange | The owner starts it during M5 |
+| Signing takes long to arrange | The first release ships unsigned; certificates come later |
 
 The milestones of version 0.2.0 are in tag `v0.2.0`.

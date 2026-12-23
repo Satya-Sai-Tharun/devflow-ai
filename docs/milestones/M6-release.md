@@ -2,9 +2,7 @@
 
 **Goal:** a stranger downloads DevFlow, installs it without a warning, trusts it, and gets a useful change. Released as 1.0.0.
 
-**Owner decisions needed first:** signing for Windows and macOS (both cost money each year), and who holds the update key.
-
-**Decided on 2026-12-23:** the app's name stays DevFlow AI, and the pass mark for 6.1 is 10 of 15 tasks, a task counting as passed when 2 of its 3 runs pass.
+**Decided on 2026-12-23:** the app's name stays DevFlow AI, and the pass mark for 6.1 is 10 of 15 tasks, a task counting as passed when 2 of its 3 runs pass. The first release ships unsigned: certificates are bought later and nothing is spent now, so it does not yet meet "without a warning". The owner holds the update key ([how](../DEPLOYMENT.md#the-update-key)).
 
 ## 6.1 Measure the agent
 
@@ -39,12 +37,12 @@ State on 2026-12-23: `release.yml` is written. A test push built the Windows and
 
 **Files:** change `release.yml`, `tauri.conf.json`, `frontend/app/settings/page.tsx`; create `frontend/components/update-notice.tsx`.
 
-- [ ] Sign and time-stamp on Windows. Sign and notarise on macOS.
-- [ ] Tauri's updater with its own key, kept as a repository secret with an offline copy.
+- [ ] Sign and time-stamp on Windows. Sign and notarise on macOS. Not in the first release.
+- [ ] Tauri's updater with its own key, kept as a repository secret with an offline copy. The owner creates and adds it. Signing the update files must not give the build jobs the secret (6.2: only the release job sees secrets).
 - [ ] Off until the user turns it on; asked once, after the first applied change. It never installs while a task runs or without a press.
 - [ ] Tests: a wrong signature is refused, a lower version is refused, and no request is made while updates are off.
 
-**Check:** install version A, publish B as a test, update, and see projects and tasks still there. Both systems open the installer without a warning.
+**Check:** install version A, publish B as a test, update, and see projects and tasks still there. Once signed, both systems open the installer without a warning.
 
 ## 6.4 Ready for contributors
 
