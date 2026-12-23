@@ -51,4 +51,4 @@ Version 0.2.0 had a careful task engine around an agent that could not do the jo
 
 ## Open questions for the owner
 
-None.
+1. The contact address for a code of conduct.

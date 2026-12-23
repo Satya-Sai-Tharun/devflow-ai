@@ -30,10 +30,6 @@ Pick an open [issue](https://github.com/Satya-Sai-Tharun/devflow-ai/issues), or 
 
 The full rules are in [`AGENTS.md`](AGENTS.md) and [`CODE_STYLE.md`](CODE_STYLE.md). They apply to people and to coding agents.
 
-## Conduct
-
-Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md), which says how to report a problem.
-
 ## Licence
 
 Contributions are under the [Apache License 2.0](LICENSE). Every dependency must have a licence that goes with it: `node tools/licenses.mjs` checks this and writes `THIRD_PARTY_LICENSES`, which you commit with a dependency change.

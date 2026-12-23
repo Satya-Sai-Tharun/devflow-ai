@@ -8,7 +8,7 @@ Done:       M5B; 6.4; 6.5; 6.1 harness and first local result; 6.2 workflow
 Evidence:   on Windows: fmt, clippy -D warnings, test --workspace, typecheck, vitest, tools/release.test.mjs (5), docs validator; Windows and Linux installers built on GitHub
 Not tested: macOS installer; installing any of them; a tag; Podman; the window by hand; hosted models
 Blocked by: nothing
-Next:       what the owner decides: hosted runs; the owner creates the update key, promotion to main
+Next:       what the owner decides: code of conduct address, hosted runs; the owner creates the update key, promotion to main
 M5 CI:      passed on the three systems, run 51134400886
 Open:       M2 "Finished when" hand checks; issue #23; M5 checks by hand
 ```
