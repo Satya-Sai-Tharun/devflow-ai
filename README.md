@@ -43,6 +43,7 @@ The [user guide](docs/USER_GUIDE.md) covers each step.
 | See how it is put together | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
 | Pick up a task | [`PLAN.md`](PLAN.md) and [`docs/milestones/`](docs/milestones/README.md) |
 | Contribute | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
+| Code of conduct | [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) |
 | See what it is built from | [`THIRD_PARTY_LICENSES`](THIRD_PARTY_LICENSES) |
 | Follow the working rules | [`AGENTS.md`](AGENTS.md), [`CODE_STYLE.md`](CODE_STYLE.md) |
 | Find any other document | [`docs/DOCUMENTATION_INDEX.md`](docs/DOCUMENTATION_INDEX.md) |
