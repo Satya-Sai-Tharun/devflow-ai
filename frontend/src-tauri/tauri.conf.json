@@ -5,6 +5,7 @@
   "identifier": "dev.devflow.desktop",
   "build": {
     "frontendDist": "../out",
+    "beforeDevCommand": { "script": "npm run build", "wait": true },
     "beforeBuildCommand": "npm run build"
   },
   "app": {
