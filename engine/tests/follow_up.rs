@@ -279,3 +279,51 @@ async fn a_project_with_a_running_task_is_not_removed() {
     assert!(w.store.task(&id).await.is_ok());
     w.engine.shutdown().await;
 }
+
+/// What the parent changed is not the follow-up's, and nor is what setup writes.
+#[tokio::test]
+async fn a_follow_up_or_setup_alone_is_not_a_change() {
+    use devflow_engine::task::TerminalReason::{CompletedPartial, CompletedVerified};
+    let script = vec![
+        tools(vec![write_call("w", "one.txt", "x\n")]),
+        finish("one"),
+        finish("nothing more"),
+        finish("nothing at all"),
+    ];
+    let w = world(
+        &[("a.txt", "one\n")],
+        script,
+        Some("echo x > made-by-setup.txt"),
+    )
+    .await;
+    let mut project = w.project.clone();
+    project.checks = vec![devflow_engine::store::projects::Check {
+        name: "t".into(),
+        command: "exit 0".into(),
+        timeout_s: 60,
+    }];
+    w.store.save_project(project).await.unwrap();
+    let parent = w.run().await;
+    assert_eq!(
+        parent.terminal_reason,
+        Some(CompletedVerified),
+        "{:?}",
+        parent.summary
+    );
+
+    let again = follow(&w, &parent, "And more").await;
+    assert_eq!(
+        again.terminal_reason,
+        Some(CompletedPartial),
+        "{:?}",
+        again.summary
+    );
+
+    let fresh = w.run().await;
+    assert_eq!(
+        fresh.terminal_reason,
+        Some(CompletedPartial),
+        "{:?}",
+        fresh.summary
+    );
+}

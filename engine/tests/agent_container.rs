@@ -77,7 +77,12 @@ async fn setup_has_network_and_later_commands_do_not() {
 #[tokio::test]
 #[ignore = "needs Docker"]
 async fn what_setup_installed_is_there_for_a_check() {
-    let w = contained(vec![finish("ok")], SETUP, Some("cat /tmp/tool")).await;
+    let w = contained(
+        vec![tools(vec![write_call("w", "new.txt", "x\n")]), finish("ok")],
+        SETUP,
+        Some("cat /tmp/tool"),
+    )
+    .await;
 
     let task = w.run().await;
 
@@ -149,7 +154,12 @@ async fn the_project_can_allow_the_network() {
 #[tokio::test]
 #[ignore = "needs Docker"]
 async fn a_shell_script_runs_when_git_checks_out_with_crlf() {
-    let w = contained(vec![finish("ok")], "true", Some("sh test.sh")).await;
+    let w = contained(
+        vec![tools(vec![write_call("w", "new.txt", "x\n")]), finish("ok")],
+        "true",
+        Some("sh test.sh"),
+    )
+    .await;
     std::fs::write(w.user.path().join("test.sh"), "set -e\ntrue\n").unwrap();
     // As Git for Windows is set up.
     git_output(w.user.path(), &["config", "core.autocrlf", "true"]);

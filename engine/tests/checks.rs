@@ -194,7 +194,7 @@ async fn a_check_that_does_not_exist_or_times_out_is_not_a_pass() {
 async fn the_checks_are_the_projects_at_the_start_of_the_round() {
     let failing = format!("{SLOW}&& exit 1");
     let checks = vec![check("first", &failing, 60), check("second", "exit 0", 60)];
-    let w = checked(checks, vec![finish("1"), finish("2")]).await;
+    let w = checked(checks, vec![edit(), finish("1"), finish("2")]).await;
     let id = w.start().await;
     while w.store.check_runs(&id).await.unwrap().is_empty() {
         tokio::time::sleep(Duration::from_millis(20)).await;
@@ -218,7 +218,7 @@ async fn the_checks_are_the_projects_at_the_start_of_the_round() {
 }
 
 #[tokio::test]
-async fn a_task_without_changes_can_finish() {
+async fn a_task_without_changes_is_not_verified() {
     let w = checked(
         vec![check("t", "exit 0", 60)],
         vec![finish("nothing to do")],
@@ -227,7 +227,9 @@ async fn a_task_without_changes_can_finish() {
 
     let task = w.run().await;
 
-    ended(&task, State::Completed, TerminalReason::CompletedVerified);
+    ended(&task, State::Completed, TerminalReason::CompletedPartial);
+    let summary = task.summary.as_deref().unwrap_or_default();
+    assert!(summary.contains("Nothing was changed"), "{summary}");
     assert!(w.store.change_set(&task.id).await.is_err());
     assert_eq!(runs(&w, &task).await.len(), 1);
 }

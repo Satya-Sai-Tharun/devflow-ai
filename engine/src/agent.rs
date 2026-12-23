@@ -158,6 +158,11 @@ impl Agent {
         {
             it.image = it.tag();
         }
+        // After setup, whose files are not the agent's work.
+        if store.start_tree(&task.id).await?.is_none() {
+            let start = changes::tree_id(&job.tree).await?;
+            store.set_start_tree(claim, &start).await?;
+        }
         if fresh {
             let prompt = Block::Text {
                 text: task.prompt.clone(),
@@ -812,6 +817,9 @@ impl Agent {
         let mut summary = summary.to_owned();
         if !checks.is_empty() {
             self.store.set_stage(claim, Stage::Checking).await?;
+            // Before the checks, which may write files of their own.
+            let start = self.store.start_tree(&claim.task.id).await?;
+            let unchanged = start == Some(changes::tree_id(&job.tree).await?);
             let Some(round) = run_checks(
                 &self.store,
                 claim,
@@ -824,7 +832,10 @@ impl Agent {
             else {
                 return Ok(Completion::Ended(Ending::Cancelled));
             };
-            if round.passed() {
+            if round.passed() && unchanged {
+                // Checks that passed before the work say nothing about it.
+                summary.push_str("\n\nNothing was changed, so this does not count as verified.");
+            } else if round.passed() {
                 reason = TerminalReason::CompletedVerified;
             } else {
                 let so_far = self.store.rounds(&claim.task.id).await?;
