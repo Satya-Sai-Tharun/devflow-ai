@@ -10,6 +10,6 @@ The 4 failed tasks were run again to see what the model did:
 
 | Task | Second run |
 |---|---|
-| `refactor-split-module`, `refactor-tax-rate` | Failed. Changed nothing, and was reported `completed_verified` because the project's check passes on the unchanged code |
+| `refactor-split-module`, `refactor-tax-rate` | Failed. Changed nothing, and was reported `completed_verified` because the project's check passes on the unchanged code. Such a task now ends "not checked" (#108) |
 | `tests-grade` | Failed. The tests it wrote expect behaviour the code does not have |
 | `fix-shell-spaces` | Passed. In the first run its hidden check had a last step that could not fail; it failed on an earlier one. The check is repaired |

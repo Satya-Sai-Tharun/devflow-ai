@@ -2,7 +2,9 @@
 
 **Goal:** a stranger downloads DevFlow, installs it without a warning, trusts it, and gets a useful change. Released as 1.0.0.
 
-**Owner decisions needed first:** signing for Windows and macOS (both cost money each year), who holds the update key, the product name, and the pass mark for 6.1.
+**Owner decisions needed first:** signing for Windows and macOS (both cost money each year), and who holds the update key.
+
+**Decided on 2026-12-23:** the app's name stays DevFlow AI, and the pass mark for 6.1 is 10 of 15.
 
 ## 6.1 Measure the agent
 
@@ -18,7 +20,7 @@
 
 Done on 2026-12-23: the harness and the tasks. Recording (the third box after them) is built and used, but 3 runs with hosted models cost money and wait for the owner.
 
-**Check:** results for 2 hosted models and 1 local one are published in `evals/results/` with versions and date. The owner sets the pass mark.
+**Check:** results for 2 hosted models and 1 local one are published in `evals/results/` with versions and date. The pass mark is 10 of 15.
 
 ## 6.2 Installers
 

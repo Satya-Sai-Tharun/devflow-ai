@@ -52,4 +52,3 @@ Version 0.2.0 had a careful task engine around an agent that could not do the jo
 ## Open questions for the owner
 
 1. Signing certificates and the update key, before M6.
-2. The pass mark for the evaluation set, after its first run.

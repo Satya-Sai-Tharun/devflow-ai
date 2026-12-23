@@ -54,7 +54,7 @@ A developer who has a Git repository and an API key, or a computer that can run 
 ## Accepted when
 
 1. A person who has never seen DevFlow, with Git and an API key, goes from the download page to an applied change in their own repository without a terminal and without help. Five people try it; four succeed.
-2. On the [evaluation set](docs/milestones/M6-release.md), results are published with model, cost and time for each task. The owner sets the pass mark after the first run.
+2. On the [evaluation set](docs/milestones/M6-release.md), results are published with model, cost and time for each task. The pass mark is 10 of 15.
 3. No task ever changes the user's working folder before Apply. A test proves it for every way a task can end.
 4. Killing the app at any step loses no more than the step in progress, and the task can continue.
 5. No key appears in the database, the logs, the prompts, a command's environment or the diagnostics file.
