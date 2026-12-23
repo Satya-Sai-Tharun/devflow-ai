@@ -589,3 +589,32 @@ async fn a_folder_renamed_only_by_case_has_one_name() {
     let names = output(&f.tree.path, &["ls-tree", "-r", "--name-only", "HEAD"]);
     assert_eq!(names.trim(), "dir/x.txt");
 }
+
+/// A write that fails part way, as with a full disk (THREAT_MODEL T13).
+#[cfg(unix)]
+#[tokio::test]
+async fn apply_that_cannot_write_leaves_the_folder_as_before() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let f = fixture(&[("a.txt", "before\n"), ("locked/b.txt", "before\n")]).await;
+    write(&f.tree.path, "a.txt", "after\n");
+    write(&f.tree.path, "locked/b.txt", "after\n");
+    let locked = f.project.path().join("locked");
+    let mode = |m| fs::set_permissions(&locked, fs::Permissions::from_mode(m)).unwrap();
+    let before = marks(f.project.path());
+
+    mode(0o555);
+    let result = f.apply().await;
+    mode(0o755);
+
+    let error = result.unwrap_err();
+    assert_eq!(error.code, ErrorCode::ApplyConflict);
+    assert!(
+        error.message.contains("Nothing was changed"),
+        "{}",
+        error.message
+    );
+    assert_eq!(f.read("a.txt"), "before\n");
+    assert_eq!(f.read("locked/b.txt"), "before\n");
+    assert_eq!(marks(f.project.path()), before);
+}
