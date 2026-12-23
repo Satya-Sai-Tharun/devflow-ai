@@ -12,7 +12,21 @@
 
 Also `SHA256SUMS`, release notes from [`CHANGELOG.md`](../CHANGELOG.md), and the update feed when updates are on.
 
-**Owner decisions, unresolved:** which signing service and Apple account to pay for, and who holds the update signing key. Unsigned builds work for testing, but Windows and macOS warn people away from them.
+**Decided on 2026-12-23:** the first release ships unsigned and nothing is spent. Windows and macOS warn people about unsigned programs, so its release notes say so. Certificates are bought later; which signing service and Apple account is decided then. The Signing column above is for that time.
+
+## The update key
+
+Updates (task 6.3, not built) are signed with a key of their own, which costs nothing. **The owner holds it:** they create it on their own computer, back it up and add it to GitHub themselves. No agent generates, reads or stores it. In PowerShell, outside the repository:
+
+```powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.tauri"
+npx @tauri-apps/cli@2.13.1 signer generate -w "$env:USERPROFILE\.tauri\devflow.key"
+```
+
+1. Give it a password when asked. `devflow.key` is the private key and `devflow.key.pub` the public one.
+2. Back up `devflow.key` and the password somewhere off that computer. If either is lost, installed copies can no longer be updated.
+3. In the repository on GitHub, under **Settings > Secrets and variables > Actions**, add the secret `TAURI_SIGNING_PRIVATE_KEY` with the content of `devflow.key`, and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` with the password.
+4. The content of `devflow.key.pub` is not secret. It goes into `tauri.conf.json` with task 6.3.
 
 ## Steps
 
@@ -27,7 +41,7 @@ Merging, tagging and publishing need the owner's authorization each time.
 
 ## Manual check, on each system
 
-- [ ] Installs on a computer that never had DevFlow, and opens without a security warning.
+- [ ] Installs on a computer that never had DevFlow, and opens without a security warning. An unsigned release warns: check that the warning can be passed and that the release notes say how.
 - [ ] First start: add a provider, test it, open a project.
 - [ ] A task with a command approval completes, and Apply writes the change.
 - [ ] Close the app during a task. Open it: the task is interrupted and continues.
