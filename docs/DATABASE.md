@@ -41,7 +41,7 @@ erDiagram
 | `projects` | Folder, default provider and model, setup command, container image | `path` is canonical, so one folder is one project |
 | `project_checks` | Check commands in order | |
 | `command_rules` | Commands the user always allows | Exact text |
-| `tasks` | State, prompt, worktree, limits, claim | |
+| `tasks` | State, prompt, worktree, limits, claim, what the copy held when the agent began | |
 | `task_events` | The timeline | Append-only; also the audit record |
 | `messages` | The conversation, provider-neutral | `compacted` rows are shown but not sent; `sent_as` holds what is sent in place of a row's content |
 | `tool_calls` | Each call, its arguments, status and output | `unknown` means the app stopped while it ran |

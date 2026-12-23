@@ -67,7 +67,7 @@ While the window is not in front, a notification says which project needs you.
 | You see | It means |
 |---|---|
 | Checks passed | Every check ran on the final change and succeeded |
-| Not checked | The project has no checks |
+| Not checked | The project has no checks, or the task changed nothing |
 | Checks failed | The agent could not make them pass. You can still look at the change, continue or apply it |
 
 **Decide:**
@@ -121,7 +121,7 @@ devflow apply 9c41ab3e
 
 **Look and decide.** `devflow tasks` lists them, newest first. The short id at the start of each line is enough. `devflow show TASK --diff` prints the change. Then `apply`, `keep` (as a branch), `discard` (asks first; `--yes` in a script) or `continue TASK "what else"`. `devflow cancel TASK` stops a task and keeps what it changed.
 
-Exit codes: 0 completed with every check passed or none configured, 1 failed or cancelled, 2 wrong usage, 3 paused or waiting for you. `--json` prints one JSON object per line; a task's line says what it used (tokens, cost in millionths of a dollar, turns). Where there is no keychain, such as in CI, `DEVFLOW_API_KEY` supplies the key for that run only.
+Exit codes: 0 completed with every check passed, or "not checked", 1 failed or cancelled, 2 wrong usage, 3 paused or waiting for you. `--json` prints one JSON object per line; a task's line says what it used (tokens, cost in millionths of a dollar, turns). Where there is no keychain, such as in CI, `DEVFLOW_API_KEY` supplies the key for that run only.
 
 `devflow --help` lists everything.
 

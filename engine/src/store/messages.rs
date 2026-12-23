@@ -121,6 +121,26 @@ impl Store {
         tx.commit().await.map_err(failed)
     }
 
+    /// What the copy held when the agent began this task.
+    pub(crate) async fn start_tree(&self, task: &str) -> Result<Option<String>, Error> {
+        sqlx::query_scalar("SELECT start_tree FROM tasks WHERE id = ?")
+            .bind(task)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(failed)
+    }
+
+    pub(crate) async fn set_start_tree(&self, claim: &Claim, tree: &str) -> Result<(), Error> {
+        let mut tx = self.held_by(claim).await?;
+        sqlx::query("UPDATE tasks SET start_tree = ? WHERE id = ?")
+            .bind(tree)
+            .bind(&claim.task.id)
+            .execute(&mut *tx)
+            .await
+            .map_err(failed)?;
+        tx.commit().await.map_err(failed)
+    }
+
     pub(crate) async fn set_workspace(
         &self,
         claim: &Claim,

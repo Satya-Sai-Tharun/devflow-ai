@@ -41,8 +41,8 @@ A final task never reopens. Continuing one creates a new task whose parent it is
 
 | State | `terminal_reason` | When |
 |---|---|---|
-| `completed` | `completed_verified` | Every check passed on the final change |
-| `completed` | `completed_partial` | Shown as "not checked": the project has no checks |
+| `completed` | `completed_verified` | Every check passed on the final change, and there is one |
+| `completed` | `completed_partial` | Shown as "not checked": the project has no checks, or the task changed nothing, whatever the checks said |
 | `failed` | `verification_failed` | A check still failed after the last round. The change is kept and can still be applied, with a warning |
 | `failed` | `approval_rejected` | The user chose Stop at an approval |
 | `failed` | `approval_expired` | Nobody decided within 7 days |
