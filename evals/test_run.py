@@ -8,6 +8,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -79,7 +80,7 @@ class Run(unittest.TestCase):
 
     def test_the_hidden_check_decides(self):
         _, right = self.run_py("--yes", script_=script("b.txt"))
-        self.assertEqual(right["summary"], {"passed": 1, "runs": 1})
+        self.assertEqual((right["summary"]["passed"], right["summary"]["runs"]), (1, 1))
         result = right["runs"][0]
         self.assertEqual(
             (result["task"], result["passed"], result["turns"], result["rounds"]),
@@ -91,7 +92,7 @@ class Run(unittest.TestCase):
 
     def test_the_agent_saying_it_is_done_is_not_enough(self):
         _, results = self.run_py("--yes", script_=script("c.txt"))
-        self.assertEqual(results["summary"], {"passed": 0, "runs": 1})
+        self.assertEqual((results["summary"]["passed"], results["summary"]["runs"]), (0, 1))
         self.assertEqual(results["runs"][0]["reason"], "completed_verified")
         # Kept, so that a failure can be looked at.
         self.assertIn("c.txt", results["runs"][0]["diff"])
@@ -116,6 +117,40 @@ class Run(unittest.TestCase):
         code, results = self.run_py("--yes", "--runs", "3")
         self.assertEqual((code, len(results["runs"])), (1, 1))
         self.assertIn("unknown", results["stopped"])
+
+    def judged(self, passing, names=15, *extra):
+        """The summary when task N passes in `passing(N)` of its runs."""
+        one = self.dir / "tasks" / "add-b"
+        for n in range(1, names):
+            shutil.copytree(one, self.dir / "tasks" / f"more-{n:02}")
+        order = sorted(p.name for p in (self.dir / "tasks").iterdir())
+        seen = {}
+
+        def attempt(task, args):
+            seen[task.name] = seen.get(task.name, 0) + 1
+            passed = seen[task.name] <= passing(order.index(task.name))
+            return {"task": task.name, "passed": passed, "cost_usd": 0}
+
+        self.addCleanup(setattr, run, "attempt", run.attempt)
+        run.attempt = attempt
+        return self.run_py("--yes", "--runs", "3", *extra)[1]["summary"]
+
+    def test_a_task_passes_when_2_of_its_3_runs_pass(self):
+        summary = self.judged(lambda n: 2 if n < 10 else 1)
+        self.assertEqual((summary["tasks_passed"], summary["tasks"]), (10, 15))
+        self.assertIs(summary["meets_mark"], True)
+
+    def test_9_tasks_miss_the_mark_however_many_runs_pass(self):
+        summary = self.judged(lambda n: 3 if n < 9 else 1)
+        self.assertEqual((summary["tasks_passed"], summary["passed"]), (9, 33))
+        self.assertIs(summary["meets_mark"], False)
+
+    def test_part_of_the_tasks_gets_no_verdict(self):
+        self.assertIsNone(self.judged(lambda n: 3, 14)["meets_mark"])
+
+    def test_one_run_each_counts_no_task(self):
+        _, results = self.run_py("--yes", script_=script("b.txt"))
+        self.assertEqual((results["summary"]["tasks_passed"], results["summary"]["meets_mark"]), (None, None))
 
     def test_verify_finds_a_hidden_check_that_passes_too_early(self):
         args = ["--verify", "--tasks", str(self.dir / "tasks")]
