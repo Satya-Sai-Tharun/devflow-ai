@@ -55,7 +55,7 @@ State on 2026-12-23: `release.yml` is written. A test push built the Windows and
 
 **Check:** someone new builds the app with only `CONTRIBUTING.md`.
 
-Done on 2026-12-23: the licence list and its CI step, the contributor guide, the security pointer and the templates. The code of conduct has the owner's contact address. Open: the guide was not tried on a clean computer; the README has no recording, downloads or measured results yet.
+Done on 2026-12-23: the licence list and its CI step, the contributor guide, the security pointer and the templates. Open: the code of conduct needs a contact address from the owner; the guide was not tried on a clean computer; the README has no recording, downloads or measured results yet.
 
 ## 6.5 Data, deletion and diagnostics
 
