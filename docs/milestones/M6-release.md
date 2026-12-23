@@ -4,7 +4,7 @@
 
 **Owner decisions needed first:** signing for Windows and macOS (both cost money each year), and who holds the update key.
 
-**Decided on 2026-12-23:** the app's name stays DevFlow AI, and the pass mark for 6.1 is 10 of 15.
+**Decided on 2026-12-23:** the app's name stays DevFlow AI, and the pass mark for 6.1 is 10 of 15 tasks, a task counting as passed when 2 of its 3 runs pass.
 
 ## 6.1 Measure the agent
 
@@ -20,7 +20,7 @@
 
 Done on 2026-12-23: the harness and the tasks. Recording (the third box after them) is built and used, but 3 runs with hosted models cost money and wait for the owner.
 
-**Check:** results for 2 hosted models and 1 local one are published in `evals/results/` with versions and date. The pass mark is 10 of 15.
+**Check:** results for 2 hosted models and 1 local one are published in `evals/results/` with versions and date. The pass mark is 10 of 15 tasks, each passing 2 of its 3 runs.
 
 ## 6.2 Installers
 

@@ -14,6 +14,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 MINUTES = 30
+# The owner's pass mark: 10 of the 15 open tasks, each passing 2 of its 3 runs.
+MARK, TASKS, RUNS, NEEDED = 10, 15, 3, 2
 
 
 def sh(args, cwd, env=None, check=True, timeout=600, shell=False):
@@ -122,6 +124,23 @@ def attempt(task, args):
         return result | {"passed": passed}
 
 
+def summary(runs, per_task, held_out, stopped):
+    """Runs passed, and with 3 runs each the tasks passed and the mark."""
+    said = {"passed": sum(r["passed"] for r in runs), "runs": len(runs), "tasks_passed": None,
+            "tasks": None, "meets_mark": None}
+    if per_task != RUNS:
+        return said
+    passed = {}
+    for r in runs:
+        passed.setdefault(r["task"], []).append(r["passed"])
+    said["tasks_passed"] = sum(sum(of_one) >= NEEDED for of_one in passed.values())
+    said["tasks"] = len(passed)
+    complete = not stopped and not held_out and len(runs) == TASKS * RUNS
+    if complete and len(passed) == TASKS:
+        said["meets_mark"] = said["tasks_passed"] >= MARK
+    return said
+
+
 def verify(tasks):
     """Each hidden check fails on the start and passes on the solution."""
     wrong = 0
@@ -210,8 +229,7 @@ def main(argv=None):
     path = Path(args.results) / f"{now:%Y-%m-%d-%H%M%S}-{name}.json"
 
     def save():
-        passed = sum(r["passed"] for r in report["runs"])
-        report["summary"] = {"passed": passed, "runs": len(report["runs"])}
+        report["summary"] = summary(report["runs"], args.runs, args.held_out, report["stopped"])
         path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
 
     for run, task in ((r, t) for r in range(1, args.runs + 1) for t in tasks):
@@ -227,7 +245,11 @@ def main(argv=None):
         report["spent_usd"] = round(report["spent_usd"] + result["cost_usd"], 6)
         save()
     save()
-    print(f"{report['summary']['passed']} of {report['summary']['runs']} passed. {path}")
+    said = report["summary"]
+    print(f"{said['passed']} of {said['runs']} runs passed. {path}")
+    if said["tasks"] is not None:
+        mark = {True: "met", False: "missed", None: "not judged"}[said["meets_mark"]]
+        print(f"{said['tasks_passed']} of {said['tasks']} tasks passed. Pass mark {MARK} of {TASKS}: {mark}.")
     if report["stopped"]:
         print(report["stopped"])
     return 1 if report["stopped"] else 0
